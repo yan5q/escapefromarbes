@@ -1,0 +1,291 @@
+extends Node
+## Game audio (autoload "GameAudio").
+##
+## - One-shots from the Kenney RPG pack (CC0): footsteps, doors, switches,
+##   pickups, cloth rustle, distant creaks. 2D or positional, pooled players.
+## - Procedural ambience via AudioStreamGenerator: indoor room tone (soft brown
+##   noise + faint mains hum) and outdoor wind (gusting band-limited noise),
+##   cross-faded by zone.
+## - A reverb on the SFX bus that follows the zone: tight in flats, wet in
+##   tiled bathrooms, big and echoing in the stairwell and corridors, almost dry
+##   outside.
+
+const DIR := "res://assets/audio/kenney/"
+const MIX_RATE := 22050.0
+
+const SETS := {
+	"step": ["footstep00", "footstep01", "footstep02", "footstep03", "footstep04",
+		"footstep05", "footstep06", "footstep07", "footstep08", "footstep09"],
+	"door_open": ["doorOpen_1", "doorOpen_2"],
+	"door_close": ["doorClose_1", "doorClose_2", "doorClose_3", "doorClose_4"],
+	"switch": ["metalClick"],
+	"latch": ["metalLatch"],
+	"pickup": ["handleSmallLeather", "handleSmallLeather2", "clothBelt"],
+	"cloth": ["cloth1", "cloth2", "cloth3", "cloth4"],
+	"creak": ["creak1", "creak2", "creak3"],
+	"thud": ["dropLeather"],
+	"metal": ["metalPot1", "metalPot2", "metalPot3"],
+}
+
+## zone -> [reverb room size, damping, wet, room tone gain, wind gain]
+const ZONES := {
+	"flat": [0.32, 0.6, 0.1, 1.0, 0.0],
+	"bath": [0.38, 0.2, 0.22, 0.9, 0.0],
+	"hall": [0.78, 0.35, 0.28, 0.75, 0.08],
+	"stairs": [0.9, 0.3, 0.36, 0.6, 0.15],
+	"outside": [0.15, 0.8, 0.03, 0.0, 1.0],
+}
+
+var _streams := {}
+var _pool2d: Array[AudioStreamPlayer] = []
+var _pool3d: Array[AudioStreamPlayer3D] = []
+var _rng := RandomNumberGenerator.new()
+var _sfx_bus := -1
+var _amb_bus := -1
+var _reverb: AudioEffectReverb
+var _zone := "flat"
+var _zone_mix := {}  # zone param blending
+var _amb_player: AudioStreamPlayer
+var _amb_pb: AudioStreamGeneratorPlayback
+var _creak_timer := 30.0
+# Noise state
+var _brown := 0.0
+var _brown2 := 0.0
+var _wind_lp := 0.0
+var _wind_lp2 := 0.0
+var _gust := 0.5
+var _gust_target := 0.5
+var _hum_phase := 0.0
+var _tone_gain := 1.0
+var _wind_gain := 0.0
+var _tone_target := 1.0
+var _wind_target := 0.0
+var _last_step_side := 1.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.randomize()
+	_setup_buses()
+	for k in SETS:
+		var arr: Array = []
+		for n in SETS[k]:
+			var s := load(DIR + str(n) + ".ogg") as AudioStream
+			if s:
+				arr.append(s)
+		_streams[k] = arr
+	for i in 10:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_pool2d.append(p)
+	for i in 10:
+		var p3 := AudioStreamPlayer3D.new()
+		p3.bus = "SFX"
+		p3.unit_size = 3.0
+		p3.max_distance = 30.0
+		p3.attenuation_filter_cutoff_hz = 6000.0
+		p3.attenuation_filter_db = -18.0
+		add_child(p3)
+		_pool3d.append(p3)
+	_amb_player = AudioStreamPlayer.new()
+	var gen := AudioStreamGenerator.new()
+	gen.mix_rate = MIX_RATE
+	gen.buffer_length = 0.25
+	_amb_player.stream = gen
+	_amb_player.bus = "Ambience"
+	_amb_player.volume_db = -36.0
+	add_child(_amb_player)
+	_amb_player.play()
+	_amb_pb = _amb_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	_apply_zone_instant("flat")
+
+
+func _setup_buses() -> void:
+	_sfx_bus = AudioServer.get_bus_index("SFX")
+	if _sfx_bus < 0:
+		AudioServer.add_bus()
+		_sfx_bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(_sfx_bus, "SFX")
+		AudioServer.set_bus_send(_sfx_bus, "Master")
+		_reverb = AudioEffectReverb.new()
+		_reverb.predelay_msec = 40.0
+		_reverb.hipass = 0.15
+		AudioServer.add_bus_effect(_sfx_bus, _reverb)
+	else:
+		_reverb = AudioServer.get_bus_effect(_sfx_bus, 0) as AudioEffectReverb
+	_amb_bus = AudioServer.get_bus_index("Ambience")
+	if _amb_bus < 0:
+		AudioServer.add_bus()
+		_amb_bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(_amb_bus, "Ambience")
+		AudioServer.set_bus_send(_amb_bus, "Master")
+
+
+# --- Public API -------------------------------------------------------------------
+
+## Play a random sound from a set. `at` = world position (3D) or null (2D).
+func play(set_name: String, at: Variant = null, volume_db: float = 0.0, pitch: float = 1.0,
+		pitch_jitter: float = 0.06) -> void:
+	var arr: Array = _streams.get(set_name, [])
+	if arr.is_empty():
+		return
+	var stream: AudioStream = arr[_rng.randi() % arr.size()]
+	var pt := pitch * (1.0 + _rng.randf_range(-pitch_jitter, pitch_jitter))
+	if at is Vector3:
+		var p3 := _free3d()
+		p3.stream = stream
+		p3.volume_db = volume_db
+		p3.pitch_scale = pt
+		p3.global_position = at
+		p3.play()
+	else:
+		var p := _free2d()
+		p.stream = stream
+		p.volume_db = volume_db
+		p.pitch_scale = pt
+		p.play()
+
+
+## Footstep on a surface material id (from the floor collider's meta).
+func footstep(surface: String, sprinting: bool, crouching: bool) -> void:
+	set_zone_from_surface(surface)
+	var vol := -11.0
+	var pitch := 1.0
+	match surface:
+		"generic_room", "room_carpet", "carpet":
+			vol = -17.0
+			pitch = 0.82
+		"corridor", "entrance_hall", "stairs", "kitchen", "bathroom":
+			vol = -9.0
+			pitch = 1.08
+		"courtyard_exterior", "courtyard_deck", "exterior", "street":
+			vol = -12.0
+			pitch = 0.72
+	if sprinting:
+		vol += 4.0
+		pitch *= 1.04
+	if crouching:
+		vol -= 8.0
+	# Alternate feet slightly so it doesn't machine-gun.
+	_last_step_side = -_last_step_side
+	play("step", null, vol, pitch * (1.0 + 0.025 * _last_step_side), 0.07)
+
+
+func set_zone_from_surface(surface: String) -> void:
+	var z := "flat"
+	match surface:
+		"corridor", "entrance_hall":
+			z = "hall"
+		"stairs":
+			z = "stairs"
+		"bathroom":
+			z = "bath"
+		"courtyard_exterior", "courtyard_deck", "courtyard_bench", "exterior", "street", "roof":
+			z = "outside"
+	set_zone(z)
+
+
+func set_zone(z: String) -> void:
+	if z == _zone or not ZONES.has(z):
+		return
+	_zone = z
+	var p: Array = ZONES[z]
+	_tone_target = float(p[3])
+	_wind_target = float(p[4])
+	if _reverb:
+		var tw := create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(_reverb, "room_size", float(p[0]), 0.8)
+		tw.tween_property(_reverb, "damping", float(p[1]), 0.8)
+		tw.tween_property(_reverb, "wet", float(p[2]), 0.8)
+
+
+func _apply_zone_instant(z: String) -> void:
+	_zone = z
+	var p: Array = ZONES[z]
+	if _reverb:
+		_reverb.room_size = float(p[0])
+		_reverb.damping = float(p[1])
+		_reverb.wet = float(p[2])
+		_reverb.dry = 1.0
+	_tone_target = float(p[3])
+	_wind_target = float(p[4])
+	_tone_gain = _tone_target
+	_wind_gain = _wind_target
+
+
+# --- Internals --------------------------------------------------------------------
+
+func _free2d() -> AudioStreamPlayer:
+	for p in _pool2d:
+		if not p.playing:
+			return p
+	return _pool2d[_rng.randi() % _pool2d.size()]
+
+
+func _free3d() -> AudioStreamPlayer3D:
+	for p in _pool3d:
+		if not p.playing:
+			return p
+	return _pool3d[_rng.randi() % _pool3d.size()]
+
+
+func _process(delta: float) -> void:
+	_fill_ambience()
+	_tone_gain = move_toward(_tone_gain, _tone_target, delta * 0.6)
+	_wind_gain = move_toward(_wind_gain, _wind_target, delta * 0.6)
+	# Rare distant creaks indoors — the building settling. Never in menus.
+	if get_tree().paused:
+		return
+	_creak_timer -= delta
+	if _creak_timer <= 0.0:
+		_creak_timer = _rng.randf_range(28.0, 70.0)
+		if _zone != "outside":
+			var cam := get_viewport().get_camera_3d()
+			var vp := _game_camera()
+			if vp:
+				cam = vp
+			if cam:
+				var ang := _rng.randf() * TAU
+				var at := cam.global_position + Vector3(cos(ang), _rng.randf_range(-0.5, 2.0), sin(ang)) * _rng.randf_range(6.0, 11.0)
+				play("creak", at, _rng.randf_range(-14.0, -8.0), _rng.randf_range(0.7, 0.95), 0.0)
+
+
+func _game_camera() -> Camera3D:
+	# The 3D world renders in a SubViewport; its camera isn't the root viewport's.
+	var vp := get_tree().root.find_child("GameViewport", true, false) as SubViewport
+	if vp:
+		return vp.get_camera_3d()
+	return null
+
+
+func _fill_ambience() -> void:
+	if _amb_pb == null:
+		return
+	var n := _amb_pb.get_frames_available()
+	if n <= 0:
+		return
+	var buf := PackedVector2Array()
+	buf.resize(n)
+	var hum_inc := TAU * 50.0 / MIX_RATE
+	for i in n:
+		# Room tone: brown noise (integrated white), gently low-passed twice.
+		var w := _rng.randf() * 2.0 - 1.0
+		_brown = clampf(_brown * 0.996 + w * 0.06, -1.0, 1.0)
+		_brown2 += (_brown - _brown2) * 0.08
+		_hum_phase = fmod(_hum_phase + hum_inc, TAU)
+		var hum := sin(_hum_phase) * 0.05 + sin(_hum_phase * 2.0) * 0.025
+		var tone := (_brown2 * 0.9 + hum) * _tone_gain
+		# Wind: white noise through a moving low-pass; gusts swell and fade.
+		if i % 256 == 0:
+			if _rng.randf() < 0.004:
+				_gust_target = _rng.randf_range(0.2, 1.0)
+			_gust = lerpf(_gust, _gust_target, 0.01)
+		var cut := 0.02 + _gust * 0.06
+		_wind_lp += (w - _wind_lp) * cut
+		_wind_lp2 += (_wind_lp - _wind_lp2) * cut
+		var wind := _wind_lp2 * (1.6 + _gust * 2.2) * _wind_gain * 10.0
+		var s := clampf(tone + wind, -1.0, 1.0)
+		buf[i] = Vector2(s, s * 0.96 + _wind_lp * 0.04 * _wind_gain)
+	_amb_pb.push_buffer(buf)

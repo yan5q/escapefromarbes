@@ -1,0 +1,76 @@
+extends SpotLight3D
+class_name Flashlight
+
+## Camera-parented flashlight with sway, fear hitch, and subtle flicker.
+
+@export var base_energy: float = 1.55
+@export var beam_range: float = 7.5
+@export var beam_angle: float = 28.0
+@export var angle_attenuation: float = 1.15
+@export var flicker_enabled: bool = true
+@export var flicker_amplitude: float = 0.06
+@export var flicker_speed: float = 1.6
+
+var _time: float = 0.0
+var _rng := RandomNumberGenerator.new()
+var _hitch_left: float = 0.0
+var _fear: float = 0.0
+var _base_rot: Vector3 = Vector3.ZERO
+var _sway_yaw: float = 0.0
+var _sway_pitch: float = 0.0
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_base_rot = rotation_degrees
+	light_energy = base_energy
+	spot_range = beam_range
+	spot_angle = beam_angle
+	spot_angle_attenuation = angle_attenuation
+	shadow_enabled = true
+	light_color = Color(0.95, 0.9, 0.78)
+	spot_attenuation = 1.45
+	light_specular = 0.6
+	shadow_opacity = 1.0
+	shadow_bias = 0.03
+	shadow_normal_bias = 1.0
+	light_size = 0.03
+	light_volumetric_fog_energy = 2.2
+	# Hit every interior visual layer (apartment/corridor/etc.).
+	light_cull_mask = 0xFFFFF
+
+
+func hitch(duration: float = 0.25) -> void:
+	_hitch_left = maxf(_hitch_left, duration)
+
+
+func set_fear(amount: float) -> void:
+	_fear = clampf(amount, 0.0, 1.0)
+
+
+func set_sway(moving: bool, delta: float, bob_time: float) -> void:
+	var target_yaw := 0.0
+	var target_pitch := 0.0
+	if moving:
+		target_yaw = sin(bob_time * 0.85) * 1.8
+		target_pitch = cos(bob_time * 1.1) * 1.1
+	_sway_yaw = lerpf(_sway_yaw, target_yaw, 1.0 - exp(-8.0 * delta))
+	_sway_pitch = lerpf(_sway_pitch, target_pitch, 1.0 - exp(-8.0 * delta))
+	rotation_degrees = _base_rot + Vector3(_sway_pitch, _sway_yaw, 0.0)
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		light_energy = base_energy
+		return
+	_hitch_left = maxf(_hitch_left - delta, 0.0)
+	_time += delta * flicker_speed * (1.0 + _fear * 1.8)
+	var amp := flicker_amplitude * (1.0 + _fear * 2.2)
+	if not flicker_enabled:
+		amp = 0.0
+	var wobble := sin(_time * 2.3) * 0.5 + sin(_time * 5.1 + 1.7) * 0.5
+	var noise := (_rng.randf() - 0.5) * 0.15
+	var energy := base_energy * (1.0 + (wobble + noise) * amp)
+	if _hitch_left > 0.0:
+		energy *= 0.12 + 0.2 * (_hitch_left)
+	light_energy = maxf(0.0, energy)

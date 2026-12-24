@@ -1,0 +1,43 @@
+[gd_scene load_steps=4 format=3 uid="uid://player_prague_house"]
+
+[ext_resource type="Script" path="res://scripts/player_controller.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/flashlight.gd" id="2_flash"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
+radius = 0.3
+height = 1.7
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+shape = SubResource("CapsuleShape3D_player")
+
+[node name="Head" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.56, 0)
+
+[node name="Camera3D" type="Camera3D" parent="Head"]
+current = true
+fov = 70.0
+near = 0.05
+far = 220.0
+
+[node name="InteractRay" type="RayCast3D" parent="Head/Camera3D"]
+target_position = Vector3(0, 0, -2.4)
+collision_mask = 1
+
+[node name="Flashlight" type="SpotLight3D" parent="Head/Camera3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, -0.08, -0.15)
+visible = false
+light_color = Color(0.95, 0.9, 0.78, 1)
+light_energy = 1.55
+light_specular = 0.15
+shadow_enabled = true
+shadow_opacity = 0.55
+spot_range = 7.5
+spot_attenuation = 1.45
+spot_angle = 28.0
+spot_angle_attenuation = 1.15
+script = ExtResource("2_flash")

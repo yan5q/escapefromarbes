@@ -1,0 +1,577 @@
+extends CharacterBody3D
+class_name PlayerController
+
+## First-person controller tuned for horror pacing: slow walk, heavy sprint,
+## crouch, subtle camera bob, short interact ray, footstep stub.
+
+@export var walk_speed: float = 1.8
+@export var sprint_speed: float = 5.2
+@export var crouch_speed: float = 0.9
+@export var acceleration: float = 10.0
+@export var mouse_sensitivity: float = 0.0022
+@export var pitch_limit: float = 1.4
+@export var standing_height: float = 1.7
+@export var crouch_height: float = 1.0
+@export var crouch_transition: float = 8.0
+@export var bob_enabled: bool = true
+@export var bob_amount: float = 0.025
+@export var bob_frequency: float = 8.0
+@export var interact_range: float = 2.4
+@export var gravity: float = 18.0
+@export var max_step_height: float = 0.45
+@export var step_forward: float = 0.28
+@export var fall_kill_y: float = -8.0
+@export var fall_air_time_kill: float = 0.7
+@export var fall_respawn_message: String = "The fall takes you."
+
+@onready var head: Node3D = $Head
+@onready var camera: Camera3D = $Head/Camera3D
+@onready var collision_shape: CollisionShape3D = $CollisionShape3D
+@onready var interact_ray: RayCast3D = $Head/Camera3D/InteractRay
+@onready var flashlight: SpotLight3D = $Head/Camera3D/Flashlight
+
+var _pitch: float = 0.0
+var _bob_time: float = 0.0
+var _step_dist: float = 0.4
+var _target_height: float = standing_height
+var _base_camera_y: float = 0.0
+var _is_crouching: bool = false
+var _spawn_position: Vector3 = Vector3.ZERO
+var _spawn_yaw: float = 0.0
+var _air_time: float = 0.0
+var _respawn_lock: float = 0.0
+var _story_locked: bool = false
+
+var _trauma: float = 0.0
+var _base_fov: float = 75.0
+var _fov_punch: float = 0.0
+var _fov_tween: Tween
+var _shake_rng := RandomNumberGenerator.new()
+
+var _look_tween: Tween
+var _look_locked: bool = false
+var _look_gen: int = 0
+var _roll_tween: Tween
+var _view_roll: float = 0.0
+var _bob_mul: float = 1.0
+var _hitstop_busy: bool = false
+var _stair_vertigo: float = 0.0
+var _in_stairwell: bool = false
+var _eye_tween: Tween
+var _pitch_tween: Tween
+var _standing_eye_y: float = 0.0
+
+
+func _ready() -> void:
+	add_to_group("player")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_target_height = standing_height
+	_base_camera_y = standing_height * 0.92
+	_standing_eye_y = _base_camera_y
+	head.position.y = _base_camera_y
+	interact_ray.target_position = Vector3(0.0, 0.0, -interact_range)
+	_apply_capsule_height(standing_height)
+	floor_snap_length = 0.35
+	floor_max_angle = deg_to_rad(60.0)
+	safe_margin = 0.08
+	max_slides = 6
+	_shake_rng.randomize()
+	if camera:
+		_base_fov = camera.fov
+	if flashlight:
+		flashlight.visible = false
+	call_deferred("_cache_spawn")
+
+
+func add_trauma(amount: float) -> void:
+	_trauma = clampf(_trauma + amount, 0.0, 1.0)
+
+
+func punch_fov(delta_fov: float = 8.0, duration: float = 0.22) -> void:
+	if camera == null:
+		return
+	if _fov_tween:
+		_fov_tween.kill()
+	_fov_punch = delta_fov
+	camera.fov = _base_fov + delta_fov
+	_fov_tween = create_tween()
+	_fov_tween.tween_property(camera, "fov", _base_fov, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func set_base_fov(fov: float) -> void:
+	_base_fov = fov
+	if camera and absf(_fov_punch) <= 0.01:
+		camera.fov = fov
+
+
+func set_bob_mul(mul: float) -> void:
+	_bob_mul = mul
+
+
+func set_in_stairwell(active: bool) -> void:
+	_in_stairwell = active
+
+
+func reset_camera_fx() -> void:
+	_trauma = 0.0
+	_fov_punch = 0.0
+	_look_locked = false
+	_bob_mul = 1.0
+	_stair_vertigo = 0.0
+	if _fov_tween:
+		_fov_tween.kill()
+		_fov_tween = null
+	if _look_tween:
+		_look_tween.kill()
+		_look_tween = null
+	if _roll_tween:
+		_roll_tween.kill()
+		_roll_tween = null
+	_view_roll = 0.0
+	if camera:
+		camera.fov = _base_fov
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+		camera.rotation.z = 0.0
+	if head:
+		head.rotation.z = 0.0
+
+
+func look_toward(world_pos: Vector3, duration: float = 0.55, end_pitch: float = 0.0) -> void:
+	var flat := world_pos - global_position
+	flat.y = 0.0
+	if flat.length_squared() < 0.0001:
+		return
+	flat = flat.normalized()
+	var target_yaw := atan2(-flat.x, -flat.z)
+	var eye := global_position + Vector3(0.0, _base_camera_y, 0.0)
+	var to := world_pos - eye
+	var horiz := Vector2(to.x, to.z).length()
+	var target_pitch := end_pitch
+	if horiz > 0.05 and is_zero_approx(end_pitch):
+		target_pitch = clampf(-atan2(to.y, horiz), -pitch_limit, pitch_limit)
+	else:
+		target_pitch = clampf(end_pitch, -pitch_limit, pitch_limit)
+
+	if _look_tween:
+		_look_tween.kill()
+	_look_gen += 1
+	var gen := _look_gen
+	_look_locked = true
+	var start_yaw := rotation.y
+	var start_pitch := _pitch
+	var dyaw := target_yaw - start_yaw
+	while dyaw > PI:
+		dyaw -= TAU
+	while dyaw < -PI:
+		dyaw += TAU
+	var apply_look := func (t: float):
+		rotation.y = start_yaw + dyaw * t
+		_pitch = lerpf(start_pitch, target_pitch, t)
+		if head:
+			head.rotation.x = _pitch
+	_look_tween = create_tween()
+	_look_tween.tween_method(apply_look, 0.0, 1.0, maxf(duration, 0.05)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var on_look_done := func ():
+		if gen == _look_gen:
+			_look_locked = false
+			_look_tween = null
+	_look_tween.finished.connect(on_look_done, CONNECT_ONE_SHOT)
+
+
+func look_release() -> void:
+	_look_gen += 1
+	_look_locked = false
+	if _look_tween:
+		_look_tween.kill()
+		_look_tween = null
+
+
+func get_standing_eye_height() -> float:
+	return _standing_eye_y if _standing_eye_y > 0.01 else standing_height * 0.92
+
+
+func get_eye_height() -> float:
+	return head.position.y if head else _base_camera_y
+
+
+func tween_eye_height(target_y: float, duration: float = 0.8) -> void:
+	## Story cutscenes: lower/raise the FPS eye without crouch capsule changes.
+	if head == null:
+		return
+	if _eye_tween:
+		_eye_tween.kill()
+	_look_locked = true
+	var start := head.position.y
+	var apply := func (y: float):
+		_base_camera_y = y
+		head.position.y = y
+	_eye_tween = create_tween()
+	_eye_tween.tween_method(apply, start, target_y, maxf(duration, 0.05)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+func reset_eye_height(duration: float = 0.8) -> void:
+	tween_eye_height(get_standing_eye_height(), duration)
+
+
+func set_look_pitch(pitch: float, duration: float = 0.45) -> void:
+	## Tween camera pitch (radians). Locks look while tweening.
+	if _pitch_tween:
+		_pitch_tween.kill()
+	_look_locked = true
+	var target := clampf(pitch, -pitch_limit, pitch_limit)
+	var start := _pitch
+	var apply := func (p: float):
+		_pitch = p
+		if head:
+			head.rotation.x = p
+	_pitch_tween = create_tween()
+	_pitch_tween.tween_method(apply, start, target, maxf(duration, 0.05)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var gen := _look_gen
+	_pitch_tween.finished.connect(func ():
+		if gen == _look_gen and _look_tween == null:
+			_look_locked = false
+	, CONNECT_ONE_SHOT)
+
+
+func hit_stop(scale: float = 0.08, real_ms: float = 45.0) -> void:
+	if _hitstop_busy:
+		return
+	_hitstop_busy = true
+	var prev := Engine.time_scale
+	if prev < 0.05:
+		prev = 1.0
+	Engine.time_scale = clampf(scale, 0.05, 1.0)
+	await get_tree().create_timer(real_ms / 1000.0, true, true).timeout
+	Engine.time_scale = 1.0 if prev < 0.2 else prev
+	_hitstop_busy = false
+
+
+func set_view_roll(degrees: float, duration: float = 0.4) -> void:
+	if _roll_tween:
+		_roll_tween.kill()
+	var target := deg_to_rad(degrees)
+	var apply_roll := func (r: float):
+		_view_roll = r
+		if camera:
+			camera.rotation.z = r
+	_roll_tween = create_tween()
+	_roll_tween.tween_method(apply_roll, _view_roll, target, duration).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func clear_view_roll(duration: float = 0.35) -> void:
+	set_view_roll(0.0, duration)
+
+
+func hitch_flashlight(duration: float = 0.25) -> void:
+	if flashlight and flashlight.has_method("hitch"):
+		flashlight.call("hitch", duration)
+
+
+func set_flashlight_fear(amount: float) -> void:
+	if flashlight and flashlight.has_method("set_fear"):
+		flashlight.call("set_fear", amount)
+
+
+func can_interact() -> bool:
+	if interact_ray == null:
+		return false
+	interact_ray.force_raycast_update()
+	if not interact_ray.is_colliding():
+		return false
+	var node: Node = interact_ray.get_collider()
+	while node != null:
+		if node.has_method("interact"):
+			return true
+		node = node.get_parent()
+	return false
+
+
+func horizontal_speed() -> float:
+	return Vector2(velocity.x, velocity.z).length()
+
+
+func is_flashlight_on() -> bool:
+	return flashlight != null and flashlight.visible
+
+
+func set_story_locked(locked: bool) -> void:
+	_story_locked = locked
+	if locked:
+		velocity = Vector3.ZERO
+
+
+func is_story_locked() -> bool:
+	return _story_locked
+
+
+func face_toward(world_pos: Vector3) -> void:
+	## Snap yaw so the camera looks at a world point (used for story confrontations).
+	var dir := world_pos - global_position
+	dir.y = 0.0
+	if dir.length_squared() < 0.0001:
+		return
+	dir = dir.normalized()
+	# Local -Z is forward for the FPS camera rig.
+	rotation.y = atan2(-dir.x, -dir.z)
+	_pitch = 0.0
+	if head:
+		head.rotation.x = 0.0
+
+func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	# During a cinematic look, only block mouse look — never eat movement/interact.
+	if _look_locked:
+		if event is InputEventMouseMotion:
+			return
+		# Fall through for interact / keys so dialogue & doors still work.
+	if _story_locked:
+		# Still allow look + interact during some locked beats (dialogue handles its own).
+		if not _look_locked and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			rotate_y(-event.relative.x * mouse_sensitivity)
+			_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, -pitch_limit, pitch_limit)
+			head.rotation.x = _pitch
+		if event.is_action_pressed("interact"):
+			_try_interact()
+		return
+	if not _look_locked and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * mouse_sensitivity)
+		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, -pitch_limit, pitch_limit)
+		head.rotation.x = _pitch
+
+	if event.is_action_pressed("toggle_flashlight") and flashlight:
+		flashlight.visible = not flashlight.visible
+
+	if event.is_action_pressed("interact"):
+		_try_interact()
+
+func _physics_process(delta: float) -> void:
+	if _respawn_lock > 0.0:
+		_respawn_lock -= delta
+		velocity = Vector3.ZERO
+		return
+
+	if _story_locked:
+		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta * 4.0)
+		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta * 4.0)
+		if not is_on_floor():
+			velocity.y -= gravity * delta
+		else:
+			velocity.y = 0.0
+		move_and_slide()
+		return
+
+	_handle_crouch(delta)
+
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+		_air_time += delta
+	else:
+		if _air_time >= fall_air_time_kill:
+			_respawn_from_fall()
+			return
+		velocity.y = 0.0
+		_air_time = 0.0
+
+	if global_position.y < fall_kill_y:
+		_respawn_from_fall()
+		return
+
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var wish := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	var speed := walk_speed
+	if _is_crouching:
+		speed = crouch_speed
+	elif Input.is_action_pressed("sprint"):
+		speed = sprint_speed
+
+	var target_vel := wish * speed
+	velocity.x = move_toward(velocity.x, target_vel.x, acceleration * delta * maxf(speed, 1.0))
+	velocity.z = move_toward(velocity.z, target_vel.z, acceleration * delta * maxf(speed, 1.0))
+
+	if wish.length() > 0.1:
+		_try_step_up(wish)
+
+	move_and_slide()
+
+	_update_camera_bob(delta, wish.length() > 0.1 and is_on_floor())
+
+
+func _process(delta: float) -> void:
+	_update_camera_shake(delta)
+	_update_stair_vertigo(delta)
+	_update_flashlight_sway(delta)
+
+
+func _update_stair_vertigo(delta: float) -> void:
+	var want := 0.0
+	if _in_stairwell and _pitch < -0.55:
+		want = 1.0
+	_stair_vertigo = move_toward(_stair_vertigo, want, delta * 1.8)
+	if _stair_vertigo > 0.01:
+		var roll := deg_to_rad(3.5) * _stair_vertigo * signf(sin(Time.get_ticks_msec() * 0.001))
+		if camera and absf(_view_roll) < 0.01:
+			camera.rotation.z = roll
+		if camera and absf(_fov_punch) < 0.01:
+			camera.fov = lerpf(camera.fov, _base_fov + 6.0 * _stair_vertigo, 1.0 - exp(-6.0 * delta))
+	elif camera and absf(_view_roll) < 0.01 and absf(_fov_punch) < 0.01:
+		camera.rotation.z = move_toward(camera.rotation.z, 0.0, delta * 4.0)
+
+
+func _update_flashlight_sway(delta: float) -> void:
+	if flashlight == null or not flashlight.visible:
+		return
+	if flashlight.has_method("set_sway"):
+		var moving := horizontal_speed() > 0.15 and not _story_locked
+		flashlight.call("set_sway", moving, delta, _bob_time)
+
+
+func _update_camera_shake(delta: float) -> void:
+	if camera == null:
+		return
+	if _trauma <= 0.001:
+		camera.h_offset = move_toward(camera.h_offset, 0.0, delta * 4.0)
+		camera.v_offset = move_toward(camera.v_offset, 0.0, delta * 4.0)
+		return
+	_trauma = maxf(_trauma - delta * 1.35, 0.0)
+	var shake := _trauma * _trauma
+	camera.h_offset = _shake_rng.randf_range(-1.0, 1.0) * shake * 0.12
+	camera.v_offset = _shake_rng.randf_range(-1.0, 1.0) * shake * 0.1
+
+
+func _try_step_up(dir: Vector3) -> void:
+	# Helps with landing lips / residual ledges the ramp doesn't cover.
+	if not is_on_floor():
+		return
+	var space := get_world_3d().direct_space_state
+	var exclude: Array[RID] = [get_rid()]
+	var feet := global_position + Vector3(0.0, 0.05, 0.0)
+	var ahead := dir.normalized() * step_forward
+
+	var wall_q := PhysicsRayQueryParameters3D.create(feet, feet + ahead, collision_mask, exclude)
+	if space.intersect_ray(wall_q).is_empty():
+		return
+
+	var high := global_position + Vector3(0.0, max_step_height, 0.0)
+	var blocked_q := PhysicsRayQueryParameters3D.create(high, high + ahead, collision_mask, exclude)
+	if not space.intersect_ray(blocked_q).is_empty():
+		return
+
+	var down_from := high + ahead
+	var floor_q := PhysicsRayQueryParameters3D.create(
+		down_from, down_from + Vector3(0.0, -max_step_height - 0.1, 0.0), collision_mask, exclude
+	)
+	var floor_hit := space.intersect_ray(floor_q)
+	if floor_hit.is_empty():
+		return
+
+	var step_y: float = floor_hit.position.y - global_position.y
+	if step_y <= 0.02 or step_y > max_step_height:
+		return
+
+	var restore := global_transform
+	global_position.y = floor_hit.position.y
+	if test_move(global_transform, ahead * 0.5):
+		# Still blocked ahead after raising — revert.
+		global_transform = restore
+		return
+	global_position += ahead * 0.5
+	velocity.y = 0.0
+
+func _handle_crouch(delta: float) -> void:
+	_is_crouching = Input.is_action_pressed("crouch")
+	_target_height = crouch_height if _is_crouching else standing_height
+	var current := _get_capsule_height()
+	var next := move_toward(current, _target_height, crouch_transition * delta)
+	_apply_capsule_height(next)
+	_base_camera_y = next * 0.92
+
+func _update_camera_bob(delta: float, moving: bool) -> void:
+	var bob_offset := 0.0
+	if bob_enabled and moving:
+		_bob_time += delta * bob_frequency * _bob_mul * (sprint_speed / walk_speed if Input.is_action_pressed("sprint") and not _is_crouching else 1.0)
+		bob_offset = sin(_bob_time) * bob_amount * _bob_mul
+		if _bob_time > TAU:
+			_bob_time = fmod(_bob_time, TAU)
+		# Steps by distance travelled, not by bob phase: a natural stride
+		# (longer when sprinting, short when crouching).
+		var stride := 0.92
+		if _is_crouching:
+			stride = 0.55
+		elif Input.is_action_pressed("sprint"):
+			stride = 1.6
+		_step_dist += horizontal_speed() * delta
+		if _step_dist >= stride:
+			_step_dist = 0.0
+			_play_footstep(_surface_underfoot())
+	else:
+		_bob_time = 0.0
+	head.position.y = _base_camera_y + bob_offset
+
+func _try_interact() -> void:
+	# Prefer smoking with E when cigs are selected in the courtyard.
+	var story := get_tree().get_first_node_in_group("story_director")
+	if story != null and story.has_method("try_use_selected_item"):
+		if bool(story.call("try_use_selected_item", self)):
+			return
+	if interact_ray == null:
+		return
+	interact_ray.force_raycast_update()
+	if interact_ray.is_colliding():
+		var node: Node = interact_ray.get_collider()
+		while node != null:
+			if node.has_method("interact"):
+				node.interact(self)
+				return
+			node = node.get_parent()
+
+func _play_footstep(surface_material_id: String) -> void:
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("footstep", surface_material_id,
+			Input.is_action_pressed("sprint") and not _is_crouching, _is_crouching)
+
+func _surface_underfoot() -> String:
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(
+		global_position + Vector3.UP * 0.2,
+		global_position + Vector3.DOWN * 1.5
+	)
+	query.exclude = [get_rid()]
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return "generic_room"
+	var collider: Object = hit.get("collider")
+	if collider != null and collider.has_meta("material_id"):
+		return str(collider.get_meta("material_id"))
+	return "generic_room"
+
+func _get_capsule_height() -> float:
+	var capsule := collision_shape.shape as CapsuleShape3D
+	return capsule.height if capsule else standing_height
+
+func _apply_capsule_height(height: float) -> void:
+	var capsule := collision_shape.shape as CapsuleShape3D
+	if capsule == null:
+		return
+	capsule.height = height
+	collision_shape.position.y = height * 0.5
+
+func _cache_spawn() -> void:
+	_spawn_position = global_position
+	_spawn_yaw = rotation.y
+
+
+func _respawn_from_fall() -> void:
+	_air_time = 0.0
+	_respawn_lock = 0.6
+	velocity = Vector3.ZERO
+	global_position = _spawn_position
+	rotation.y = _spawn_yaw
+	_pitch = 0.0
+	head.rotation.x = 0.0
+	for node in get_tree().get_nodes_in_group("message_toast"):
+		if node.has_method("show_message"):
+			node.show_message(fall_respawn_message)
+			break

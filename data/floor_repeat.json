@@ -1,0 +1,191 @@
+{
+  "meta": {
+    "floor": 1,
+    "name": "repeat_floor",
+    "units": "meters",
+    "building_width": 26.0,
+    "building_depth": 46.8,
+    "note": "Upper floors. Stair block locked to ground. Light-well void = exact ground courtyard footprint (6.37,17.03,14.43×6.89). East rooms sit only north of that so nothing cantilevers over the yard."
+  },
+  "rooms": [
+    {
+      "id": "room_5",
+      "x": 16.12, "z": 0.0, "width": 9.88, "depth": 7.54,
+      "material_id": "generic_room",
+      "note": "Above ground filamentor / north-east wing"
+    },
+    {
+      "id": "room_4",
+      "x": 16.12, "z": 7.54, "width": 4.68, "depth": 3.16,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_3",
+      "x": 16.12, "z": 10.7, "width": 4.68, "depth": 3.16,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_2",
+      "x": 16.12, "z": 13.86, "width": 4.68, "depth": 3.17,
+      "material_id": "generic_room",
+      "note": "South edge z=17.03 — flush with courtyard north, no overhang"
+    },
+
+    {
+      "id": "kitchen",
+      "x": 0.0, "z": 18.59, "width": 6.37, "depth": 5.33,
+      "material_id": "kitchen"
+    },
+    {
+      "id": "shower",
+      "x": 0.0, "z": 23.92, "width": 3.64, "depth": 4.68,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "wc3",
+      "x": 0.0, "z": 28.6, "width": 3.64, "depth": 4.03,
+      "material_id": "bathroom"
+    },
+
+    {
+      "id": "room_10",
+      "x": 6.37, "z": 23.92, "width": 4.68, "depth": 8.71,
+      "material_id": "generic_room",
+      "note": "Same footprint as ground res1"
+    },
+    {
+      "id": "staircase_upper",
+      "x": 11.05, "z": 23.92, "width": 5.07, "depth": 8.71,
+      "material_id": "stairs",
+      "note": "LOCKED to ground staircase"
+    },
+    {
+      "id": "room_1",
+      "x": 16.12, "z": 23.92, "width": 4.68, "depth": 8.71,
+      "material_id": "generic_room",
+      "note": "Same footprint as ground room_1"
+    },
+
+    {
+      "id": "west_corridor",
+      "x": 20.8, "z": 7.54, "width": 5.2, "depth": 13.0,
+      "material_id": "corridor",
+      "note": "Wide hall (plan): full width to building east beside rooms 2–4 / under room 5. Ends at wc2 north."
+    },
+    {
+      "id": "west_corridor_south",
+      "x": 20.8, "z": 20.54, "width": 2.6, "depth": 12.09,
+      "material_id": "corridor",
+      "note": "Continuation past the WCs down to main corridor (~room-scale width, not the old 1.56m slot)"
+    },
+    {
+      "id": "wc2",
+      "x": 23.4, "z": 20.54, "width": 2.6, "depth": 2.73,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "wc1",
+      "x": 23.4, "z": 23.27, "width": 2.6, "depth": 3.77,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "west_corridor_end",
+      "x": 23.4, "z": 27.04, "width": 2.6, "depth": 5.59,
+      "material_id": "corridor"
+    },
+
+    {
+      "id": "main_corridor_vert",
+      "x": 3.64, "z": 23.92, "width": 2.73, "depth": 8.71,
+      "material_id": "corridor"
+    },
+    {
+      "id": "main_corridor",
+      "x": 0.0, "z": 32.63, "width": 26.0, "depth": 4.29,
+      "material_id": "corridor"
+    },
+
+    {
+      "id": "room_9",
+      "x": 0.0, "z": 36.92, "width": 5.46, "depth": 9.88,
+      "material_id": "generic_room",
+      "note": "Stacked on ground res3"
+    },
+    {
+      "id": "room_8",
+      "x": 5.46, "z": 36.92, "width": 5.59, "depth": 9.88,
+      "material_id": "generic_room",
+      "note": "Stacked on ground res2"
+    },
+    {
+      "id": "room_7",
+      "x": 11.05, "z": 36.92, "width": 5.07, "depth": 9.88,
+      "material_id": "generic_room",
+      "note": "Stacked on entrance — south window centered over street door"
+    },
+    {
+      "id": "room_6",
+      "x": 16.12, "z": 36.92, "width": 4.68, "depth": 9.88,
+      "material_id": "generic_room",
+      "note": "Stacked on ground room_2"
+    },
+    {
+      "id": "room_6b",
+      "x": 20.8, "z": 36.92, "width": 5.2, "depth": 9.88,
+      "material_id": "generic_room",
+      "note": "Stacked on ground room_3"
+    }
+  ],
+  "doors": [
+    { "rooms": ["room_5", "west_corridor"] },
+    { "rooms": ["room_4", "west_corridor"] },
+    { "rooms": ["room_3", "west_corridor"] },
+    { "rooms": ["room_2", "west_corridor"] },
+    { "rooms": ["wc2", "west_corridor_south"] },
+    { "rooms": ["wc1", "west_corridor_south"] },
+
+    { "rooms": ["shower", "main_corridor_vert"] },
+    { "rooms": ["wc3", "main_corridor_vert"] },
+
+    { "rooms": ["room_10", "main_corridor"] },
+    { "rooms": ["staircase_upper", "main_corridor"], "type": "closed_door", "width": 2.45, "height": 2.65, "note": "stairwell corridor double door" },
+    { "rooms": ["room_1", "main_corridor"] },
+
+    { "rooms": ["main_corridor", "room_9"] },
+    { "rooms": ["main_corridor", "room_8"] },
+    { "rooms": ["main_corridor", "room_7"] },
+    { "rooms": ["main_corridor", "room_6"] },
+    { "rooms": ["main_corridor", "room_6b"] },
+
+    { "rooms": ["kitchen", "main_corridor_vert"], "type": "open" },
+    { "rooms": ["main_corridor", "main_corridor_vert"], "type": "open" },
+    { "rooms": ["main_corridor", "west_corridor_south"], "type": "open" },
+    { "rooms": ["main_corridor", "west_corridor_end"], "type": "open" },
+    { "rooms": ["west_corridor", "west_corridor_south"], "type": "open" },
+    { "rooms": ["west_corridor_south", "west_corridor_end"], "type": "open" }
+  ],
+  "windows": [
+    { "room": "room_5", "wall": "west" },
+    { "room": "room_5", "wall": "west" },
+    { "room": "room_4", "wall": "west" },
+    { "room": "room_3", "wall": "west" },
+    { "room": "room_2", "wall": "west" },
+    { "room": "kitchen", "wall": "north" },
+    { "room": "kitchen", "wall": "east" },
+    { "room": "west_corridor", "wall": "west", "faces": "courtyard", "note": "north bay of courtyard east facade" },
+    { "room": "west_corridor_south", "wall": "west", "faces": "courtyard", "note": "south bay of courtyard east facade" },
+    { "room": "room_10", "wall": "north" },
+    { "room": "staircase_upper", "wall": "north" },
+    { "room": "room_1", "wall": "north" },
+    { "room": "room_9", "wall": "south", "along_frac": 0.28 },
+    { "room": "room_9", "wall": "south", "along_frac": 0.72 },
+    { "room": "room_8", "wall": "south", "along_frac": 0.28 },
+    { "room": "room_8", "wall": "south", "along_frac": 0.72 },
+    { "room": "room_7", "wall": "south", "along_frac": 0.28 },
+    { "room": "room_7", "wall": "south", "along_frac": 0.72 },
+    { "room": "room_6", "wall": "south", "along_frac": 0.28 },
+    { "room": "room_6", "wall": "south", "along_frac": 0.72 },
+    { "room": "room_6b", "wall": "south", "along_frac": 0.28 },
+    { "room": "room_6b", "wall": "south", "along_frac": 0.72 }
+  ]
+}

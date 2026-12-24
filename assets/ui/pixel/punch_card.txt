@@ -1,0 +1,2 @@
+stamp_row_y=79
+stamp_x=40

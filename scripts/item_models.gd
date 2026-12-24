@@ -1,0 +1,216 @@
+extends RefCounted
+class_name ItemModels
+
+## Low-poly 3D models of the inventory items, built from primitives.
+## Used by the first-person ViewModel (variant "held", depth-hacked) and by
+## the rotating hotbar icons (variant "icon").
+## Each model's origin is its grip point; its handle runs along local X.
+
+const SHADER := preload("res://shaders/viewmodel.gdshader")
+
+static var _mats := {}
+
+
+static func build(item_id: String, variant: String, viewmodel: bool) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Item_" + item_id
+	match item_id:
+		"cutter":
+			_cutter(root, viewmodel)
+		"screwdriver":
+			_screwdriver(root, viewmodel)
+		"keys":
+			_keys(root, viewmodel, variant)
+		"cigarettes":
+			if variant == "held":
+				_cigarette(root, viewmodel)
+			else:
+				_cig_pack(root, viewmodel)
+	return root
+
+
+static func mat(key: String, col: Color, viewmodel: bool, rough: float = 0.7, metal: float = 0.0,
+		spec: float = 0.4) -> ShaderMaterial:
+	var k := "%s_%s" % [key, viewmodel]
+	if not _mats.has(k):
+		var m := ShaderMaterial.new()
+		m.shader = SHADER
+		m.set_shader_parameter("albedo_color", col)
+		m.set_shader_parameter("roughness", rough)
+		m.set_shader_parameter("metallic", metal)
+		m.set_shader_parameter("specular", spec)
+		m.set_shader_parameter("depth_hack", 1.0 if viewmodel else 0.0)
+		m.set_shader_parameter("fill", 0.05 if viewmodel else 0.12)
+		_mats[k] = m
+	return _mats[k]
+
+
+static func all_materials(viewmodel: bool) -> Array:
+	var out: Array = []
+	var suffix := "_%s" % viewmodel
+	for k in _mats:
+		if str(k).ends_with(suffix):
+			out.append(_mats[k])
+	return out
+
+
+# --- Primitive helpers ------------------------------------------------------------
+
+static func box(parent: Node3D, size: Vector3, pos: Vector3, m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+static func cyl(parent: Node3D, r_top: float, r_bot: float, h: float, sides: int, pos: Vector3,
+		m: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = r_top
+	c.bottom_radius = r_bot
+	c.height = h
+	c.radial_segments = sides
+	c.rings = 1
+	mi.mesh = c
+	mi.material_override = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+## Box stretched between two points (for fingers, key blades...).
+static func segment(parent: Node3D, a: Vector3, b: Vector3, w: float, h: float, m: Material,
+		up := Vector3.UP) -> MeshInstance3D:
+	var d := b - a
+	var length := d.length()
+	var mi := box(parent, Vector3(w, h, length), (a + b) * 0.5, m)
+	if length > 0.0001:
+		var z := d / length
+		var u := up if absf(z.dot(up)) < 0.98 else Vector3.RIGHT
+		var x := u.cross(z).normalized()
+		var y := z.cross(x).normalized()
+		mi.basis = Basis(x, y, z)
+	return mi
+
+
+# --- Items -------------------------------------------------------------------------
+
+static func _cutter(root: Node3D, vm: bool) -> void:
+	# Snap-off box cutter: orange body with black rubber, segmented blade at -X.
+	var orange := mat("cutter_orange", Color(0.95, 0.45, 0.08), vm, 0.45, 0.0, 0.5)
+	var black := mat("rubber", Color(0.05, 0.05, 0.055), vm, 0.85)
+	var steel := mat("steel", Color(0.78, 0.8, 0.84), vm, 0.22, 0.9, 0.6)
+	var dark_steel := mat("steel_dark", Color(0.35, 0.36, 0.4), vm, 0.3, 0.8)
+	box(root, Vector3(0.13, 0.022, 0.026), Vector3(0.01, 0, 0), orange)
+	box(root, Vector3(0.085, 0.024, 0.018), Vector3(0.025, -0.002, 0), black)  # grip insert
+	box(root, Vector3(0.022, 0.008, 0.014), Vector3(-0.02, 0.014, 0), black)  # slider
+	for i in 3:
+		box(root, Vector3(0.004, 0.003, 0.015), Vector3(-0.026 + i * 0.006, 0.019, 0), dark_steel)
+	# Blade: angled snap-off tip, segment lines.
+	box(root, Vector3(0.05, 0.016, 0.004), Vector3(-0.078, 0.002, 0), steel)
+	var tip := box(root, Vector3(0.02, 0.016, 0.004), Vector3(-0.1, 0.006, 0), steel, Vector3(0, 0, -0.55))
+	tip.scale = Vector3(1, 0.7, 1)
+	for i in 4:
+		box(root, Vector3(0.0012, 0.017, 0.0045), Vector3(-0.062 - i * 0.009, 0.002, 0), dark_steel,
+			Vector3(0, 0, 0.5))
+	box(root, Vector3(0.012, 0.024, 0.027), Vector3(0.078, 0, 0), black)  # end cap
+
+
+static func _screwdriver(root: Node3D, vm: bool) -> void:
+	var yellow := mat("sd_yellow", Color(0.95, 0.75, 0.08), vm, 0.35, 0.0, 0.55)
+	var black := mat("rubber", Color(0.05, 0.05, 0.055), vm, 0.85)
+	var steel := mat("steel", Color(0.78, 0.8, 0.84), vm, 0.22, 0.9, 0.6)
+	var rz := Vector3(0, 0, PI * 0.5)  # cylinders along X
+	cyl(root, 0.015, 0.017, 0.1, 8, Vector3(0.02, 0, 0), yellow, rz)
+	for i in 3:
+		cyl(root, 0.0175, 0.0175, 0.012, 8, Vector3(0.0 + i * 0.03, 0, 0), black, rz)
+	cyl(root, 0.012, 0.016, 0.02, 8, Vector3(-0.04, 0, 0), yellow, rz)
+	cyl(root, 0.0035, 0.0035, 0.11, 6, Vector3(-0.105, 0, 0), steel, rz)
+	box(root, Vector3(0.016, 0.0025, 0.007), Vector3(-0.165, 0, 0), steel)
+
+
+static func _keys(root: Node3D, vm: bool, variant: String) -> void:
+	var silver := mat("key_silver", Color(0.75, 0.76, 0.78), vm, 0.3, 0.85, 0.6)
+	var brass := mat("key_brass", Color(0.78, 0.6, 0.28), vm, 0.3, 0.85, 0.6)
+	var black := mat("rubber", Color(0.05, 0.05, 0.055), vm, 0.85)
+	# Split ring (low-poly torus) in the X/Y plane, hanging from the grip.
+	var ring := MeshInstance3D.new()
+	var t := TorusMesh.new()
+	t.inner_radius = 0.011
+	t.outer_radius = 0.014
+	t.rings = 10
+	t.ring_segments = 4
+	ring.mesh = t
+	ring.material_override = silver
+	ring.rotation = Vector3(PI * 0.5, 0, 0)
+	ring.position = Vector3(0, -0.012, 0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	# Keys hang from pivots so the ViewModel can swing them (meta "pendulum").
+	var specs := [[silver, -0.35, 0.062], [brass, 0.1, 0.055], [silver, 0.5, 0.05]]
+	for i in specs.size():
+		var s: Array = specs[i]
+		var pivot := Node3D.new()
+		pivot.name = "KeyPivot%d" % i
+		pivot.position = Vector3(0, -0.024, 0)
+		pivot.rotation = Vector3(0, 0.4 * i, float(s[1]))
+		pivot.set_meta("pendulum", true)
+		root.add_child(pivot)
+		var m: Material = s[0]
+		var length: float = s[2]
+		# Bow (head) as a flat octagon, blade, teeth.
+		cyl(pivot, 0.012, 0.012, 0.003, 8, Vector3(0, -0.012, 0), m, Vector3(PI * 0.5, 0, 0))
+		box(pivot, Vector3(0.008, length - 0.02, 0.0025), Vector3(0, -0.024 - (length - 0.02) * 0.5, 0), m)
+		for k in 4:
+			box(pivot, Vector3(0.005, 0.004, 0.0025),
+				Vector3(0.006, -0.03 - k * (length - 0.03) / 4.0, 0), m)
+	# Fob.
+	var fob := Node3D.new()
+	fob.name = "KeyPivotFob"
+	fob.position = Vector3(0, -0.024, 0)
+	fob.rotation = Vector3(0, -0.5, -0.7)
+	fob.set_meta("pendulum", true)
+	root.add_child(fob)
+	box(fob, Vector3(0.018, 0.03, 0.008), Vector3(0, -0.022, 0), black)
+	box(fob, Vector3(0.006, 0.006, 0.009), Vector3(0, -0.012, 0), silver)
+	if variant == "icon":
+		root.rotation = Vector3(0, 0, 0)
+
+
+static func _cigarette(root: Node3D, vm: bool) -> void:
+	var paper := mat("cig_paper", Color(0.93, 0.92, 0.88), vm, 0.8)
+	var filter := mat("cig_filter", Color(0.85, 0.55, 0.25), vm, 0.85)
+	var ash := mat("cig_ash", Color(0.32, 0.3, 0.29), vm, 1.0)
+	var rz := Vector3(0, 0, PI * 0.5)
+	cyl(root, 0.0042, 0.0042, 0.026, 6, Vector3(0.026, 0, 0), filter, rz)
+	cyl(root, 0.0042, 0.0042, 0.05, 6, Vector3(-0.012, 0, 0), paper, rz)
+	cyl(root, 0.0041, 0.0041, 0.006, 6, Vector3(-0.04, 0, 0), ash, rz)
+	var ember := mat("cig_ember", Color(0.25, 0.08, 0.04), vm, 1.0)
+	var e := cyl(root, 0.0043, 0.0043, 0.003, 6, Vector3(-0.0445, 0, 0), ember, rz)
+	e.name = "Ember"
+
+
+static func _cig_pack(root: Node3D, vm: bool) -> void:
+	# Generic soft-pack: white with a red top band, flip lid open, two cigarettes out.
+	var white := mat("pack_white", Color(0.92, 0.91, 0.88), vm, 0.55)
+	var red := mat("pack_red", Color(0.72, 0.08, 0.08), vm, 0.5)
+	var foil := mat("pack_foil", Color(0.8, 0.78, 0.7), vm, 0.25, 0.8)
+	var paper := mat("cig_paper", Color(0.93, 0.92, 0.88), vm, 0.8)
+	var filter := mat("cig_filter", Color(0.85, 0.55, 0.25), vm, 0.85)
+	box(root, Vector3(0.055, 0.085, 0.022), Vector3(0, 0, 0), white)
+	box(root, Vector3(0.056, 0.03, 0.023), Vector3(0, 0.03, 0), red)
+	box(root, Vector3(0.05, 0.004, 0.018), Vector3(0, 0.0445, 0), foil)
+	box(root, Vector3(0.056, 0.026, 0.004), Vector3(0, 0.052, -0.016), red, Vector3(-0.9, 0, 0))
+	box(root, Vector3(0.03, 0.012, 0.0235), Vector3(0, -0.012, 0), red)  # label mark
+	for i in 2:
+		var x := -0.01 + i * 0.016
+		cyl(root, 0.0042, 0.0042, 0.02, 6, Vector3(x, 0.052 + i * 0.006, 0.002), filter)

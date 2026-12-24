@@ -1,0 +1,23 @@
+# Godot 4+
+.godot/
+*.translation
+export.cfg
+export_credentials.cfg
+*.apk
+*.aab
+*.zip
+*.tar.gz
+*.app
+*.x86_64
+*.x86
+*.arm64
+*.exe
+*.dmg
+.DS_Store
+*~
+*.swp
+
+# Photos of real people and textures baked from them: local only, never publish.
+assets/characters/photos/
+assets/characters/looks/petr_head*
+assets/characters/looks/patrik_head*

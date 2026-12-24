@@ -1,0 +1,69 @@
+[gd_scene load_steps=14 format=3 uid="uid://main_prague_house"]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/level_builder.gd" id="2_level"]
+[ext_resource type="PackedScene" uid="uid://player_prague_house" path="res://scenes/Player.tscn" id="3_player"]
+[ext_resource type="Script" path="res://scripts/atmosphere.gd" id="4_atmo"]
+[ext_resource type="PackedScene" uid="uid://pause_menu_prague" path="res://scenes/PauseMenu.tscn" id="5_pause"]
+[ext_resource type="Script" path="res://scripts/message_toast.gd" id="6_toast"]
+[ext_resource type="Script" path="res://scripts/crosshair.gd" id="7_cross"]
+[ext_resource type="Script" path="res://scripts/inventory_hotbar.gd" id="8_inv"]
+[ext_resource type="Script" path="res://scripts/dialogue_box.gd" id="9_dlg"]
+[ext_resource type="Script" path="res://scripts/ending_screen.gd" id="10_end"]
+[ext_resource type="Script" path="res://scripts/story_director.gd" id="11_story"]
+[ext_resource type="Script" path="res://scripts/phase_banner.gd" id="12_banner"]
+[ext_resource type="Script" path="res://scripts/controls_hint.gd" id="13_controls"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main")
+
+[node name="SubViewportContainer" type="SubViewportContainer" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="GameViewport" type="SubViewport" parent="SubViewportContainer"]
+handle_input_locally = true
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="World" type="Node3D" parent="SubViewportContainer/GameViewport"]
+
+[node name="Level" type="Node3D" parent="SubViewportContainer/GameViewport/World"]
+script = ExtResource("2_level")
+floor_files = Array[String](["res://data/floor0_ground.json", "res://data/floor_repeat.json", "res://data/floor_repeat.json", "res://data/floor_repeat.json", "res://data/floor4_top.json"])
+
+[node name="Atmosphere" type="Node3D" parent="SubViewportContainer/GameViewport/World"]
+script = ExtResource("4_atmo")
+
+[node name="Player" parent="SubViewportContainer/GameViewport/World" instance=ExtResource("3_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13.6, -1.6, 44.5)
+
+[node name="PauseMenu" parent="." instance=ExtResource("5_pause")]
+
+[node name="MessageToast" type="CanvasLayer" parent="."]
+script = ExtResource("6_toast")
+
+[node name="Crosshair" type="CanvasLayer" parent="."]
+script = ExtResource("7_cross")
+
+[node name="ControlsHint" type="CanvasLayer" parent="."]
+script = ExtResource("13_controls")
+
+[node name="InventoryHotbar" type="CanvasLayer" parent="."]
+script = ExtResource("8_inv")
+
+[node name="DialogueBox" type="CanvasLayer" parent="."]
+script = ExtResource("9_dlg")
+
+[node name="PhaseBanner" type="CanvasLayer" parent="."]
+script = ExtResource("12_banner")
+
+[node name="EndingScreen" type="CanvasLayer" parent="."]
+script = ExtResource("10_end")
+
+[node name="StoryDirector" type="Node" parent="."]
+script = ExtResource("11_story")

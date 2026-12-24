@@ -1,0 +1,28 @@
+extends RefCounted
+class_name ControlsCopy
+
+## Shared keybind copy for the start tooltip and pause menu.
+
+
+static func lines(include_inventory: bool) -> String:
+	var parts: PackedStringArray = PackedStringArray([
+		"WASD  move",
+		"SHIFT  sprint    CTRL  crouch",
+		"E  interact",
+		"T  flashlight",
+	])
+	if include_inventory:
+		parts.append("1-4 / scroll  inventory")
+	parts.append("ESC  pause")
+	parts.append("MOUSE  look")
+	return "\n".join(parts)
+
+
+static func include_inventory() -> bool:
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return true
+	var session := tree.root.get_node_or_null("GameSession")
+	if session == null:
+		return true
+	return not bool(session.free_roam)

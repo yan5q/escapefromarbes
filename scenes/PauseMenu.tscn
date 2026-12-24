@@ -1,0 +1,154 @@
+[gd_scene load_steps=3 format=3 uid="uid://pause_menu_prague"]
+
+[ext_resource type="Script" path="res://scripts/pause_menu.gd" id="1_pause"]
+[ext_resource type="Texture2D" path="res://assets/ui/logo_escape_from_arbes.png" id="2_logo"]
+
+[node name="PauseMenu" type="CanvasLayer"]
+layer = 100
+script = ExtResource("1_pause")
+
+[node name="Root" type="Control" parent="."]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Dim" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.025, 0.035, 0.88)
+
+[node name="VignetteTop" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 120.0
+grow_horizontal = 2
+mouse_filter = 2
+color = Color(0.0, 0.0, 0.0, 0.45)
+
+[node name="VignetteBottom" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -140.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(0.0, 0.0, 0.0, 0.55)
+
+[node name="Margin" type="MarginContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 40
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 36
+
+[node name="Layout" type="VBoxContainer" parent="Root/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 0
+alignment = 1
+
+[node name="TopBlock" type="VBoxContainer" parent="Root/Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+alignment = 2
+
+[node name="Logo" type="TextureRect" parent="Root/Margin/Layout/TopBlock"]
+custom_minimum_size = Vector2(420, 210)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+texture = ExtResource("2_logo")
+expand_mode = 1
+stretch_mode = 5
+texture_filter = 1
+
+[node name="Rule" type="ColorRect" parent="Root/Margin/Layout/TopBlock"]
+custom_minimum_size = Vector2(180, 1)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+color = Color(0.72, 0.68, 0.58, 0.35)
+
+[node name="StatusLabel" type="Label" parent="Root/Margin/Layout/TopBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.52, 0.45, 1)
+theme_override_font_sizes/font_size = 13
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="MenuBlock" type="VBoxContainer" parent="Root/Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="MenuPad" type="Control" parent="Root/Margin/Layout/MenuBlock"]
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ResumeButton" type="Button" parent="Root/Margin/Layout/MenuBlock"]
+custom_minimum_size = Vector2(260, 36)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_neighbor_bottom = NodePath("../SettingsButton")
+focus_next = NodePath("../SettingsButton")
+text = "CONTINUE"
+flat = true
+
+[node name="QuitButton" type="Button" parent="Root/Margin/Layout/MenuBlock"]
+custom_minimum_size = Vector2(260, 36)
+layout_mode = 2
+size_flags_horizontal = 4
+focus_neighbor_top = NodePath("../SettingsButton")
+focus_previous = NodePath("../SettingsButton")
+text = "ABANDON"
+flat = true
+
+[node name="BottomBlock" type="VBoxContainer" parent="Root/Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+alignment = 2
+
+[node name="HintLabel" type="Label" parent="Root/Margin/Layout/BottomBlock"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.38, 0.36, 0.32, 1)
+theme_override_font_sizes/font_size = 12
+text = "[ ESC ]  resume"
+horizontal_alignment = 1
+
+[node name="ControlsLabel" type="Label" parent="Root"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -168.0
+offset_right = 320.0
+offset_bottom = -24.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.38, 0.36, 0.32, 1)
+theme_override_font_sizes/font_size = 11
+text = "WASD  move"
+vertical_alignment = 2

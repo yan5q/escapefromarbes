@@ -1,0 +1,613 @@
+{
+  "meta": {
+    "floor": 0,
+    "name": "ground_floor",
+    "units": "meters",
+    "building_width": 26.0,
+    "building_depth": 46.8,
+    "note": "Doors/windows traced from floorplan red/blue marks. Corridor L-joins use type:open (not door leaves). Scaled \u00d71.3."
+  },
+  "rooms": [
+    {
+      "id": "mmjvertex",
+      "x": 9.23,
+      "z": 0.0,
+      "width": 6.76,
+      "depth": 8.515,
+      "material_id": "generic_room",
+      "has_roof": true,
+      "note": "Same footprint as thinkhome; entrance from think_corridor"
+    },
+    {
+      "id": "thinkhome",
+      "x": 9.23,
+      "z": 8.515,
+      "width": 6.76,
+      "depth": 8.515,
+      "material_id": "generic_room",
+      "has_roof": true,
+      "note": "Same footprint as mmjvertex; entrance from think_corridor"
+    },
+    {
+      "id": "think_corridor",
+      "x": 15.99,
+      "z": 0.0,
+      "width": 2.21,
+      "depth": 17.03,
+      "material_id": "corridor",
+      "has_roof": true,
+      "note": "East corridor — doors to mmjvertex/thinkhome; open to ne_corridor; courtyard entry via door"
+    },
+    {
+      "id": "filamentor",
+      "x": 18.2,
+      "z": 0.0,
+      "width": 7.8,
+      "depth": 7.54,
+      "material_id": "generic_room",
+      "note": "Closed NE wing (north block). L-joins filamentor_east; no corridor opens."
+    },
+    {
+      "id": "ne_corridor",
+      "x": 18.2,
+      "z": 7.54,
+      "width": 2.6,
+      "depth": 9.49,
+      "material_id": "corridor",
+      "has_roof": true,
+      "note": "East of think_corridor / west of filamentor_east; south flush with courtyard north"
+    },
+    {
+      "id": "filamentor_east",
+      "x": 20.8,
+      "z": 7.54,
+      "width": 5.2,
+      "depth": 9.49,
+      "material_id": "generic_room",
+      "note": "Closed NE wing (east leg). One locked door from ne_corridor; solid to ground corridor."
+    },
+    {
+      "id": "courtyard_spur",
+      "x": 0.0,
+      "z": -2.6,
+      "width": 9.23,
+      "depth": 11.115,
+      "material_id": "courtyard_exterior",
+      "note": "Open-air strip west of mmjvertex; extends north for a scenic overlook"
+    },
+    {
+      "id": "courtyard_west",
+      "x": 0.0,
+      "z": 8.515,
+      "width": 9.23,
+      "depth": 8.515,
+      "material_id": "courtyard_exterior",
+      "note": "Open-air strip west of thinkhome — continues the courtyard north"
+    },
+    {
+      "id": "courtyard_link",
+      "x": 0.0,
+      "z": 17.03,
+      "width": 6.37,
+      "depth": 1.56,
+      "material_id": "courtyard_exterior",
+      "note": "Joins west strip into main courtyard, north of kitchen"
+    },
+    {
+      "id": "kitchen",
+      "x": 0.0,
+      "z": 18.59,
+      "width": 6.37,
+      "depth": 5.33,
+      "material_id": "kitchen",
+      "note": "South edge flush with shower / restricted_corridor_vert (z=23.92)"
+    },
+    {
+      "id": "courtyard",
+      "x": 6.37,
+      "z": 17.03,
+      "width": 14.43,
+      "depth": 6.89,
+      "material_id": "courtyard_exterior",
+      "note": "open-air courtyard"
+    },
+    {
+      "id": "wc2",
+      "x": 22.36,
+      "z": 20.54,
+      "width": 3.64,
+      "depth": 2.73,
+      "material_id": "bathroom",
+      "note": "Depth extended to meet wc1 (was 0.13m gap)"
+    },
+    {
+      "id": "wc1",
+      "x": 22.36,
+      "z": 23.27,
+      "width": 3.64,
+      "depth": 3.77,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "shower",
+      "x": 0.0,
+      "z": 23.92,
+      "width": 3.64,
+      "depth": 4.68,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "wc3",
+      "x": 0.0,
+      "z": 28.6,
+      "width": 3.64,
+      "depth": 4.03,
+      "material_id": "bathroom",
+      "note": "South edge flush with restricted_corridor (z=32.63)"
+    },
+    {
+      "id": "res1",
+      "x": 6.37,
+      "z": 23.92,
+      "width": 4.68,
+      "depth": 8.71,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "staircase_upper",
+      "x": 11.05,
+      "z": 23.92,
+      "width": 5.07,
+      "depth": 8.71,
+      "material_id": "stairs"
+    },
+    {
+      "id": "room_1",
+      "x": 16.12,
+      "z": 23.92,
+      "width": 4.68,
+      "depth": 8.71,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "restricted_corridor_vert",
+      "x": 3.64,
+      "z": 23.92,
+      "width": 2.73,
+      "depth": 8.71,
+      "material_id": "corridor",
+      "note": "North leg of restricted corridor"
+    },
+    {
+      "id": "ground_lvl_corridor_vert",
+      "x": 20.8,
+      "z": 17.03,
+      "width": 1.56,
+      "depth": 15.6,
+      "material_id": "corridor",
+      "note": "East of courtyard / west of wcs; north edge meets filamentor_east (solid wall)"
+    },
+    {
+      "id": "ground_lvl_corridor_end",
+      "x": 22.36,
+      "z": 27.04,
+      "width": 3.64,
+      "depth": 5.59,
+      "material_id": "corridor",
+      "note": "Corner south of wc1"
+    },
+    {
+      "id": "restricted_corridor",
+      "x": 0.0,
+      "z": 32.63,
+      "width": 11.05,
+      "depth": 4.29,
+      "material_id": "corridor"
+    },
+    {
+      "id": "upper_entrance",
+      "x": 11.05,
+      "z": 32.63,
+      "width": 5.07,
+      "depth": 4.29,
+      "material_id": "corridor"
+    },
+    {
+      "id": "ground_lvl_corridor",
+      "x": 16.12,
+      "z": 32.63,
+      "width": 9.88,
+      "depth": 4.29,
+      "material_id": "corridor"
+    },
+    {
+      "id": "res3",
+      "x": 0.0,
+      "z": 36.92,
+      "width": 5.46,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "res2",
+      "x": 5.46,
+      "z": 36.92,
+      "width": 5.59,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "entrance",
+      "x": 11.05,
+      "z": 36.92,
+      "width": 5.07,
+      "depth": 9.88,
+      "material_id": "entrance_hall"
+    },
+    {
+      "id": "room_2",
+      "x": 16.12,
+      "z": 36.92,
+      "width": 4.68,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_3",
+      "x": 20.8,
+      "z": 36.92,
+      "width": 5.2,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    }
+  ],
+  "doors": [
+    {
+      "rooms": [
+        "think_corridor",
+        "ne_corridor"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "courtyard",
+        "think_corridor"
+      ],
+      "along_frac": 0.5,
+      "note": "Courtyard north door into thinkhome corridor (wall stays; not a full open bay)"
+    },
+    {
+      "rooms": [
+        "mmjvertex",
+        "think_corridor"
+      ],
+      "type": "office_door",
+      "width": 2.95,
+      "height": 2.9,
+      "along_frac": 0.5,
+      "note": "Large glass office double doors from think corridor"
+    },
+    {
+      "rooms": [
+        "thinkhome",
+        "think_corridor"
+      ],
+      "type": "office_door",
+      "width": 2.95,
+      "height": 2.9,
+      "along_frac": 0.5,
+      "note": "Large glass office double doors from think corridor"
+    },
+    {
+      "rooms": [
+        "filamentor",
+        "filamentor_east"
+      ],
+      "type": "open",
+      "note": "Internal L-join — one closed suite"
+    },
+    {
+      "rooms": [
+        "ne_corridor",
+        "filamentor_east"
+      ],
+      "type": "door",
+      "width": 1.85,
+      "along_frac": 0.45,
+      "locked": true,
+      "locked_message": "It's locked.",
+      "note": "Only entry into the filamentor wing — white corridor door"
+    },
+    {
+      "rooms": [
+        "courtyard_spur",
+        "courtyard_west"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "courtyard_west",
+        "courtyard_link"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "courtyard_west",
+        "courtyard"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "courtyard_link",
+        "courtyard"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "courtyard",
+        "staircase_upper"
+      ],
+      "type": "closed_door",
+      "width": 2.45,
+      "height": 2.65,
+      "note": "stairwell landing double door (white panel texture)"
+    },
+    {
+      "rooms": [
+        "courtyard",
+        "ground_lvl_corridor_vert"
+      ],
+      "along_frac": 0.25,
+      "note": "Hallway door on courtyard east facade (replaces left window)"
+    },
+    {
+      "rooms": [
+        "wc2",
+        "ground_lvl_corridor_vert"
+      ]
+    },
+    {
+      "rooms": [
+        "wc1",
+        "ground_lvl_corridor_vert"
+      ]
+    },
+    {
+      "rooms": [
+        "shower",
+        "restricted_corridor_vert"
+      ]
+    },
+    {
+      "rooms": [
+        "wc3",
+        "restricted_corridor_vert"
+      ]
+    },
+    {
+      "rooms": [
+        "res1",
+        "restricted_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "staircase_upper",
+        "upper_entrance"
+      ],
+      "type": "grate",
+      "note": "Iron stairwell grate with walkable door leaf"
+    },
+    {
+      "rooms": [
+        "room_1",
+        "ground_lvl_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "restricted_corridor",
+        "upper_entrance"
+      ],
+      "type": "closed_door",
+      "width": 2.45,
+      "height": 2.65,
+      "locked": true,
+      "locked_message": "It's locked.",
+      "note": "LOCKED — upper entrance west to restricted corridor"
+    },
+    {
+      "rooms": [
+        "upper_entrance",
+        "ground_lvl_corridor"
+      ],
+      "type": "closed_door",
+      "width": 2.45,
+      "height": 2.65,
+      "note": "stairwell panel doors — upper entrance east to ground corridor"
+    },
+    {
+      "rooms": [
+        "restricted_corridor",
+        "res3"
+      ]
+    },
+    {
+      "rooms": [
+        "restricted_corridor",
+        "res2"
+      ]
+    },
+    {
+      "rooms": [
+        "ground_lvl_corridor",
+        "room_2"
+      ]
+    },
+    {
+      "rooms": [
+        "ground_lvl_corridor",
+        "room_3"
+      ]
+    },
+    {
+      "rooms": [
+        "entrance",
+        "exterior"
+      ],
+      "type": "closed_door",
+      "width": 3.8,
+      "height": 4.4,
+      "note": "main building entrance (south) — grand closed double door"
+    },
+    {
+      "rooms": [
+        "restricted_corridor",
+        "restricted_corridor_vert"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "ground_lvl_corridor",
+        "ground_lvl_corridor_vert"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "ground_lvl_corridor",
+        "ground_lvl_corridor_end"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "ground_lvl_corridor_vert",
+        "ground_lvl_corridor_end"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "upper_entrance",
+        "entrance"
+      ],
+      "type": "open",
+      "note": "stair well"
+    }
+  ],
+  "windows": [
+    {
+      "room": "mmjvertex",
+      "wall": "west"
+    },
+    {
+      "room": "mmjvertex",
+      "wall": "west"
+    },
+    {
+      "room": "thinkhome",
+      "wall": "west"
+    },
+    {
+      "room": "thinkhome",
+      "wall": "west"
+    },
+    {
+      "room": "filamentor",
+      "wall": "north"
+    },
+    {
+      "room": "filamentor",
+      "wall": "east"
+    },
+    {
+      "room": "filamentor",
+      "wall": "east"
+    },
+    {
+      "room": "filamentor_east",
+      "wall": "east"
+    },
+    {
+      "room": "filamentor_east",
+      "wall": "east"
+    },
+    {
+      "room": "filamentor_east",
+      "wall": "south",
+      "note": "faces courtyard north edge — window, not a corridor open"
+    },
+    {
+      "room": "kitchen",
+      "wall": "north"
+    },
+    {
+      "room": "kitchen",
+      "wall": "east",
+      "note": "faces courtyard \u2014 window, not a door"
+    },
+    {
+      "room": "courtyard",
+      "wall": "east",
+      "along_frac": 0.75,
+      "note": "Right bay of courtyard east facade; door occupies left bay"
+    },
+    {
+      "room": "res1",
+      "wall": "north",
+      "note": "faces courtyard \u2014 window, not a door"
+    },
+    {
+      "room": "room_1",
+      "wall": "north",
+      "note": "faces courtyard \u2014 window, not a door"
+    },
+    {
+      "room": "res3",
+      "wall": "south",
+      "along_frac": 0.28
+    },
+    {
+      "room": "res3",
+      "wall": "south",
+      "along_frac": 0.72
+    },
+    {
+      "room": "res2",
+      "wall": "south",
+      "along_frac": 0.28
+    },
+    {
+      "room": "res2",
+      "wall": "south",
+      "along_frac": 0.72
+    },
+    {
+      "room": "room_2",
+      "wall": "south",
+      "along_frac": 0.28
+    },
+    {
+      "room": "room_2",
+      "wall": "south",
+      "along_frac": 0.72
+    },
+    {
+      "room": "room_3",
+      "wall": "south",
+      "along_frac": 0.28
+    },
+    {
+      "room": "room_3",
+      "wall": "south",
+      "along_frac": 0.72
+    }
+  ]
+}

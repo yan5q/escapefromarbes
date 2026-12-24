@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://ca156udru1sfc"
+path="res://.godot/imported/arbes_pixel.fnt-60eb6cf1c2d221a6ed3306605ae28210.fontdata"
+
+[deps]
+
+source_file="res://assets/ui/pixel/arbes_pixel.fnt"
+dest_files=["res://.godot/imported/arbes_pixel.fnt-60eb6cf1c2d221a6ed3306605ae28210.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

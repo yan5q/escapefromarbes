@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "floor": 4,
+    "name": "top_floor",
+    "units": "meters",
+    "building_width": 26.0,
+    "building_depth": 46.8,
+    "note": "Stair attic only — broken well + sealed corridor door. Rest of the building ends at floor 3 with roofs."
+  },
+  "rooms": [
+    {
+      "id": "staircase_upper",
+      "x": 11.05,
+      "z": 23.92,
+      "width": 5.07,
+      "depth": 8.71,
+      "material_id": "stairs",
+      "note": "Only volume above floor 3 — ceiling, torn stubs, closed door south"
+    }
+  ],
+  "doors": [
+    {
+      "rooms": ["staircase_upper", "exterior"],
+      "type": "closed_door",
+      "width": 2.45,
+      "height": 2.65,
+      "note": "Sealed double door where the corridor would have been"
+    }
+  ],
+  "windows": []
+}
