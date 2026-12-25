@@ -37,15 +37,23 @@ func _run() -> void:
 	await _snap("options")
 	for c in menu.get_children():
 		if c is SettingsMenu:
+			c.call("_show_tab", "RENDERING")
+	for i in 10:
+		await process_frame
+	await _snap("options_render")
+	for c in menu.get_children():
+		if c is SettingsMenu:
 			c.queue_free()
 	menu.set("_in_options", false)
+	menu.get("_board").visible = true
+	menu.get("_logo").visible = true
 	var loading := root.get_node("Loading")
 	loading.call("go", "res://scenes/Main.tscn")
 	var fr := 0
 	while loading.call("is_busy") and fr < 3000:
 		await process_frame
 		fr += 1
-		if fr in [60, 330, 610, 700]:
+		if fr in [40, 200, 380, 600]:
 			await _snap("loading_%d" % fr)
 	for i in 30:
 		await process_frame

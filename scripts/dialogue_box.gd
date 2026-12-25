@@ -135,7 +135,8 @@ func show_choices(speaker: String, text: String, choices: Array) -> void:
 	_awaiting_advance = false
 
 
-func show_confirm(title: String, body: String, choice_id: String) -> void:
+func show_confirm(title: String, body: String, choice_id: String,
+		yes_label: String = "do it", no_label: String = "go back") -> void:
 	_confirm_mode = true
 	_choice_mode = true
 	_pending_choice = choice_id
@@ -144,8 +145,8 @@ func show_confirm(title: String, body: String, choice_id: String) -> void:
 	_hint.visible = false
 	_set_portrait("")
 	_choices = [
-		{"id": "confirm_%s" % choice_id, "label": "do it"},
-		{"id": "cancel", "label": "go back"},
+		{"id": "confirm_%s" % choice_id, "label": yes_label},
+		{"id": "cancel", "label": no_label},
 	]
 	_rebuild_choices(true)
 	_choice_row.visible = true
@@ -161,6 +162,12 @@ func close() -> void:
 	_confirm_mode = false
 	_typing = false
 	_open = false
+	# Buttons stay on screen while the panel fades out: make sure a second
+	# click / Space on the still-focused button can't fire another choice.
+	for c in _choice_row.get_children():
+		if c is Button:
+			(c as Button).disabled = true
+			(c as Button).release_focus()
 	_kill_ui_tween()
 	if _portrait_tween:
 		_portrait_tween.kill()
@@ -591,6 +598,8 @@ func _rebuild_choices(animate: bool = false) -> void:
 
 
 func _on_choice_pressed(choice_id: String) -> void:
+	if not _open or not _choice_mode:
+		return   # stale press on a closing panel
 	if _typing:
 		_complete_typewriter()
 		return

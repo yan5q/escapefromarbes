@@ -255,9 +255,32 @@ def main():
     door = (13.6, GAME_FRONT_Z + 1.2)
     start = min(tram_stops, key=lambda s: (s[0] - door[0]) ** 2 + (s[1] - door[1]) ** 2) if tram_stops else [door[0] + 70, door[1] + 4]
     walk_z = GAME_FRONT_Z + 3.0   # sidewalk ~3 m off the facade line
-    sx = start[0] - 6.0   # step off the platform toward the row
-    out["walk"] = [[start[0], start[1]], [sx, start[1] + 6.0], [sx - 2.0, walk_z + 0.5],
+    # Step off the platform onto the Štefánikova sidewalk: just outside the
+    # corner building of the row (so the walk never cuts through it).
+    corner_x = max([Polygon(b["p"]).bounds[2] for b in out["buildings"]
+                    if Polygon(b["p"]).intersects(box(door[0] + 20.0, start[1] - 2.0, start[0] - 0.5, walk_z - 1.0))]
+                   or [start[0] - 6.0])
+    sx = r2(min(start[0] - 1.5, corner_x + 2.6))
+    out["walk"] = [[start[0], start[1]], [sx, start[1] + 2.5], [sx, walk_z - 1.0], [sx - 4.0, walk_z],
                    [door[0] + 24.0, walk_z], [door[0] + 6.0, walk_z], [door[0], door[1] + 0.4]]
+    # Trees on Arbesovo náměstí: OSM's mapped trees plus a loose scatter over
+    # the open (non-road, non-building) part of the square in front of the row.
+    blds = unary_union([Polygon(b["p"]) for b in out["buildings"]] + [house])
+    roads_u = unary_union([LineString(r["p"]).buffer(r["w"] * 0.5 + 1.2) for r in out["roads"] if r["w"] >= 5.0])
+    free = box(-20.0, GAME_FRONT_Z + 6.0, 95.0, 125.0).difference(blds.buffer(3.5)).difference(roads_u)
+    picked = [tuple(t) for t in out["trees"]]
+    zz = GAME_FRONT_Z + 6.0
+    while zz < 125.0:
+        xx = -20.0 + (zz * 0.37) % 5.0
+        while xx < 95.0:
+            pt = Point(xx, zz)
+            if free.contains(pt) and all(math.hypot(xx - px, zz - pz) > 10.0 for px, pz in picked):
+                picked.append((xx, zz))
+            xx += 5.0
+        zz += 5.0
+    out["square_trees"] = [[r2(x), r2(z)] for x, z in picked
+                           if -25.0 < x < 100.0 and GAME_FRONT_Z + 5.0 < z < 130.0]
+    print("square_trees", len(out["square_trees"]))
     out["house"] = {"x0": 0.0, "z0": 0.0, "x1": 26.0, "z1": GAME_FRONT_Z}
     json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
     print("buildings", len(out["buildings"]), "roads", len(out["roads"]), "green", len(out["green"]),

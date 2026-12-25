@@ -10,9 +10,9 @@ signal closed
 
 const FONT_PIXEL := "res://assets/fonts/GeistPixel-Square.ttf"
 const FONT_MONO := "res://assets/fonts/GeistMono-Regular.ttf"
-const C_TEXT := Color(0.78, 0.74, 0.64)
-const C_HOT := Color(1.0, 0.95, 0.84)
-const C_DIM := Color(0.45, 0.42, 0.37)
+const C_TEXT := Color(0.7, 0.69, 0.66)
+const C_HOT := Color(0.96, 0.94, 0.89)
+const C_DIM := Color(0.44, 0.43, 0.41)
 const C_ACCENT := Color(0.86, 0.66, 0.4)
 
 var _gs: Node
@@ -25,6 +25,15 @@ var _hint: Label
 var _current_tab := ""
 var _back_btn: Button
 var _reset_btn: Button
+var _root: Control
+var _page_title: Label
+var _tab_bars: Dictionary = {}
+var _tab_tweens: Dictionary = {}
+
+const LEFT_X := 96.0
+const PAGE_X := 400.0
+const PAGE_W := 784.0
+const ROW_H := 38.0
 
 
 func _ready() -> void:
@@ -85,127 +94,171 @@ func close() -> void:
 # --- Construction -------------------------------------------------------------------
 
 func _build() -> void:
+	# Full-screen layout, same language as the title screen: tabs as a text list
+	# on the left, the page on the right, no floating card.
 	var scrim := ColorRect.new()
-	scrim.color = Color(0.0, 0.0, 0.01, 0.78)
+	scrim.color = Color(0.0, 0.0, 0.01, 0.72)
 	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(scrim)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0, 0, 0, 0.75))
+	grad.set_color(1, Color(0, 0, 0, 0.2))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.width = 256
+	gt.height = 4
+	var wash := TextureRect.new()
+	wash.texture = gt
+	wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wash.stretch_mode = TextureRect.STRETCH_SCALE
+	wash.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(wash)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
 
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(860, 600)
-	card.add_theme_stylebox_override("panel", PixelUI.stylebox("panel.png", 8, Vector2(8, 8)))
-	card.self_modulate = Color(1, 1, 1, 1)
-	center.add_child(card)
+	var title := PixelUI.label("SETTINGS", 4, C_HOT)
+	title.position = Vector2(LEFT_X, 84)
+	_root.add_child(title)
 
-	var margin := MarginContainer.new()
-	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 34)
-	margin.add_theme_constant_override("margin_top", 26)
-	margin.add_theme_constant_override("margin_bottom", 22)
-	card.add_child(margin)
-
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
-	margin.add_child(vb)
-
-	var title := Label.new()
-	title.text = "SETTINGS"
-	_style_label(title, _font_pixel, 24, C_HOT)
-	vb.add_child(title)
-
-	var rule := ColorRect.new()
-	rule.color = Color(0.72, 0.66, 0.52, 0.25)
-	rule.custom_minimum_size = Vector2(0, 1)
-	vb.add_child(rule)
-
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 26)
-	vb.add_child(tabs)
+	# Tabs: vertical list like the main menu.
+	var y := 170.0
 	for t in GraphicsSettings_TABS():
 		var b := _flat_button(str(t), 15)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.position = Vector2(LEFT_X, y)
+		b.size = Vector2(230, 36)
+		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(_show_tab.bind(str(t)))
-		tabs.add_child(b)
+		_root.add_child(b)
 		_tab_buttons[t] = b
+		var bar := ColorRect.new()
+		bar.color = C_ACCENT
+		bar.size = Vector2(3, 18)
+		bar.position = Vector2(LEFT_X - 18, y + 9)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_root.add_child(bar)
+		_tab_bars[t] = bar
+		y += 40.0
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vb.add_child(scroll)
-	var pages := VBoxContainer.new()
-	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(pages)
+	# Page column.
+	_page_title = PixelUI.label("", 3, C_HOT)
+	_page_title.position = Vector2(PAGE_X, 92)
+	_root.add_child(_page_title)
+	var rule := ColorRect.new()
+	rule.color = Color(1, 1, 1, 0.1)
+	rule.position = Vector2(PAGE_X, 140)
+	rule.size = Vector2(PAGE_W, 1)
+	_root.add_child(rule)
 
 	for t in GraphicsSettings_TABS():
 		var page := VBoxContainer.new()
-		page.add_theme_constant_override("separation", 6)
-		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pages.add_child(page)
+		page.add_theme_constant_override("separation", 0)
+		page.position = Vector2(PAGE_X, 150)
+		page.size = Vector2(PAGE_W, 0)
+		_root.add_child(page)
 		_pages[t] = page
 	if _gs:
 		for d in _gs.DEFS:
 			_add_row(_pages[d["tab"]], d)
 
-	var rule2 := ColorRect.new()
-	rule2.color = Color(0.72, 0.66, 0.52, 0.18)
-	rule2.custom_minimum_size = Vector2(0, 1)
-	vb.add_child(rule2)
-
 	_hint = Label.new()
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.custom_minimum_size = Vector2(0, 34)
-	_style_label(_hint, _font_mono, 12, C_DIM)
-	vb.add_child(_hint)
+	_hint.position = Vector2(PAGE_X, 562)
+	_hint.size = Vector2(PAGE_W, 40)
+	PixelUI.style(_hint, 2, C_DIM)
+	_root.add_child(_hint)
 
-	var foot := HBoxContainer.new()
-	vb.add_child(foot)
-	var keys := Label.new()
-	keys.text = "←/→ change   Q/E tab   ESC back"
-	_style_label(keys, _font_mono, 11, C_DIM)
-	foot.add_child(keys)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	foot.add_child(spacer)
+	# Footer: a hairline, key prompts as keycaps on the left, actions on the right.
+	var rule2 := ColorRect.new()
+	rule2.color = Color(1, 1, 1, 0.08)
+	rule2.position = Vector2(LEFT_X, 630)
+	rule2.size = Vector2(PAGE_X + PAGE_W - LEFT_X, 1)
+	_root.add_child(rule2)
+	var keys := HBoxContainer.new()
+	keys.add_theme_constant_override("separation", 8)
+	keys.position = Vector2(LEFT_X, 648)
+	keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(keys)
+	for pair in [["←→", "CHANGE"], ["Q", ""], ["E", "TAB"], ["ESC", "BACK"]]:
+		keys.add_child(_keycap(str(pair[0])))
+		if str(pair[1]) != "":
+			var kl := PixelUI.label(str(pair[1]), 2, C_DIM)
+			kl.custom_minimum_size = Vector2(0, 28)
+			kl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			keys.add_child(kl)
+			var sp := Control.new()
+			sp.custom_minimum_size = Vector2(14, 0)
+			keys.add_child(sp)
 	_reset_btn = _flat_button("RESET", 16)
+	_reset_btn.focus_mode = Control.FOCUS_NONE
 	_reset_btn.pressed.connect(func (): if _gs: _gs.reset_defaults())
-	foot.add_child(_reset_btn)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(28, 0)
-	foot.add_child(gap)
+	_reset_btn.position = Vector2(PAGE_X + PAGE_W - 200, 646)
+	_reset_btn.size = Vector2(90, 30)
+	_root.add_child(_reset_btn)
 	_back_btn = _flat_button("BACK", 16)
+	_back_btn.focus_mode = Control.FOCUS_NONE
+	_back_btn.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_back_btn.pressed.connect(close)
-	foot.add_child(_back_btn)
+	_back_btn.position = Vector2(PAGE_X + PAGE_W - 90, 646)
+	_back_btn.size = Vector2(90, 30)
+	_root.add_child(_back_btn)
+
+
+func _keycap(text: String) -> PanelContainer:
+	var cap := PanelContainer.new()
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cap.add_theme_stylebox_override("panel", PixelUI.stylebox("keycap.png", 8, Vector2(8, 4)))
+	cap.add_child(PixelUI.label(text, 2, PixelUI.C_ACCENT))
+	return cap
+
+
+func _row_box(on: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(1, 1, 1, 0.06) if on else Color(0, 0, 0, 0)
+	sb.border_color = Color(1, 1, 1, 0.05)
+	sb.border_width_bottom = 1
+	if on:
+		sb.border_width_left = 3
+		sb.border_color = C_ACCENT
+		sb.border_width_bottom = 0
+	sb.content_margin_left = 16
+	sb.content_margin_right = 14
+	return sb
 
 
 func _add_row(page: VBoxContainer, d: Dictionary) -> void:
 	var key: String = d["key"]
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(PAGE_W, ROW_H)
+	panel.add_theme_stylebox_override("panel", _row_box(false))
+	page.add_child(panel)
 	var row := HBoxContainer.new()
-	row.custom_minimum_size = Vector2(0, 30)
-	page.add_child(row)
-	var label := Label.new()
-	label.text = str(d["label"])
-	label.custom_minimum_size = Vector2(360, 0)
+	row.add_theme_constant_override("separation", 12)
+	panel.add_child(row)
+	var label := PixelUI.label(str(d["label"]), 2, C_TEXT)
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_style_label(label, _font_pixel, 15, C_TEXT)
 	row.add_child(label)
 
 	var hint := str(d.get("hint", ""))
 	if d["kind"] == "choice":
 		var b := _flat_button("", 15)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(320, 0)
+		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		b.custom_minimum_size = Vector2(300, 0)
 		b.set_meta("setting_key", key)
 		b.pressed.connect(_step.bind(key, 1))
 		b.gui_input.connect(func (ev: InputEvent):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 				_step(key, -1)
 		)
-		b.focus_entered.connect(_on_row_focus.bind(label, hint, true))
-		b.focus_exited.connect(_on_row_focus.bind(label, hint, false))
+		b.focus_entered.connect(_on_row_focus.bind(panel, label, hint, true))
+		b.focus_exited.connect(_on_row_focus.bind(panel, label, hint, false))
 		b.mouse_entered.connect(func (): b.grab_focus())
 		row.add_child(b)
 		_value_widgets[key] = {"kind": "choice", "button": b, "label": label}
@@ -214,20 +267,20 @@ func _add_row(page: VBoxContainer, d: Dictionary) -> void:
 		s.min_value = float(d["min"])
 		s.max_value = float(d["max"])
 		s.step = float(d["step"])
-		s.custom_minimum_size = Vector2(240, 0)
+		s.custom_minimum_size = Vector2(220, 0)
 		s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_style_slider(s)
-		var val := Label.new()
-		val.custom_minimum_size = Vector2(70, 0)
+		var val := PixelUI.label("", 2, C_TEXT)
+		val.custom_minimum_size = Vector2(64, 0)
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_style_label(val, _font_mono, 13, C_TEXT)
+		val.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		s.value_changed.connect(func (v: float):
 			if _gs:
 				_gs.set_value(key, v)
 			_refresh_value(key)
 		)
-		s.focus_entered.connect(_on_row_focus.bind(label, hint, true))
-		s.focus_exited.connect(_on_row_focus.bind(label, hint, false))
+		s.focus_entered.connect(_on_row_focus.bind(panel, label, hint, true))
+		s.focus_exited.connect(_on_row_focus.bind(panel, label, hint, false))
 		s.mouse_entered.connect(func (): s.grab_focus())
 		row.add_child(s)
 		row.add_child(val)
@@ -274,7 +327,7 @@ func _refresh_value(key: String) -> void:
 	if w["kind"] == "choice":
 		var opts: Array = d["options"]
 		var txt := str(opts[clampi(int(v), 0, opts.size() - 1)])
-		(w["button"] as Button).text = "‹  %s  ›" % txt
+		(w["button"] as Button).text = "<   %s   >" % txt
 	else:
 		var s: HSlider = w["slider"]
 		s.set_value_no_signal(float(v))
@@ -283,10 +336,11 @@ func _refresh_value(key: String) -> void:
 		(w["value"] as Label).text = fmt % (int(round(shown)) if fmt.contains("%d") else shown)
 
 
-func _on_row_focus(label: Label, hint: String, on: bool) -> void:
+func _on_row_focus(panel: PanelContainer, label: Label, hint: String, on: bool) -> void:
 	label.add_theme_color_override("font_color", C_HOT if on else C_TEXT)
+	panel.add_theme_stylebox_override("panel", _row_box(on))
 	if on:
-		_hint.text = hint
+		_hint.text = hint.to_upper()
 
 
 func _show_tab(t: String) -> void:
@@ -295,15 +349,26 @@ func _show_tab(t: String) -> void:
 		(_pages[k] as Control).visible = k == t
 	for k in _tab_buttons:
 		var b: Button = _tab_buttons[k]
-		b.add_theme_color_override("font_color", C_ACCENT if k == t else C_DIM)
+		var on: bool = k == t
+		b.add_theme_color_override("font_color", C_HOT if on else C_DIM)
+		(_tab_bars[k] as ColorRect).visible = on
+		if _tab_tweens.has(k) and _tab_tweens[k]:
+			(_tab_tweens[k] as Tween).kill()
+		var tw := create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(b, "position:x", LEFT_X + (10.0 if on else 0.0), 0.12)
+		_tab_tweens[k] = tw
+	if _page_title:
+		_page_title.text = t
 	_hint.text = ""
 	# Focus the first value on this page.
 	var page: VBoxContainer = _pages[t]
-	for row in page.get_children():
-		for c in row.get_children():
-			if c is Button or c is HSlider:
-				(c as Control).grab_focus.call_deferred()
-				return
+	for panel in page.get_children():
+		for row in panel.get_children():
+			for c in row.get_children():
+				if c is Button or c is HSlider:
+					(c as Control).grab_focus.call_deferred()
+					return
 
 
 func _cycle_tab(dir: int) -> void:
@@ -317,6 +382,9 @@ func _play_open() -> void:
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	tw.tween_property(self, "modulate:a", 1.0, 0.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _root:
+		_root.position.x = 14.0
+		tw.parallel().tween_property(_root, "position:x", 0.0, 0.25).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 # --- Styling ----------------------------------------------------------------------------
@@ -342,19 +410,19 @@ func _flat_button(text: String, size: int) -> Button:
 
 func _style_slider(s: HSlider) -> void:
 	var track := StyleBoxFlat.new()
-	track.bg_color = Color(0.72, 0.66, 0.52, 0.22)
-	track.content_margin_top = 2
-	track.content_margin_bottom = 2
+	track.bg_color = Color(1, 1, 1, 0.14)
+	track.content_margin_top = 1
+	track.content_margin_bottom = 1
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = C_ACCENT.darkened(0.15)
-	fill.content_margin_top = 2
-	fill.content_margin_bottom = 2
+	fill.content_margin_top = 1
+	fill.content_margin_bottom = 1
 	s.add_theme_stylebox_override("slider", track)
 	s.add_theme_stylebox_override("grabber_area", fill)
 	s.add_theme_stylebox_override("grabber_area_highlight", fill)
 	var g := GradientTexture2D.new()
-	g.width = 10
-	g.height = 16
+	g.width = 8
+	g.height = 14
 	var grad := Gradient.new()
 	grad.set_color(0, C_HOT)
 	grad.set_color(1, C_HOT)

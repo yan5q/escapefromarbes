@@ -219,7 +219,9 @@ var _placeholder_colors: Dictionary = {
 	"door_wood": Color(1.0, 1.0, 1.0),
 	"door_panel_white": Color(1.0, 1.0, 1.0),
 	"roof": Color(0.22, 0.22, 0.24),  # dark slate (Prague tenement)
-	"roof_red": Color(0.42, 0.14, 0.12),  # dark red flat roof (mmj / thinkhome)
+	"roof_red": Color(0.42, 0.14, 0.12),
+	"plinth": Color(0.33, 0.32, 0.3),     # granite base course under the street facade
+	"street_step": Color(0.36, 0.35, 0.33),  # dark red flat roof (mmj / thinkhome)
 	"couch_grey": Color(0.22, 0.23, 0.25),
 	"couch_white": Color(0.82, 0.8, 0.76),
 	"couch_blue": Color(0.18, 0.28, 0.48),
@@ -4167,9 +4169,77 @@ func _build_surrounding_city() -> void:
 		ground.set_meta("exterior_lit", true)
 		parent.add_child(ground)
 	OsmCity.sprite_trees(parent, deck_top, odata.get("school_trees", []), LAYER_EXTERIOR)
+	_build_front_steps(parent, foot_y)
 
 	_tag_exterior_lit = false
 	_apply_visual_layer(parent, LAYER_EXTERIOR)
+
+
+func _build_front_steps(parent: Node3D, street_y: float) -> void:
+	## The street door sits entrance_drop below the ground floor but still above
+	## the street slab: a stone landing + steps down to the pavement, a granite
+	## plinth closing the gap under the facade, and a walkable patch of
+	## Arbesovo náměstí fenced by invisible walls (the OSM city has no collision).
+	var door_x: float = 13.585          # centre of the entrance room's south wall
+	var front: float = 46.8
+	var top: float = -entrance_drop
+	var step_mat := _get_material("street_step")
+	var plinth := _get_material("plinth")
+	var w: float = entrance_door_width + 0.9
+
+	# Plinth: full height beside the entrance, below the door sill in the middle.
+	var pz: float = front + 0.06
+	_add_box(parent, Vector3(5.525, (street_y + 0.02) * 0.5, pz),
+		Vector3(11.05, 0.02 - street_y, 0.36), plinth, true, "street")
+	_add_box(parent, Vector3(21.06, (street_y + 0.02) * 0.5, pz),
+		Vector3(9.88, 0.02 - street_y, 0.36), plinth, true, "street")
+	_add_box(parent, Vector3(13.585, (street_y + top) * 0.5, pz),
+		Vector3(5.07, top - street_y, 0.36), plinth, true, "street")
+
+	# Landing at sill height, then equal risers down to the pavement.
+	var landing: float = 0.62
+	var z0: float = front + 0.24
+	_add_box(parent, Vector3(door_x, (street_y + top) * 0.5, z0 + landing * 0.5),
+		Vector3(w, top - street_y, landing), step_mat, true, "street")
+	var n: int = maxi(1, int(ceil((top - street_y) / 0.18)))
+	var rise: float = (top - street_y) / float(n + 1)
+	var tread: float = 0.32
+	for k in n:
+		var y_top: float = top - rise * float(k + 1)
+		var zc: float = z0 + landing + tread * (float(k) + 0.5)
+		_add_box(parent, Vector3(door_x, (street_y + y_top) * 0.5, zc),
+			Vector3(w - 0.04 * float(k + 1), y_top - street_y, tread), step_mat, true, "street")
+
+	# Walkable pavement + square, fenced so you can't wander into the backdrop.
+	var x0: float = -14.0
+	var x1: float = 42.0
+	var z1: float = 63.0
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "StreetFloor"
+	floor_body.set_meta("material_id", "street")
+	parent.add_child(floor_body)
+	_street_shape(floor_body, Vector3((x0 + x1) * 0.5, street_y - 0.25, (front + z1) * 0.5),
+		Vector3(x1 - x0, 0.5, z1 - front + 2.0))
+	var fence := StaticBody3D.new()
+	fence.name = "StreetFence"
+	parent.add_child(fence)
+	var h: float = 6.0
+	var yc: float = street_y + h * 0.5
+	_street_shape(fence, Vector3(x0, yc, (front + z1) * 0.5), Vector3(0.4, h, z1 - front + 2.0))
+	_street_shape(fence, Vector3(x1, yc, (front + z1) * 0.5), Vector3(0.4, h, z1 - front + 2.0))
+	_street_shape(fence, Vector3((x0 + x1) * 0.5, yc, z1), Vector3(x1 - x0, h, 0.4))
+	# The neighbours' fronts either side of the house.
+	_street_shape(fence, Vector3((x0 - 0.2) * 0.5, yc, front - 0.2), Vector3(-x0 + 0.2, h, 0.4))
+	_street_shape(fence, Vector3((26.0 + x1) * 0.5, yc, front - 0.2), Vector3(x1 - 26.0, h, 0.4))
+
+
+func _street_shape(body: StaticBody3D, center: Vector3, size: Vector3) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = center
+	body.add_child(shape)
 
 
 func _make_silhouette_building_material() -> Material:

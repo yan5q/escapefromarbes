@@ -208,6 +208,13 @@ func tween_eye_height(target_y: float, duration: float = 0.8) -> void:
 		head.position.y = y
 	_eye_tween = create_tween()
 	_eye_tween.tween_method(apply, start, target_y, maxf(duration, 0.05)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	# Give the mouse back when done, unless another cinematic owns the view by then.
+	var gen := _look_gen
+	_eye_tween.finished.connect(func ():
+		if gen == _look_gen and _look_tween == null \
+				and (_pitch_tween == null or not _pitch_tween.is_running()):
+			_look_locked = false
+	, CONNECT_ONE_SHOT)
 
 
 func reset_eye_height(duration: float = 0.8) -> void:
@@ -229,7 +236,8 @@ func set_look_pitch(pitch: float, duration: float = 0.45) -> void:
 	_pitch_tween.tween_method(apply, start, target, maxf(duration, 0.05)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	var gen := _look_gen
 	_pitch_tween.finished.connect(func ():
-		if gen == _look_gen and _look_tween == null:
+		if gen == _look_gen and _look_tween == null \
+				and (_eye_tween == null or not _eye_tween.is_running()):
 			_look_locked = false
 	, CONNECT_ONE_SHOT)
 

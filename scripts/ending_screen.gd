@@ -67,14 +67,14 @@ func is_active() -> bool:
 	return _active
 
 
-func play(good: bool, lines: PackedStringArray) -> void:
+func play(good: bool, lines: PackedStringArray, title: String = "") -> void:
 	_active = true
 	_root.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = true
 	_bg.color = Color(0, 0, 0, 1)
 	_whiteout.color = Color(1, 1, 1, 0)
-	_title.text = "GOOD ENDING" if good else "BAD ENDING"
+	_title.text = title if title != "" else ("GOOD ENDING" if good else "BAD ENDING")
 	_title.modulate.a = 0.0
 	_scroll.text = "\n".join(lines)
 	_scroll.modulate.a = 0.0

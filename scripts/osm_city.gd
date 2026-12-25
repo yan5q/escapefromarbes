@@ -49,6 +49,7 @@ static func build(parent: Node3D, foot_y: float, opts: Dictionary = {}) -> Node3
 	var mat := ShaderMaterial.new()
 	mat.shader = load(FACADE_SHADER)
 	mat.set_shader_parameter("lit_ratio", float(opts.get("lit_ratio", 0.2)))
+	_apply_light(mat, float(opts.get("light", 1.0)))
 	var mat_far := mat.duplicate() as ShaderMaterial
 	mat_far.set_shader_parameter("detail", 0.0)
 
@@ -90,11 +91,21 @@ static func build(parent: Node3D, foot_y: float, opts: Dictionary = {}) -> Node3
 
 	if bool(opts.get("streets", true)):
 		_streets(root, d, foot_y, layers)
+	if bool(opts.get("trees", true)):
+		sprite_trees(root, foot_y, d.get("square_trees", []), layers)
 	return root
 
 
+## Scales the facade shader's fake lighting (1 = in-game default).
+static func _apply_light(mat: ShaderMaterial, k: float) -> void:
+	if is_equal_approx(k, 1.0):
+		return
+	mat.set_shader_parameter("ambient", Vector3(0.1, 0.11, 0.15) * k)
+	mat.set_shader_parameter("moon_col", Vector3(0.11, 0.12, 0.17) * k)
+
+
 ## One extra building (e.g. the playable house as a massing in the loading walk).
-static func single(b: Dictionary, foot_y: float, mat_lit: float = 0.2) -> MeshInstance3D:
+static func single(b: Dictionary, foot_y: float, mat_lit: float = 0.2, light: float = 1.0) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0xFFFFFFFF)
@@ -105,6 +116,7 @@ static func single(b: Dictionary, foot_y: float, mat_lit: float = 0.2) -> MeshIn
 	var mat := ShaderMaterial.new()
 	mat.shader = load(FACADE_SHADER)
 	mat.set_shader_parameter("lit_ratio", mat_lit)
+	_apply_light(mat, light)
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi

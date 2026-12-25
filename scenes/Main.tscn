@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3 uid="uid://main_prague_house"]
+[gd_scene load_steps=15 format=3 uid="uid://main_prague_house"]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/level_builder.gd" id="2_level"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://scripts/story_director.gd" id="11_story"]
 [ext_resource type="Script" path="res://scripts/phase_banner.gd" id="12_banner"]
 [ext_resource type="Script" path="res://scripts/controls_hint.gd" id="13_controls"]
+[ext_resource type="Script" path="res://scripts/building_map.gd" id="14_map"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -67,3 +68,6 @@ script = ExtResource("10_end")
 
 [node name="StoryDirector" type="Node" parent="."]
 script = ExtResource("11_story")
+
+[node name="BuildingMap" type="CanvasLayer" parent="."]
+script = ExtResource("14_map")

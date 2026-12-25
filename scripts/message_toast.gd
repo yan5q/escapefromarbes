@@ -191,14 +191,15 @@ func _demote_entry(entry: Dictionary, new_rank: int) -> void:
 
 
 func _apply_rank_style(label: Label, rank: int, animate: bool) -> void:
-	# rank 0 = newest (primary), higher = older / lower on screen. Every toast is a
-	# small pixel panel sized to its text, centred above the bottom edge.
+	# rank 0 = newest (primary), higher = older / lower on screen. Floating
+	# text with just the pixel drop shadow — no panel, so it doesn't box off
+	# a chunk of the view.
 	var dim := clampf(1.0 - rank * 0.3, 0.3, 1.0)
 	PixelUI.style(label, 2, PixelUI.C_TEXT)
-	label.add_theme_stylebox_override("normal", PixelUI.stylebox("panel.png", 8, Vector2(14, 8)))
-	var bottom := SLOT_BOTTOM - 96.0 - rank * 44.0
+	label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	var bottom := SLOT_BOTTOM - 96.0 - rank * 30.0
 	if animate:
-		label.self_modulate = Color(dim, dim, dim, 1.0)
+		label.self_modulate = Color(dim, dim, dim, 0.9)
 		var tw := create_tween()
 		tw.set_parallel(true)
 		tw.tween_property(label, "offset_bottom", bottom, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -208,7 +209,7 @@ func _apply_rank_style(label: Label, rank: int, animate: bool) -> void:
 		label.offset_right = 0.0
 		label.offset_top = bottom
 		label.offset_bottom = bottom
-		label.self_modulate = Color(1, 1, 1, 1)
+		label.self_modulate = Color(1, 1, 1, 0.9)
 		if rank == 0:
 			label.modulate.a = 0.0
 

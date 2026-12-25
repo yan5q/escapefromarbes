@@ -64,6 +64,9 @@ func _open_settings() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	var loading := get_node_or_null("/root/Loading")
+	if loading and loading.has_method("is_busy") and loading.call("is_busy"):
+		return   # the game waits behind the loading walk
 	if not event.is_action_pressed("pause"):
 		return
 	if _settings != null:

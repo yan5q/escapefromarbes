@@ -10,6 +10,7 @@ static func lines(include_inventory: bool) -> String:
 		"SHIFT  sprint    CTRL  crouch",
 		"E  interact",
 		"T  flashlight",
+		"M  map",
 	])
 	if include_inventory:
 		parts.append("1-4 / scroll  inventory")

@@ -85,6 +85,8 @@ var _boss_pressure_label: Label
 var _hit_dim: ColorRect
 var _hit_dim_tween: Tween
 var _player_locked: bool = false
+var _street_prompt_open: bool = false
+var _street_prompt_armed: bool = true
 var _rng := RandomNumberGenerator.new()
 
 const BOSS_PLAYER_HIT_RANGE := 2.15
@@ -146,9 +148,18 @@ func _boot() -> void:
 	if _inv:
 		_inv.give_item("keys", true, 0)
 		_inv.set_bar_visible(true)
+	await _wait_for_reveal()
 	_toast("alright... back to the office. third floor, christmas lights.")
 	_set_brief("go to your office — 3rd floor, christmas lights")
 	set_process(true)
+
+
+func _wait_for_reveal() -> void:
+	## The level is prebuilt behind the loading walk: hold the opening
+	## toast / objective until the player is actually inside.
+	var loading := get_node_or_null("/root/Loading")
+	if loading and loading.has_method("is_busy") and loading.call("is_busy"):
+		await loading.revealed
 
 
 func _is_free_roam() -> bool:
@@ -162,6 +173,7 @@ func _boot_free_roam() -> void:
 	_apply_free_roam_doors()
 	if _inv != null and _inv.has_method("set_bar_visible"):
 		_inv.set_bar_visible(false)
+	await _wait_for_reveal()
 	_toast("free roam. restricted wing stays locked.")
 	_set_brief("explore freely — restricted wing stays locked")
 	set_process(false)
@@ -198,6 +210,9 @@ func _process(delta: float) -> void:
 		_smoke_left -= delta
 		if _smoke_left <= 0.0:
 			_finish_smoke()
+		return
+
+	if _update_street_exit():
 		return
 
 	match phase:
@@ -1499,6 +1514,59 @@ func _play_good_ending() -> void:
 			]))
 
 
+# --- Walking out the front door ----------------------------------------------
+
+const STREET_DOOR := Vector2(13.585, 46.8)   # (x, z) of the street door
+const STREET_LEAVE_DIST := 5.0
+
+
+## Out on Arbesovo náměstí, more than a few metres from the door: offer to
+## just go home. Re-arms once you come back to the steps. True while the
+## prompt owns the frame.
+func _update_street_exit() -> bool:
+	if _street_prompt_open:
+		return true
+	if _is_free_roam() or _player == null or _dialogue == null:
+		return false
+	if phase >= Phase.CONFRONTATION or _smoking or _dialogue_busy:
+		return false
+	var p := _player.global_position
+	var outside := p.z > STREET_DOOR.y + 0.6
+	var dist := Vector2(p.x, p.z).distance_to(STREET_DOOR)
+	if not outside:
+		_street_prompt_armed = true   # only re-ask after you've been back inside
+		return false
+	if not _street_prompt_armed or dist < STREET_LEAVE_DIST:
+		return false
+	_street_prompt_armed = false
+	_street_prompt_open = true
+	_set_player_locked(true)
+	_dialogue.show_confirm("you",
+		"the square is empty. tram stop's right there.\nfuck it. just go home?",
+		"walk_away", "go home", "stay")
+	return true
+
+
+func _play_walk_away_ending() -> void:
+	phase = Phase.ENDING
+	_clear_brief()
+	_set_player_locked(true)
+	_toast("fuck it.")
+	await get_tree().create_timer(0.6).timeout
+	if _ending:
+		_ending.play(true, PackedStringArray([
+			"you walk down the steps and don't look back.",
+			"the 9 shows up like it was waiting for you.",
+			"the ticket can wait. arbes can wait.",
+			"you sleep for eleven hours.",
+			"nobody ever finds out what happened that night.",
+			"not even you.",
+			"",
+			"escape from arbes — fuck it ending",
+			"(there's more to this night. not the true ending.)",
+		]), "GOOD ENDING?")
+
+
 func _play_bad_ending() -> void:
 	phase = Phase.ENDING
 	_clear_brief()
@@ -1689,6 +1757,17 @@ func _show_confront_choices() -> void:
 
 
 func _on_choice_made(choice_id: String) -> void:
+	if _street_prompt_open:
+		_street_prompt_open = false
+		if _dialogue:
+			_dialogue.close()
+		if choice_id == "walk_away":
+			_play_walk_away_ending()
+		else:
+			_set_player_locked(false)
+		return
+	if phase != Phase.CONFRONTATION:
+		return   # stray choice outside the Mr. T standoff — ignore
 	if choice_id == "cancel":
 		_show_confront_choices()
 		return

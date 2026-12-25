@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plánek Arbesu</title>
+<meta name="claude:search" content="Interaktivní plánek herní budovy po patrech: každá místnost má své jméno (id), které se dá kliknutím vybrat a zkopírovat. Pohled Okolí ukazuje dvůr, vnitroblok, školu, náměstí a cestu od tramvaje. Architektonický půdorys v černé, bílé a betonově šedé se žlutým zvýrazněním.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--dim:light-dark(#6b6b66,#9a9a94);--con:light-dark(#d8d8d4,#3b3b38);--corr:light-dark(#efefeb,#2a2a28);--wet:light-dark(#cfd6d8,#33393b);--stair:light-dark(#bdbdb6,#4a4a46);--yard:light-dark(#ffffff,#1a1a19);--line:light-dark(#111111,#d9d9d4);--hi:#ffe600;--road:light-dark(#e9e9e5,#262624);--school:light-dark(#c9b8ad,#4d4239)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 24px}
+h1{font-weight:500;font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0}
+header p{margin:0;color:var(--dim);font-size:15px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px max(4vw,16px) 12px}
+nav button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+nav button:focus-visible,.list button:focus-visible,.copy:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;padding:0 max(4vw,16px) 40px;max-width:1300px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative}
+svg{width:100%;height:auto;display:block;max-height:82vh}
+svg .rm{stroke:var(--line);stroke-width:.08;cursor:pointer}
+svg .rm:hover{filter:brightness(.94)}
+svg .sel{fill:var(--hi)!important}
+svg text{fill:var(--ink);font-family:"Hanken Grotesk",sans-serif;pointer-events:none}
+.orient{display:flex;justify-content:space-between;color:var(--dim);font-size:14px;margin:4px 0}
+aside{display:flex;flex-direction:column;gap:16px}
+.card{border-top:2px solid var(--ink);padding-top:12px}
+.card h2{font-size:28px;font-weight:700;margin:0;line-height:1.1;overflow-wrap:anywhere}
+.card .where{color:var(--dim);margin:2px 0 8px}
+.card .tag{background:var(--hi);color:#111;display:inline-block;padding:2px 8px;margin:4px 0}
+.card .note{font-size:15px;color:var(--dim);margin:6px 0 0}
+.ref{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.ref code{font:15px/1.4 ui-monospace,Menlo,monospace;background:var(--corr);padding:8px 10px;overflow-wrap:anywhere}
+.copy{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px}
+.list button{font:inherit;font-size:14px;text-align:left;min-height:40px;padding:4px 8px;border:0;background:var(--corr);color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.list button[aria-current=true]{background:var(--hi);color:#111}
+.list button b{display:block;font-weight:500}
+.list button small{color:var(--dim);font-size:13px}
+.list button[aria-current=true] small{color:#333}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--dim)}
+.legend i{display:inline-block;width:14px;height:14px;border:1px solid var(--line);vertical-align:-2px;margin-right:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Plánek Arbesu</h1>
+  <p>Klikni na místnost a zkopíruj její jméno do promptu.</p>
+</header>
+<nav id="tabs"></nav>
+<main>
+  <div class="stage">
+    <div class="orient" id="top"></div>
+    <svg id="plan" role="img" aria-label="Půdorys"></svg>
+    <div class="orient" id="bottom"></div>
+  </div>
+  <aside>
+    <div class="card" id="info"></div>
+    <div class="legend" id="legend"></div>
+    <div class="list" id="list"></div>
+  </aside>
+</main>
+<script>
+/*DATA*/
+{
+const NS = "http://www.w3.org/2000/svg";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FILL = {room:"var(--con)", corr:"var(--corr)", wet:"var(--wet)", stair:"var(--stair)", yard:"var(--yard)"};
+const KINDN = {room:"místnost", corr:"chodba", wet:"kuchyň / koupelna", stair:"schodiště", yard:"venku (dvůr)"};
+const TABS = [...FLOORS.map(f => ({key:"f"+f.f, name:f.name})), {key:"site", name:"Okolí"}];
+const SITE_ZONES = [
+  {id:"dum", name:"Dům (Arbes)", note:"Celá budova, 26 × 47 m. Uliční fasáda dole, k náměstí."},
+  {id:"dvur", name:"Dvůr", note:"Dvůr domu (courtyard, courtyard_west, courtyard_spur) s plotem do vnitrobloku."},
+  {id:"vnitroblok", name:"Vnitroblok", note:"Zasněžená plocha za plotem dvora, mezi domy v bloku."},
+  {id:"sspš", name:"SSPŠ", note:"Škola naproti přes vnitroblok (cihlová budova do L). Na jejím dvoře stromy."},
+  {id:"skolni_dvur", name:"Školní dvůr", note:"Otevřená část uvnitř L budovy SSPŠ se sprite stromy."},
+  {id:"namesti", name:"Arbesovo náměstí", note:"Trojúhelníkový park před domem: kruhový střed, cesty, stromy."},
+  {id:"zastavka", name:"Zastávka tramvaje", note:"Arbesovo náměstí na Štefánikově: start procházky v loadingu."},
+  {id:"prochazka", name:"Trasa loadingu", note:"Chodník od tramvaje kolem rohu podél řady ke dveřím domu."},
+  {id:"okolni_domy", name:"Okolní domy", note:"Low-poly budovy z OpenStreetMap (fasády s okny, tmavší než Arbes)."},
+];
+let tab = "f0", sel = null;
+try { const h = location.hash.slice(1); if (TABS.some(t => t.key === h)) tab = h; } catch (e) {}
+
+function el(n, a, parent) { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); parent && parent.appendChild(e); return e; }
+
+function drawTabs() {
+  document.getElementById("tabs").innerHTML = TABS.map(t =>
+    `<button data-k="${t.key}" aria-pressed="${t.key === tab}">${esc(t.name)}</button>`).join("");
+}
+
+function floorOf() { return FLOORS.find(f => "f" + f.f === tab); }
+
+function drawFloor(F) {
+  const svg = document.getElementById("plan");
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", "-1.5 -4.5 29 53.5");
+  // Building outline.
+  el("rect", {x:0, y:0, width:26, height:46.8, fill:"none", stroke:"var(--line)", "stroke-width":.25, "stroke-dasharray":"0.6 0.4"}, svg);
+  for (const r of F.rooms) {
+    const g = el("g", {}, svg);
+    const rc = el("rect", {x:r.x, y:r.z, width:r.w, height:r.d, class:"rm" + (sel === r.id ? " sel" : ""), fill:FILL[r.k], "data-id":r.id}, g);
+    if (r.k === "yard") rc.setAttribute("stroke-dasharray", ".3 .2");
+    const vertical = r.w < 2.9 && r.d > r.w * 1.6;
+    const fs = Math.max(.42, Math.min(.85, (vertical ? r.d : r.w) / (r.id.length * .62)));
+    const cx = r.x + r.w / 2, cy = r.z + r.d / 2;
+    const t = el("text", {x:cx, y:cy, "font-size":fs, "text-anchor":"middle", "dominant-baseline":"middle", "font-weight":500}, g);
+    if (vertical) t.setAttribute("transform", `rotate(-90 ${cx} ${cy})`);
+    t.textContent = r.id;
+    if (r.tag) el("circle", {cx:r.x + .55, cy:r.z + .55, r:.32, fill:"var(--hi)", stroke:"#111", "stroke-width":.06}, g);
+  }
+  for (const d of F.doors) {
+    const [x, z, horiz, type] = d;
+    const L = type === "open" ? 1.6 : 1.0;
+    el("line", horiz ? {x1:x - L/2, y1:z, x2:x + L/2, y2:z} : {x1:x, y1:z - L/2, x2:x, y2:z + L/2},
+      {stroke:"var(--bg)", "stroke-width":.28}, svg);
+    if (type !== "open") el("line", horiz ? {x1:x - L/2, y1:z, x2:x + L/2, y2:z} : {x1:x, y1:z - L/2, x2:x, y2:z + L/2}, {}, svg)
+      .setAttribute("style", "stroke:var(--dim);stroke-width:.06");
+  }
+  // Street door + street label.
+  el("text", {x:13, y:48.6, "font-size":.9, "text-anchor":"middle", fill:"var(--dim)"}, svg).textContent = "ulice · Arbesovo náměstí";
+  el("text", {x:13, y:-3.4, "font-size":.9, "text-anchor":"middle"}, svg).textContent = "vnitroblok · SSPŠ";
+  document.getElementById("top").textContent = "↑ dvůr a vnitroblok (SSPŠ)";
+  document.getElementById("bottom").textContent = "↓ uliční fasáda, vstup z náměstí";
+}
+
+function centroid(pts) { let x = 0, z = 0; for (const p of pts) { x += p[0]; z += p[1]; } return [x / pts.length, z / pts.length]; }
+
+function drawSite() {
+  const svg = document.getElementById("plan");
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", "-110 -100 240 240");
+  for (const r of SITE.r) el("polyline", {points:r.p.map(p => p.join(",")).join(" "), fill:"none", stroke:"var(--road)", "stroke-width":Math.max(3, r.w), "stroke-linecap":"round", "stroke-linejoin":"round"}, svg);
+  const zone = (id, node) => { node.classList.add("rm"); node.dataset.id = id; if (sel === id) node.classList.add("sel"); return node; };
+  if (SITE.block.length) zone("vnitroblok", el("polygon", {points:SITE.block.map(p => p.join(",")).join(" "), fill:"var(--corr)", "stroke-dasharray":"1.5 1"}, svg));
+  const school = SITE.b.filter(b => b.s);
+  for (const b of SITE.b) {
+    const n = el("polygon", {points:b.p.map(p => p.join(",")).join(" "), fill:b.s ? "var(--school)" : "var(--con)"}, svg);
+    zone(b.s ? "sspš" : "okolni_domy", n);
+  }
+  zone("dum", el("rect", {x:0, y:0, width:26, height:46.8, fill:"var(--con)", "stroke-width":.6}, svg));
+  zone("dvur", el("polygon", {points:"0,-2.6 9.23,-2.6 9.23,17.03 20.8,17.03 20.8,23.92 6.37,23.92 6.37,18.59 0,18.59", fill:"var(--yard)", "stroke-dasharray":"1 .6"}, svg));
+  for (const t of SITE.t) el("circle", {cx:t[0], cy:t[1], r:2.2, fill:"none", stroke:"var(--dim)", "stroke-width":.5}, svg);
+  if (SITE.walk.length) zone("prochazka", el("polyline", {points:SITE.walk.map(p => p.join(",")).join(" "), fill:"none", stroke:"var(--ink)", "stroke-width":1.2, "stroke-dasharray":"2.5 1.6"}, svg)).style.fill = "none";
+  for (const s of SITE.stop) zone("zastavka", el("circle", {cx:s[0], cy:s[1], r:3, fill:"var(--ink)"}, svg));
+  const sq = SITE.t.filter(t => t[1] > 55);
+  if (sq.length) { const c = centroid(sq); zone("namesti", el("circle", {cx:c[0], cy:c[1], r:20, fill:"transparent", stroke:"none"}, svg)); }
+  if (SITE.t.some(t => t[1] < 10)) { const c = centroid(SITE.t.filter(t => t[1] < 10)); zone("skolni_dvur", el("circle", {cx:c[0], cy:c[1], r:13, fill:"transparent", stroke:"none"}, svg)); }
+  const label = (x, z, s, size = 5) => { const t = el("text", {x, y:z, "font-size":size, "text-anchor":"middle", "font-weight":500}, svg); t.textContent = s; };
+  label(13, 30, "Arbes", 4.6);
+  label(4.6, 8, "dvůr", 3);
+  if (school.length) { const big = school.reduce((a, b) => (a.p.length > b.p.length ? a : b)); const c = centroid(big.p); label(c[0] - 18, c[1] - 6, "SSPŠ"); }
+  if (SITE.t.some(t => t[1] < 10)) { const c = centroid(SITE.t.filter(t => t[1] < 10)); label(c[0], c[1] - 15, "školní dvůr", 4); }
+  label(-6, -32, "vnitroblok", 4);
+  if (sq.length) { const c = centroid(sq); label(c[0], c[1] + 2, "Arbesovo náměstí", 5.5); }
+  for (const s of SITE.stop) label(s[0] + 15, s[1] - 4, "tram", 4);
+  document.getElementById("top").textContent = "Okolí z OpenStreetMap, otočené jako plánek domu";
+  document.getElementById("bottom").textContent = "čárkovaně: trasa z tramvaje v loadingu · kroužky: stromy";
+}
+
+function infoHTML(name, where, kind, tag, note, ref) {
+  return `<h2>${esc(name)}</h2><div class="where">${esc(where)}${kind ? " · " + esc(kind) : ""}</div>` +
+    (tag ? `<div class="tag">${esc(tag)}</div>` : "") +
+    (note ? `<p class="note">${esc(note)}</p>` : "") +
+    `<div class="ref"><code id="ref">${esc(ref)}</code><button class="copy" id="copy">Kopírovat</button></div>`;
+}
+
+function render() {
+  drawTabs();
+  const info = document.getElementById("info"), list = document.getElementById("list"), leg = document.getElementById("legend");
+  if (tab === "site") {
+    drawSite();
+    const z = SITE_ZONES.find(z => z.id === sel) || SITE_ZONES[0];
+    sel = z.id;
+    info.innerHTML = infoHTML(z.name, "Okolí", "", "", z.note, `okolí › ${z.name}`);
+    list.innerHTML = SITE_ZONES.map(z => `<button data-id="${z.id}" aria-current="${z.id === sel}"><b>${esc(z.name)}</b></button>`).join("");
+    leg.innerHTML = "";
+    drawSite();
+  } else {
+    const F = floorOf();
+    if (!F.rooms.some(r => r.id === sel)) sel = (F.rooms.find(r => r.tag) || F.rooms[0]).id;
+    drawFloor(F);
+    const r = F.rooms.find(r => r.id === sel);
+    const same = F.f >= 1 && F.f <= 3 ? "Patra 1–3 mají stejný půdorys (floor_repeat.json)." : "";
+    info.innerHTML = infoHTML(r.id, F.name, KINDN[r.k], r.tag, [r.note, same].filter(Boolean).join(" "), `${F.name} › ${r.id}`);
+    list.innerHTML = F.rooms.map(r => `<button data-id="${esc(r.id)}" aria-current="${r.id === sel}"><b>${esc(r.id)}</b><small>${esc(r.tag || KINDN[r.k])}</small></button>`).join("");
+    leg.innerHTML = Object.keys(FILL).map(k => `<span><i style="background:${FILL[k]}"></i>${KINDN[k]}</span>`).join("") +
+      `<span><i style="background:var(--hi);border-radius:50%"></i>děj / postava</span>`;
+  }
+}
+
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.k; sel = null;
+  try { history.replaceState(null, "", "#" + tab); } catch (err) {}
+  render();
+});
+const pick = e => { const t = e.target.closest("[data-id]"); if (!t) return; sel = t.dataset.id; render(); };
+document.getElementById("plan").addEventListener("click", pick);
+document.getElementById("list").addEventListener("click", pick);
+document.getElementById("info").addEventListener("click", async e => {
+  if (e.target.id !== "copy") return;
+  const txt = document.getElementById("ref").textContent;
+  try { await navigator.clipboard.writeText(txt); e.target.textContent = "Zkopírováno"; }
+  catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById("ref")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.target.textContent = "Označeno, Cmd+C"; }
+});
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (TABS.some(t => t.key === h)) { tab = h; sel = null; render(); } });
+render();
+}
+</script>
+</body>
+</html>

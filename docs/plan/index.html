@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plánek Arbesu</title>
+<meta name="claude:search" content="Interaktivní plánek herní budovy po patrech: každá místnost má své jméno (id), které se dá kliknutím vybrat a zkopírovat. Pohled Okolí ukazuje dvůr, vnitroblok, školu, náměstí a cestu od tramvaje. Architektonický půdorys v černé, bílé a betonově šedé se žlutým zvýrazněním.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--dim:light-dark(#6b6b66,#9a9a94);--con:light-dark(#d8d8d4,#3b3b38);--corr:light-dark(#efefeb,#2a2a28);--wet:light-dark(#cfd6d8,#33393b);--stair:light-dark(#bdbdb6,#4a4a46);--yard:light-dark(#ffffff,#1a1a19);--line:light-dark(#111111,#d9d9d4);--hi:#ffe600;--road:light-dark(#e9e9e5,#262624);--school:light-dark(#c9b8ad,#4d4239)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(4vw,16px) 8px;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 24px}
+h1{font-weight:500;font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0}
+header p{margin:0;color:var(--dim);font-size:15px}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:8px max(4vw,16px) 12px}
+nav button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+nav button:focus-visible,.list button:focus-visible,.copy:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;padding:0 max(4vw,16px) 40px;max-width:1300px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative}
+svg{width:100%;height:auto;display:block;max-height:82vh}
+svg .rm{stroke:var(--line);stroke-width:.08;cursor:pointer}
+svg .rm:hover{filter:brightness(.94)}
+svg .sel{fill:var(--hi)!important}
+svg text{fill:var(--ink);font-family:"Hanken Grotesk",sans-serif;pointer-events:none}
+.orient{display:flex;justify-content:space-between;color:var(--dim);font-size:14px;margin:4px 0}
+aside{display:flex;flex-direction:column;gap:16px}
+.card{border-top:2px solid var(--ink);padding-top:12px}
+.card h2{font-size:28px;font-weight:700;margin:0;line-height:1.1;overflow-wrap:anywhere}
+.card .where{color:var(--dim);margin:2px 0 8px}
+.card .tag{background:var(--hi);color:#111;display:inline-block;padding:2px 8px;margin:4px 0}
+.card .note{font-size:15px;color:var(--dim);margin:6px 0 0}
+.ref{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.ref code{font:15px/1.4 ui-monospace,Menlo,monospace;background:var(--corr);padding:8px 10px;overflow-wrap:anywhere}
+.copy{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px}
+.list button{font:inherit;font-size:14px;text-align:left;min-height:40px;padding:4px 8px;border:0;background:var(--corr);color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.list button[aria-current=true]{background:var(--hi);color:#111}
+.list button b{display:block;font-weight:500}
+.list button small{color:var(--dim);font-size:13px}
+.list button[aria-current=true] small{color:#333}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--dim)}
+.legend i{display:inline-block;width:14px;height:14px;border:1px solid var(--line);vertical-align:-2px;margin-right:5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Plánek Arbesu</h1>
+  <p>Klikni na místnost a zkopíruj její jméno do promptu.</p>
+</header>
+<nav id="tabs"></nav>
+<main>
+  <div class="stage">
+    <div class="orient" id="top"></div>
+    <svg id="plan" role="img" aria-label="Půdorys"></svg>
+    <div class="orient" id="bottom"></div>
+  </div>
+  <aside>
+    <div class="card" id="info"></div>
+    <div class="legend" id="legend"></div>
+    <div class="list" id="list"></div>
+  </aside>
+</main>
+<script>
+const FLOORS=[{"f": 0, "name": "Přízemí", "rooms": [{"id": "mmjvertex", "x": 9.23, "z": 0.0, "w": 6.76, "d": 8.515, "k": "room", "note": "Same footprint as thinkhome; entrance from think_corridor", "tag": ""}, {"id": "thinkhome", "x": 9.23, "z": 8.515, "w": 6.76, "d": 8.515, "k": "room", "note": "Same footprint as mmjvertex; entrance from think_corridor", "tag": "Thinkhome (řezačka / šroubovák)"}, {"id": "think_corridor", "x": 15.99, "z": 0.0, "w": 2.21, "d": 17.03, "k": "corr", "note": "East corridor — doors to mmjvertex/thinkhome; open to ne_corridor; courtyard entry via door", "tag": ""}, {"id": "filamentor", "x": 18.2, "z": 0.0, "w": 7.8, "d": 7.54, "k": "room", "note": "Closed NE wing (north block). L-joins filamentor_east; no corridor opens.", "tag": ""}, {"id": "ne_corridor", "x": 18.2, "z": 7.54, "w": 2.6, "d": 9.49, "k": "corr", "note": "East of think_corridor / west of filamentor_east; south flush with courtyard north", "tag": ""}, {"id": "east_hall", "x": 20.8, "z": 7.54, "w": 5.2, "d": 13.0, "k": "corr", "note": "Open hall (was filamentor_east): from ground_lvl_corridor_vert north to ne_corridor / think wing and the filamentor door.", "tag": ""}, {"id": "courtyard_spur", "x": 0.0, "z": -2.6, "w": 9.23, "d": 11.115, "k": "yard", "note": "Open-air strip west of mmjvertex; extends north for a scenic overlook", "tag": ""}, {"id": "courtyard_west", "x": 0.0, "z": 8.515, "w": 9.23, "d": 8.515, "k": "yard", "note": "Open-air strip west of thinkhome — continues the courtyard north", "tag": ""}, {"id": "courtyard_link", "x": 0.0, "z": 17.03, "w": 6.37, "d": 1.56, "k": "yard", "note": "Joins west strip into main courtyard, north of kitchen", "tag": ""}, {"id": "kitchen", "x": 0.0, "z": 18.59, "w": 6.37, "d": 5.33, "k": "wet", "note": "South edge flush with shower / restricted_corridor_vert (z=23.92)", "tag": ""}, {"id": "courtyard", "x": 6.37, "z": 17.03, "w": 14.43, "d": 6.89, "k": "yard", "note": "open-air courtyard", "tag": "Dvůr (kouření)"}, {"id": "wc2", "x": 23.66, "z": 20.54, "w": 2.34, "d": 2.73, "k": "wet", "note": "Depth extended to meet wc1 (was 0.13m gap)", "tag": ""}, {"id": "wc1", "x": 23.66, "z": 23.27, "w": 2.34, "d": 3.77, "k": "wet", "note": "", "tag": ""}, {"id": "shower", "x": 0.0, "z": 23.92, "w": 3.64, "d": 4.68, "k": "wet", "note": "", "tag": ""}, {"id": "wc3", "x": 0.0, "z": 28.6, "w": 3.64, "d": 4.03, "k": "wet", "note": "South edge flush with restricted_corridor (z=32.63)", "tag": ""}, {"id": "res1", "x": 6.37, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "", "tag": ""}, {"id": "staircase_upper", "x": 11.05, "z": 23.92, "w": 5.07, "d": 8.71, "k": "stair", "note": "", "tag": "Hlavní schodiště"}, {"id": "room_1", "x": 16.12, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "", "tag": ""}, {"id": "restricted_corridor_vert", "x": 3.64, "z": 23.92, "w": 2.73, "d": 8.71, "k": "corr", "note": "North leg of restricted corridor", "tag": ""}, {"id": "ground_lvl_corridor_vert", "x": 20.8, "z": 20.54, "w": 2.86, "d": 12.09, "k": "corr", "note": "Main way to the think wing: courtyard door, WCs, opens north into east_hall.", "tag": ""}, {"id": "ground_sealed_end", "x": 23.66, "z": 27.04, "w": 2.34, "d": 5.59, "k": "room", "note": "Sealed void (was a corridor end): solid walls on the corridor sides, no doors.", "tag": ""}, {"id": "restricted_corridor", "x": 0.0, "z": 32.63, "w": 11.05, "d": 4.29, "k": "corr", "note": "", "tag": ""}, {"id": "upper_entrance", "x": 11.05, "z": 32.63, "w": 5.07, "d": 4.29, "k": "corr", "note": "", "tag": ""}, {"id": "ground_lvl_corridor", "x": 16.12, "z": 32.63, "w": 9.88, "d": 4.29, "k": "corr", "note": "", "tag": ""}, {"id": "res3", "x": 0.0, "z": 36.92, "w": 5.46, "d": 9.88, "k": "room", "note": "", "tag": ""}, {"id": "res2", "x": 5.46, "z": 36.92, "w": 5.59, "d": 9.88, "k": "room", "note": "", "tag": ""}, {"id": "entrance", "x": 11.05, "z": 36.92, "w": 5.07, "d": 9.88, "k": "corr", "note": "", "tag": "Vstup z ulice (dveře na Arbesovo nám.)"}, {"id": "room_2", "x": 16.12, "z": 36.92, "w": 4.68, "d": 9.88, "k": "room", "note": "", "tag": ""}, {"id": "room_3", "x": 20.8, "z": 36.92, "w": 5.2, "d": 9.88, "k": "room", "note": "", "tag": ""}], "doors": [[18.2, 12.285, 0, "open"], [15.99, 4.2575, 0, "office_door"], [15.99, 12.7725, 0, "office_door"], [4.615, 8.515, 1, "open"], [3.185, 17.03, 1, "open"], [7.800000000000001, 17.03, 1, "open"], [6.37, 17.810000000000002, 0, "open"], [13.585, 23.92, 1, "closed_door"], [20.8, 21.384999999999998, 0, "door"], [23.66, 21.905, 0, "door"], [23.66, 25.155, 0, "door"], [3.64, 26.26, 0, "door"], [3.64, 30.615000000000002, 0, "door"], [8.71, 32.63, 1, "door"], [13.585, 32.63, 1, "grate"], [18.46, 32.63, 1, "door"], [11.05, 34.775000000000006, 0, "closed_door"], [16.12, 34.775000000000006, 0, "closed_door"], [2.73, 36.92, 1, "door"], [8.255, 36.92, 1, "door"], [18.46, 36.92, 1, "door"], [23.4, 36.92, 1, "door"], [5.005, 32.63, 1, "open"], [22.23, 32.63, 1, "open"], [13.585, 36.92, 1, "open"], [22.23, 20.54, 1, "open"], [20.8, 12.285, 0, "open"], [23.4, 7.54, 1, "door"]]}, {"f": 1, "name": "1. patro", "rooms": [{"id": "room_5", "x": 16.12, "z": 0.0, "w": 9.88, "d": 7.54, "k": "room", "note": "Above ground filamentor / north-east wing", "tag": ""}, {"id": "room_4", "x": 16.12, "z": 7.54, "w": 4.68, "d": 3.16, "k": "room", "note": "", "tag": ""}, {"id": "room_3", "x": 16.12, "z": 10.7, "w": 4.68, "d": 3.16, "k": "room", "note": "", "tag": ""}, {"id": "room_2", "x": 16.12, "z": 13.86, "w": 4.68, "d": 3.17, "k": "room", "note": "South edge z=17.03 — flush with courtyard north, no overhang", "tag": ""}, {"id": "kitchen", "x": 0.0, "z": 18.59, "w": 6.37, "d": 5.33, "k": "wet", "note": "", "tag": ""}, {"id": "shower", "x": 0.0, "z": 23.92, "w": 3.64, "d": 4.68, "k": "wet", "note": "", "tag": ""}, {"id": "wc3", "x": 0.0, "z": 28.6, "w": 3.64, "d": 4.03, "k": "wet", "note": "", "tag": ""}, {"id": "room_10", "x": 6.37, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "Same footprint as ground res1", "tag": ""}, {"id": "staircase_upper", "x": 11.05, "z": 23.92, "w": 5.07, "d": 8.71, "k": "stair", "note": "LOCKED to ground staircase", "tag": ""}, {"id": "room_1", "x": 16.12, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "Same footprint as ground room_1", "tag": ""}, {"id": "west_corridor", "x": 20.8, "z": 7.54, "w": 5.2, "d": 13.0, "k": "corr", "note": "Wide hall (plan): full width to building east beside rooms 2–4 / under room 5. Ends at wc2 north.", "tag": ""}, {"id": "west_corridor_south", "x": 20.8, "z": 20.54, "w": 2.86, "d": 12.09, "k": "corr", "note": "Continuation past the WCs down to main corridor (~room-scale width, not the old 1.56m slot)", "tag": ""}, {"id": "wc2", "x": 23.66, "z": 20.54, "w": 2.34, "d": 2.73, "k": "wet", "note": "", "tag": ""}, {"id": "wc1", "x": 23.66, "z": 23.27, "w": 2.34, "d": 3.77, "k": "wet", "note": "", "tag": ""}, {"id": "sealed_end", "x": 23.66, "z": 27.04, "w": 2.34, "d": 5.59, "k": "room", "note": "Sealed void (was a corridor end): solid walls on the corridor sides, no doors.", "tag": ""}, {"id": "main_corridor_vert", "x": 3.64, "z": 23.92, "w": 2.73, "d": 8.71, "k": "corr", "note": "", "tag": ""}, {"id": "main_corridor", "x": 0.0, "z": 32.63, "w": 26.0, "d": 4.29, "k": "corr", "note": "", "tag": ""}, {"id": "room_9", "x": 0.0, "z": 36.92, "w": 5.46, "d": 9.88, "k": "room", "note": "Stacked on ground res3", "tag": ""}, {"id": "room_8", "x": 5.46, "z": 36.92, "w": 5.59, "d": 9.88, "k": "room", "note": "Stacked on ground res2", "tag": ""}, {"id": "room_7", "x": 11.05, "z": 36.92, "w": 5.07, "d": 9.88, "k": "room", "note": "Stacked on entrance — south window centered over street door", "tag": ""}, {"id": "room_6", "x": 16.12, "z": 36.92, "w": 4.68, "d": 9.88, "k": "room", "note": "Stacked on ground room_2", "tag": ""}, {"id": "room_6b", "x": 20.8, "z": 36.92, "w": 5.2, "d": 9.88, "k": "room", "note": "Stacked on ground room_3", "tag": ""}], "doors": [[23.4, 7.54, 1, "door"], [20.8, 9.12, 0, "door"], [20.8, 12.28, 0, "door"], [20.8, 15.445, 0, "door"], [23.66, 21.905, 0, "door"], [23.66, 25.155, 0, "door"], [3.64, 26.26, 0, "door"], [3.64, 30.615000000000002, 0, "door"], [8.71, 32.63, 1, "door"], [13.585, 32.63, 1, "closed_door"], [18.46, 32.63, 1, "door"], [2.73, 36.92, 1, "door"], [8.255, 36.92, 1, "door"], [13.585, 36.92, 1, "door"], [18.46, 36.92, 1, "door"], [23.4, 36.92, 1, "door"], [5.005, 23.92, 1, "open"], [5.005, 32.63, 1, "open"], [22.23, 32.63, 1, "open"], [22.23, 20.54, 1, "open"]]}, {"f": 2, "name": "2. patro", "rooms": [{"id": "room_5", "x": 16.12, "z": 0.0, "w": 9.88, "d": 7.54, "k": "room", "note": "Above ground filamentor / north-east wing", "tag": "Patrik (leží na zemi)"}, {"id": "room_4", "x": 16.12, "z": 7.54, "w": 4.68, "d": 3.16, "k": "room", "note": "", "tag": ""}, {"id": "room_3", "x": 16.12, "z": 10.7, "w": 4.68, "d": 3.16, "k": "room", "note": "", "tag": ""}, {"id": "room_2", "x": 16.12, "z": 13.86, "w": 4.68, "d": 3.17, "k": "room", "note": "South edge z=17.03 — flush with courtyard north, no overhang", "tag": ""}, {"id": "kitchen", "x": 0.0, "z": 18.59, "w": 6.37, "d": 5.33, "k": "wet", "note": "", "tag": ""}, {"id": "shower", "x": 0.0, "z": 23.92, "w": 3.64, "d": 4.68, "k": "wet", "note": "", "tag": ""}, {"id": "wc3", "x": 0.0, "z": 28.6, "w": 3.64, "d": 4.03, "k": "wet", "note": "", "tag": ""}, {"id": "room_10", "x": 6.37, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "Same footprint as ground res1", "tag": ""}, {"id": "staircase_upper", "x": 11.05, "z": 23.92, "w": 5.07, "d": 8.71, "k": "stair", "note": "LOCKED to ground staircase", "tag": ""}, {"id": "room_1", "x": 16.12, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "Same footprint as ground room_1", "tag": ""}, {"id": "west_corridor", "x": 20.8, "z": 7.54, "w": 5.2, "d": 13.0, "k": "corr", "note": "Wide hall (plan): full width to building east beside rooms 2–4 / under room 5. Ends at wc2 north.", "tag": ""}, {"id": "west_corridor_south", "x": 20.8, "z": 20.54, "w": 2.86, "d": 12.09, "k": "corr", "note": "Continuation past the WCs down to main corridor (~room-scale width, not the old 1.56m slot)", "tag": ""}, {"id": "wc2", "x": 23.66, "z": 20.54, "w": 2.34, "d": 2.73, "k": "wet", "note": "", "tag": ""}, {"id": "wc1", "x": 23.66, "z": 23.27, "w": 2.34, "d": 3.77, "k": "wet", "note": "", "tag": ""}, {"id": "sealed_end", "x": 23.66, "z": 27.04, "w": 2.34, "d": 5.59, "k": "room", "note": "Sealed void (was a corridor end): solid walls on the corridor sides, no doors.", "tag": ""}, {"id": "main_corridor_vert", "x": 3.64, "z": 23.92, "w": 2.73, "d": 8.71, "k": "corr", "note": "", "tag": ""}, {"id": "main_corridor", "x": 0.0, "z": 32.63, "w": 26.0, "d": 4.29, "k": "corr", "note": "", "tag": ""}, {"id": "room_9", "x": 0.0, "z": 36.92, "w": 5.46, "d": 9.88, "k": "room", "note": "Stacked on ground res3", "tag": ""}, {"id": "room_8", "x": 5.46, "z": 36.92, "w": 5.59, "d": 9.88, "k": "room", "note": "Stacked on ground res2", "tag": ""}, {"id": "room_7", "x": 11.05, "z": 36.92, "w": 5.07, "d": 9.88, "k": "room", "note": "Stacked on entrance — south window centered over street door", "tag": ""}, {"id": "room_6", "x": 16.12, "z": 36.92, "w": 4.68, "d": 9.88, "k": "room", "note": "Stacked on ground room_2", "tag": ""}, {"id": "room_6b", "x": 20.8, "z": 36.92, "w": 5.2, "d": 9.88, "k": "room", "note": "Stacked on ground room_3", "tag": "Petr (sedí na gauči)"}], "doors": [[23.4, 7.54, 1, "door"], [20.8, 9.12, 0, "door"], [20.8, 12.28, 0, "door"], [20.8, 15.445, 0, "door"], [23.66, 21.905, 0, "door"], [23.66, 25.155, 0, "door"], [3.64, 26.26, 0, "door"], [3.64, 30.615000000000002, 0, "door"], [8.71, 32.63, 1, "door"], [13.585, 32.63, 1, "closed_door"], [18.46, 32.63, 1, "door"], [2.73, 36.92, 1, "door"], [8.255, 36.92, 1, "door"], [13.585, 36.92, 1, "door"], [18.46, 36.92, 1, "door"], [23.4, 36.92, 1, "door"], [5.005, 23.92, 1, "open"], [5.005, 32.63, 1, "open"], [22.23, 32.63, 1, "open"], [22.23, 20.54, 1, "open"]]}, {"f": 3, "name": "3. patro", "rooms": [{"id": "room_5", "x": 16.12, "z": 0.0, "w": 9.88, "d": 7.54, "k": "room", "note": "Above ground filamentor / north-east wing", "tag": ""}, {"id": "room_4", "x": 16.12, "z": 7.54, "w": 4.68, "d": 3.16, "k": "room", "note": "", "tag": ""}, {"id": "room_3", "x": 16.12, "z": 10.7, "w": 4.68, "d": 3.16, "k": "room", "note": "", "tag": ""}, {"id": "room_2", "x": 16.12, "z": 13.86, "w": 4.68, "d": 3.17, "k": "room", "note": "South edge z=17.03 — flush with courtyard north, no overhang", "tag": ""}, {"id": "kitchen", "x": 0.0, "z": 18.59, "w": 6.37, "d": 5.33, "k": "wet", "note": "", "tag": ""}, {"id": "shower", "x": 0.0, "z": 23.92, "w": 3.64, "d": 4.68, "k": "wet", "note": "", "tag": ""}, {"id": "wc3", "x": 0.0, "z": 28.6, "w": 3.64, "d": 4.03, "k": "wet", "note": "", "tag": ""}, {"id": "room_10", "x": 6.37, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "Same footprint as ground res1", "tag": ""}, {"id": "staircase_upper", "x": 11.05, "z": 23.92, "w": 5.07, "d": 8.71, "k": "stair", "note": "LOCKED to ground staircase", "tag": ""}, {"id": "room_1", "x": 16.12, "z": 23.92, "w": 4.68, "d": 8.71, "k": "room", "note": "Same footprint as ground room_1", "tag": "Tvůj kancl (vánoční řetěz, gauč, ticket)"}, {"id": "west_corridor", "x": 20.8, "z": 7.54, "w": 5.2, "d": 13.0, "k": "corr", "note": "Wide hall (plan): full width to building east beside rooms 2–4 / under room 5. Ends at wc2 north.", "tag": ""}, {"id": "west_corridor_south", "x": 20.8, "z": 20.54, "w": 2.86, "d": 12.09, "k": "corr", "note": "Continuation past the WCs down to main corridor (~room-scale width, not the old 1.56m slot)", "tag": ""}, {"id": "wc2", "x": 23.66, "z": 20.54, "w": 2.34, "d": 2.73, "k": "wet", "note": "", "tag": ""}, {"id": "wc1", "x": 23.66, "z": 23.27, "w": 2.34, "d": 3.77, "k": "wet", "note": "", "tag": ""}, {"id": "sealed_end", "x": 23.66, "z": 27.04, "w": 2.34, "d": 5.59, "k": "room", "note": "Sealed void (was a corridor end): solid walls on the corridor sides, no doors.", "tag": ""}, {"id": "main_corridor_vert", "x": 3.64, "z": 23.92, "w": 2.73, "d": 8.71, "k": "corr", "note": "", "tag": ""}, {"id": "main_corridor", "x": 0.0, "z": 32.63, "w": 26.0, "d": 4.29, "k": "corr", "note": "", "tag": ""}, {"id": "room_9", "x": 0.0, "z": 36.92, "w": 5.46, "d": 9.88, "k": "room", "note": "Stacked on ground res3", "tag": ""}, {"id": "room_8", "x": 5.46, "z": 36.92, "w": 5.59, "d": 9.88, "k": "room", "note": "Stacked on ground res2", "tag": ""}, {"id": "room_7", "x": 11.05, "z": 36.92, "w": 5.07, "d": 9.88, "k": "room", "note": "Stacked on entrance — south window centered over street door", "tag": ""}, {"id": "room_6", "x": 16.12, "z": 36.92, "w": 4.68, "d": 9.88, "k": "room", "note": "Stacked on ground room_2", "tag": ""}, {"id": "room_6b", "x": 20.8, "z": 36.92, "w": 5.2, "d": 9.88, "k": "room", "note": "Stacked on ground room_3", "tag": ""}], "doors": [[23.4, 7.54, 1, "door"], [20.8, 9.12, 0, "door"], [20.8, 12.28, 0, "door"], [20.8, 15.445, 0, "door"], [23.66, 21.905, 0, "door"], [23.66, 25.155, 0, "door"], [3.64, 26.26, 0, "door"], [3.64, 30.615000000000002, 0, "door"], [8.71, 32.63, 1, "door"], [13.585, 32.63, 1, "closed_door"], [18.46, 32.63, 1, "door"], [2.73, 36.92, 1, "door"], [8.255, 36.92, 1, "door"], [13.585, 36.92, 1, "door"], [18.46, 36.92, 1, "door"], [23.4, 36.92, 1, "door"], [5.005, 23.92, 1, "open"], [5.005, 32.63, 1, "open"], [22.23, 32.63, 1, "open"], [22.23, 20.54, 1, "open"]]}, {"f": 4, "name": "Půda (4)", "rooms": [{"id": "staircase_upper", "x": 11.05, "z": 23.92, "w": 5.07, "d": 8.71, "k": "stair", "note": "Only volume above floor 3 — ceiling, torn stubs, closed door south", "tag": "Konec schodiště, zapečetěné dveře"}], "doors": []}];
+const SITE={"b": [{"p": [[-104.57, -85.37], [-96.75, -73.2], [-74.52, -88.25], [-78.72, -94.5], [-86.58, -89.24], [-87.61, -90.78], [-89.13, -89.78], [-92.03, -94.11]], "s": 0}, {"p": [[-92.02, -96.83], [-99.97, -108.78], [-114.3, -99.32], [-104.57, -85.37], [-91.58, -94.43], [-92.55, -95.96]], "s": 0}, {"p": [[12.63, -43.49], [14.92, -45.05], [12.79, -48.29], [14.15, -49.2], [12.43, -51.78], [8.73, -49.34], [-15.85, -86.61], [-24.53, -79.82], [-17.19, -68.73], [-24.84, -63.69], [-25.18, -64.21], [-26.26, -63.5], [-25.92, -62.98], [-31.89, -59.05], [-32.24, -59.57], [-33.31, -58.87], [-32.97, -58.35], [-36.5, -56.03], [-36.83, -56.55], [-37.92, -55.84], [-37.57, -55.33], [-41.26, -52.9], [-41.59, -53.41], [-42.83, -52.61], [-42.46, -52.12], [-43.54, -51.4], [-43.88, -51.9], [-44.96, -51.2], [-44.62, -50.7], [-45.78, -49.92], [-46.52, -51.06], [-47.86, -50.16], [-47.13, -49.05], [-54.14, -44.43], [-55.37, -46.28], [-57.82, -44.69], [-62.15, -51.11], [-75.46, -40.91], [-46.36, 31.12], [-32.36, 11.3], [-47.78, -29.47], [-45.86, -30.73], [-47.81, -33.71], [-24.79, -48.81], [-20.31, -42.0], [13.61, -42.0]], "s": 1}, {"p": [[-34.2, 14.15], [-46.36, 31.12], [-39.85, 44.88], [-35.72, 47.27], [-24.03, 46.97], [-24.07, 26.1], [-29.63, 26.28], [-30.94, 24.56]], "s": 0}, {"p": [[11.72, -62.05], [-4.95, -90.36], [-10.5, -86.92], [5.97, -58.78]], "s": 0}, {"p": [[25.36, -79.48], [14.41, -97.97], [9.2, -95.06], [4.55, -103.35], [-1.17, -100.14], [-0.19, -98.39], [-4.88, -95.76], [-5.32, -96.53], [-5.8, -96.25], [8.82, -70.21]], "s": 0}, {"p": [[23.03, -96.07], [17.29, -92.86], [25.36, -79.48], [32.31, -83.37], [33.54, -81.15], [40.26, -85.39], [40.44, -84.76], [41.83, -85.15], [41.64, -85.8], [48.12, -88.14], [39.94, -102.69], [24.24, -93.9]], "s": 0}, {"p": [[40.26, -85.39], [33.0, -80.81], [35.5, -70.92], [32.63, -70.14], [39.58, -43.27], [42.46, -44.03], [45.39, -32.71], [61.0, -36.43], [47.85, -87.85], [41.64, -85.8], [41.83, -85.15], [40.44, -84.76]], "s": 0}, {"p": [[-14.99, 46.94], [-15.1, 19.0], [-21.91, 19.0], [-21.87, 26.02], [-24.07, 26.1], [-24.03, 46.97]], "s": 0}, {"p": [[-0.35, 46.8], [-0.35, 19.0], [-12.24, 19.0], [-12.24, 20.19], [-15.1, 20.16], [-14.99, 46.94]], "s": 0}, {"p": [[26.35, 27.02], [26.35, 46.59], [39.77, 46.51], [37.78, 24.79], [28.81, 25.08], [28.79, 26.98]], "s": 0}, {"p": [[21.72, -0.35], [26.35, -0.35], [26.35, 9.06], [46.55, -2.37], [72.42, -14.9], [70.9, -24.92], [66.84, -37.68], [54.76, -35.09], [45.63, -32.55], [46.71, -27.94], [30.0, -23.81], [30.0, -2.6], [21.72, -2.6]], "s": 0}, {"p": [[72.42, -14.9], [46.55, -2.37], [49.84, 26.81], [62.0, 20.76], [75.53, 13.3]], "s": 0}, {"p": [[38.62, 32.03], [39.77, 46.51], [54.85, 46.48], [54.72, 31.28], [47.43, 31.37], [47.18, 34.76], [44.22, 34.84], [43.62, 29.64]], "s": 0}, {"p": [[-60.84, 81.52], [-105.28, 108.39], [-100.63, 115.93], [-96.72, 113.55], [-93.97, 118.08], [-95.45, 118.97], [-92.12, 124.44], [-74.02, 113.49], [-71.64, 117.42], [-75.41, 119.64], [-66.34, 134.28], [-55.65, 127.83], [-64.53, 113.2], [-68.29, 115.43], [-70.68, 111.47], [-52.55, 100.5], [-55.89, 95.05], [-57.36, 95.92], [-60.08, 91.45], [-56.19, 89.1]], "s": 0}, {"p": [[98.57, -110.77], [94.88, -109.87], [98.94, -94.44], [113.6, -98.36], [110.76, -109.65], [99.83, -106.45]], "s": 0}, {"p": [[98.94, -94.44], [94.88, -109.87], [88.39, -108.3], [88.96, -106.56], [91.67, -107.55], [92.36, -104.69], [82.62, -101.95], [81.41, -106.64], [69.57, -103.73], [73.45, -87.6]], "s": 0}, {"p": [[156.95, -56.13], [147.66, -94.05], [127.44, -88.86], [135.82, -54.99], [140.79, -56.09], [136.25, -74.78], [139.46, -75.6], [140.05, -73.28], [143.21, -74.12], [143.58, -72.75], [146.76, -73.6], [151.37, -54.89]], "s": 0}, {"p": [[113.06, -45.96], [113.78, -43.73], [117.27, -44.65], [119.69, -36.39], [113.17, -34.59], [111.43, -40.53], [107.72, -39.43], [106.28, -44.27], [84.44, -38.96], [89.76, -20.26], [99.34, -23.78], [118.64, -29.16], [132.29, -37.59], [128.73, -49.86]], "s": 0}, {"p": [[97.92, 38.17], [113.5, 29.23], [108.13, -11.76], [121.0, -18.29], [118.91, -29.24], [106.34, -25.8], [106.9, -23.62], [101.07, -21.29], [101.26, -20.18], [100.13, -19.7], [99.34, -23.78], [89.76, -20.26]], "s": 0}, {"p": [[109.67, 36.75], [108.88, 32.13], [97.92, 38.17], [104.88, 62.45], [124.92, 55.0], [120.32, 41.74], [109.35, 45.67], [107.32, 37.86]], "s": 0}, {"p": [[129.16, 79.44], [130.32, 79.09], [128.97, 74.73], [113.56, 80.7], [119.43, 101.41], [144.71, 91.37], [139.88, 76.33], [132.88, 78.97], [131.84, 81.27], [132.21, 82.29], [130.26, 83.01]], "s": 0}, {"p": [[109.16, 65.58], [113.56, 80.7], [130.03, 74.29], [127.15, 64.5], [128.74, 64.01], [127.38, 59.05]], "s": 0}, {"p": [[138.47, 70.97], [136.78, 65.2], [128.26, 68.24], [130.03, 74.29]], "s": 0}, {"p": [[132.58, 52.06], [148.2, 45.68], [143.55, 29.58], [142.47, 29.37], [142.05, 27.38], [143.05, 25.43], [142.11, 20.25], [141.8, 20.51], [140.67, 20.28], [136.87, -0.88], [131.63, -23.21], [119.84, -17.68], [129.39, 29.81], [126.8, 32.0], [126.3, 34.19]], "s": 0}, {"p": [[136.84, 119.8], [147.12, 115.53], [150.1, 124.18], [154.94, 122.23], [148.55, 103.81], [122.45, 114.74], [128.43, 132.62], [142.14, 126.88], [141.52, 125.25], [139.18, 126.21]], "s": 0}, {"p": [[52.52, 144.43], [55.1, 142.87], [46.8, 129.56], [31.29, 138.88], [31.17, 139.6], [44.93, 161.65], [54.62, 155.2], [47.38, 143.53], [50.7, 141.47]], "s": 0}, {"p": [[67.74, 154.66], [70.93, 159.75], [80.76, 153.44], [60.18, 121.24], [46.8, 129.56], [55.1, 142.87], [56.74, 141.85], [54.29, 138.26], [62.0, 133.38], [64.17, 136.86], [63.74, 137.13], [72.78, 151.46]], "s": 0}, {"p": [[75.18, 133.95], [71.75, 127.94], [76.04, 125.34], [76.86, 126.9], [78.26, 126.12], [72.24, 113.76], [60.18, 121.24], [70.09, 136.81]], "s": 0}, {"p": [[88.88, 116.97], [91.41, 123.55], [102.45, 117.36], [95.61, 99.66], [72.24, 113.76], [79.22, 127.99], [80.9, 126.98], [78.83, 123.06]], "s": 0}, {"p": [[109.55, 135.24], [102.45, 117.36], [90.29, 124.18], [94.58, 133.91], [94.2, 134.08], [95.29, 136.72], [81.56, 145.37], [77.37, 138.51], [91.19, 130.35], [88.56, 125.21], [74.87, 133.45], [75.18, 133.95], [70.09, 136.81], [80.76, 153.44]], "s": 0}, {"p": [[90.93, 163.33], [86.83, 156.35], [99.8, 149.23], [103.28, 156.55], [115.39, 150.06], [109.55, 135.24], [80.76, 153.44], [86.57, 165.75]], "s": 0}, {"p": [[-95.42, 9.51], [-82.51, 44.47], [-83.55, 46.09], [-82.91, 47.97], [-80.98, 48.59], [-75.56, 45.33], [-73.25, 48.89], [-62.21, 41.59], [-85.92, -25.78], [-117.73, 10.33], [-111.85, 31.01], [-108.56, 26.97], [-106.63, 31.95], [-105.44, 32.43], [-104.31, 31.63], [-103.56, 29.79], [-103.41, 28.19], [-104.66, 22.07]], "s": 0}, {"p": [[-112.83, 37.57], [-111.96, 39.59], [-109.54, 37.43], [-111.85, 31.01], [-117.73, 10.33], [-140.69, 38.49], [-132.67, 52.56], [-130.54, 51.29], [-131.37, 49.92], [-130.31, 49.28], [-128.95, 51.54], [-122.47, 47.61], [-121.85, 48.64], [-118.11, 46.38], [-118.73, 45.36], [-112.49, 41.49], [-113.87, 38.51]], "s": 0}, {"p": [[-62.21, 41.59], [-70.93, 47.37], [-69.5, 49.53], [-79.28, 55.44], [-72.0, 67.45], [-54.22, 56.78], [-53.68, 54.27]], "s": 0}, {"p": [[-87.72, 58.32], [-94.66, 62.89], [-86.43, 76.29], [-72.0, 67.45], [-80.08, 54.12], [-87.54, 58.62]], "s": 0}, {"p": [[-121.84, 74.64], [-118.53, 80.19], [-120.47, 81.35], [-113.58, 92.63], [-100.1, 84.5], [-107.0, 73.3], [-108.84, 74.35], [-112.31, 68.83]], "s": 0}, {"p": [[-108.34, 71.12], [-100.1, 84.5], [-86.43, 76.29], [-94.66, 62.89]], "s": 0}, {"p": [[-40.89, 97.5], [-38.21, 100.75], [-37.73, 100.35], [-32.43, 106.81], [-32.9, 107.2], [-30.18, 110.5], [-17.81, 100.45], [-28.56, 87.38]], "s": 0}, {"p": [[-17.81, 100.45], [-30.18, 110.5], [-27.49, 113.82], [-27.02, 113.45], [-21.73, 119.95], [-22.2, 120.32], [-19.53, 123.62], [-7.14, 113.47]], "s": 0}, {"p": [[-17.33, 121.8], [-13.99, 125.83], [-14.77, 126.67], [-11.98, 130.02], [-13.94, 131.38], [-6.63, 142.21], [7.43, 132.56], [7.61, 131.41], [-7.14, 113.47]], "s": 0}, {"p": [[-106.45, 124.29], [-98.44, 119.47], [-105.28, 108.39], [-125.74, 120.46], [-113.08, 140.66], [-100.79, 133.32]], "s": 0}, {"p": [[-89.35, 148.13], [-98.92, 132.19], [-113.43, 140.86], [-103.78, 156.75]], "s": 0}, {"p": [[-43.38, 97.43], [-42.42, 98.72], [-28.56, 87.38], [-40.7, 72.48], [-41.87, 71.66], [-43.28, 71.4], [-60.84, 81.52], [-51.1, 97.38], [-50.26, 96.9], [-51.14, 95.45], [-47.79, 93.38], [-48.2, 92.7], [-46.82, 91.86], [-47.24, 91.19], [-46.17, 90.51], [-43.18, 94.46], [-44.13, 95.1], [-42.72, 96.91]], "s": 0}, {"p": [[-26.72, 139.93], [-30.68, 134.29], [-40.32, 140.93], [-36.35, 146.55], [-38.66, 148.16], [-31.18, 159.08], [-16.99, 149.3], [-24.48, 138.38]], "s": 0}, {"p": [[-21.28, 136.3], [-24.48, 138.38], [-16.99, 149.3], [-6.63, 142.21], [-13.94, 131.38], [-17.98, 134.15], [-19.19, 132.36], [-22.46, 134.57]], "s": 0}, {"p": [[62.42, 35.45], [62.45, 31.61], [60.56, 31.58], [60.18, 29.98], [54.81, 29.89], [54.85, 46.48], [76.4, 46.39], [79.41, 42.6], [75.53, 13.3], [62.0, 20.76], [63.03, 31.12], [62.97, 35.43]], "s": 0}, {"p": [[141.09, -42.48], [132.29, -37.59], [118.91, -29.24], [121.0, -18.29], [131.63, -23.21], [132.59, -20.14], [148.48, -28.95]], "s": 0}], "r": [{"p": [[-177.61, 49.24], [-171.7, 45.8], [-99.44, -31.29], [-96.67, -33.07], [-94.35, -34.61], [-86.77, -42.94]], "w": 11.0}, {"p": [[-145.35, 248.93], [-140.03, 245.37], [-91.25, 212.55], [-83.19, 206.82], [-77.02, 202.46], [12.59, 140.98], [21.39, 136.35]], "w": 7.0}, {"p": [[111.42, 111.38], [113.06, 111.01], [119.88, 109.23], [186.64, 82.04], [237.59, 61.99], [241.95, 60.26]], "w": 7.0}, {"p": [[192.35, -113.3], [187.7, -112.04], [124.01, -94.78], [75.03, -81.8], [67.48, -79.3], [65.96, -78.85]], "w": 7.0}, {"p": [[92.52, 54.54], [90.84, 54.78], [80.62, 54.67], [-29.52, 54.6], [-38.9, 57.31]], "w": 7.0}, {"p": [[-108.97, -76.75], [-104.87, -70.22], [-97.09, -58.38], [-95.42, -55.84]], "w": 9.0}, {"p": [[-38.9, 57.31], [-45.71, 61.43], [-77.77, 81.3]], "w": 7.0}, {"p": [[21.39, 136.35], [62.19, 201.21], [105.99, 269.08], [107.26, 270.67], [108.69, 272.15], [111.67, 274.75]], "w": 9.0}, {"p": [[-18.77, 83.08], [-8.77, 96.13], [2.64, 110.75]], "w": 9.0}, {"p": [[103.21, 87.44], [96.64, 67.29], [92.52, 54.54]], "w": 7.0}, {"p": [[21.39, 136.35], [29.75, 131.14], [91.99, 93.78], [101.6, 88.03], [103.21, 87.44]], "w": 7.0}, {"p": [[-86.77, -42.94], [-80.62, -49.37], [-54.47, -80.37], [-25.11, -114.2]], "w": 11.0}, {"p": [[-86.77, -42.94], [-80.08, -32.96], [-78.61, -30.79], [-76.77, -28.13], [-45.69, 48.75]], "w": 9.0}, {"p": [[124.01, -94.78], [122.8, -99.78], [121.8, -103.93], [115.37, -130.53], [105.1, -127.88]], "w": 4.0}, {"p": [[138.22, 180.36], [124.08, 144.06], [111.42, 111.38]], "w": 7.0}, {"p": [[-45.69, 48.75], [-38.9, 57.31]], "w": 9.0}, {"p": [[-18.77, 83.08], [-31.96, 66.16], [-38.9, 57.31]], "w": 9.0}, {"p": [[2.64, 110.75], [15.25, 126.98], [21.39, 136.35]], "w": 9.0}, {"p": [[92.52, 54.54], [90.56, 47.94], [89.17, 43.25], [84.62, 10.36], [76.72, -37.41], [65.96, -78.85], [49.54, -139.18]], "w": 7.0}, {"p": [[111.42, 111.38], [106.78, 97.84], [103.21, 87.44]], "w": 7.0}, {"p": [[-89.9, 88.7], [-130.43, 113.57], [-136.65, 117.86]], "w": 7.0}, {"p": [[-77.77, 81.3], [-83.83, 85.01], [-89.9, 88.7]], "w": 7.0}, {"p": [[-117.17, -88.73], [-108.97, -76.75]], "w": 9.0}, {"p": [[-95.42, -55.84], [-93.66, -53.29], [-86.77, -42.94]], "w": 9.0}, {"p": [[142.16, -20.6], [150.24, 23.89], [156.26, 47.09], [108.31, 63.33], [104.21, 64.72], [98.51, 66.59], [96.64, 67.29]], "w": 4.0}, {"p": [[108.32, 42.23], [123.98, 35.18]], "w": 4.0}, {"p": [[99.68, 45.02], [108.32, 42.23]], "w": 4.0}, {"p": [[90.56, 47.94], [92.46, 47.33], [97.8, 45.62], [99.68, 45.02]], "w": 4.0}, {"p": [[109.13, -4.52], [93.34, 4.97]], "w": 4.0}, {"p": [[121.78, 21.15], [118.21, -9.63], [109.13, -4.52]], "w": 4.0}, {"p": [[93.34, 4.97], [91.19, 6.31], [86.49, 9.2], [84.62, 10.36]], "w": 4.0}], "t": [[36.47, 115.75], [42.25, 112.25], [48.21, 108.7], [54.21, 105.0], [60.21, 101.31], [67.02, 97.12], [73.17, 93.43], [83.52, 67.13], [85.87, 75.42], [89.29, 85.32], [-16.76, 62.8], [-1.76, 62.8], [13.24, 62.8], [28.24, 62.8], [43.24, 62.8], [58.24, 62.8], [73.24, 62.8], [-18.06, 72.8], [-3.06, 72.8], [11.94, 72.8], [26.94, 72.8], [41.94, 72.8], [56.94, 72.8], [66.94, 72.8], [-9.36, 82.8], [5.64, 82.8], [20.64, 82.8], [35.64, 82.8], [50.64, 82.8], [65.64, 82.8], [-0.66, 92.8], [14.34, 92.8], [29.34, 92.8], [44.34, 92.8], [8.04, 102.8], [23.04, 102.8], [38.04, 102.8], [11.74, 112.8], [26.74, 112.8], [20.44, 122.8], [-18.96, -17.97], [-6.96, -21.97], [-18.96, -7.97], [3.04, -23.97], [-26.96, -23.97], [-18.96, 2.03], [-14.96, -27.97]], "block": [[-70.28, -30.75], [-44.77, 32.34], [-30.0, 14.33], [-30.0, 19.0], [32.0, 19.0], [32.0, -46.0], [16.78, -46.0], [16.0, -49.95], [13.98, -53.04], [-15.06, -88.45], [-17.07, -88.2], [-76.97, -42.22], [-77.37, -41.48]], "walk": [[84.99, 31.91], [82.01, 34.41], [82.01, 48.8], [78.01, 49.8], [37.6, 49.8], [19.6, 49.8], [13.6, 48.4]], "stop": [[78.45, -37.49], [84.99, 31.91]]};
+{
+const NS = "http://www.w3.org/2000/svg";
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const FILL = {room:"var(--con)", corr:"var(--corr)", wet:"var(--wet)", stair:"var(--stair)", yard:"var(--yard)"};
+const KINDN = {room:"místnost", corr:"chodba", wet:"kuchyň / koupelna", stair:"schodiště", yard:"venku (dvůr)"};
+const TABS = [...FLOORS.map(f => ({key:"f"+f.f, name:f.name})), {key:"site", name:"Okolí"}];
+const SITE_ZONES = [
+  {id:"dum", name:"Dům (Arbes)", note:"Celá budova, 26 × 47 m. Uliční fasáda dole, k náměstí."},
+  {id:"dvur", name:"Dvůr", note:"Dvůr domu (courtyard, courtyard_west, courtyard_spur) s plotem do vnitrobloku."},
+  {id:"vnitroblok", name:"Vnitroblok", note:"Zasněžená plocha za plotem dvora, mezi domy v bloku."},
+  {id:"sspš", name:"SSPŠ", note:"Škola naproti přes vnitroblok (cihlová budova do L). Na jejím dvoře stromy."},
+  {id:"skolni_dvur", name:"Školní dvůr", note:"Otevřená část uvnitř L budovy SSPŠ se sprite stromy."},
+  {id:"namesti", name:"Arbesovo náměstí", note:"Trojúhelníkový park před domem: kruhový střed, cesty, stromy."},
+  {id:"zastavka", name:"Zastávka tramvaje", note:"Arbesovo náměstí na Štefánikově: start procházky v loadingu."},
+  {id:"prochazka", name:"Trasa loadingu", note:"Chodník od tramvaje kolem rohu podél řady ke dveřím domu."},
+  {id:"okolni_domy", name:"Okolní domy", note:"Low-poly budovy z OpenStreetMap (fasády s okny, tmavší než Arbes)."},
+];
+let tab = "f0", sel = null;
+try { const h = location.hash.slice(1); if (TABS.some(t => t.key === h)) tab = h; } catch (e) {}
+
+function el(n, a, parent) { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); parent && parent.appendChild(e); return e; }
+
+function drawTabs() {
+  document.getElementById("tabs").innerHTML = TABS.map(t =>
+    `<button data-k="${t.key}" aria-pressed="${t.key === tab}">${esc(t.name)}</button>`).join("");
+}
+
+function floorOf() { return FLOORS.find(f => "f" + f.f === tab); }
+
+function drawFloor(F) {
+  const svg = document.getElementById("plan");
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", "-1.5 -4.5 29 53.5");
+  // Building outline.
+  el("rect", {x:0, y:0, width:26, height:46.8, fill:"none", stroke:"var(--line)", "stroke-width":.25, "stroke-dasharray":"0.6 0.4"}, svg);
+  for (const r of F.rooms) {
+    const g = el("g", {}, svg);
+    const rc = el("rect", {x:r.x, y:r.z, width:r.w, height:r.d, class:"rm" + (sel === r.id ? " sel" : ""), fill:FILL[r.k], "data-id":r.id}, g);
+    if (r.k === "yard") rc.setAttribute("stroke-dasharray", ".3 .2");
+    const vertical = r.w < 2.9 && r.d > r.w * 1.6;
+    const fs = Math.max(.42, Math.min(.85, (vertical ? r.d : r.w) / (r.id.length * .62)));
+    const cx = r.x + r.w / 2, cy = r.z + r.d / 2;
+    const t = el("text", {x:cx, y:cy, "font-size":fs, "text-anchor":"middle", "dominant-baseline":"middle", "font-weight":500}, g);
+    if (vertical) t.setAttribute("transform", `rotate(-90 ${cx} ${cy})`);
+    t.textContent = r.id;
+    if (r.tag) el("circle", {cx:r.x + .55, cy:r.z + .55, r:.32, fill:"var(--hi)", stroke:"#111", "stroke-width":.06}, g);
+  }
+  for (const d of F.doors) {
+    const [x, z, horiz, type] = d;
+    const L = type === "open" ? 1.6 : 1.0;
+    el("line", horiz ? {x1:x - L/2, y1:z, x2:x + L/2, y2:z} : {x1:x, y1:z - L/2, x2:x, y2:z + L/2},
+      {stroke:"var(--bg)", "stroke-width":.28}, svg);
+    if (type !== "open") el("line", horiz ? {x1:x - L/2, y1:z, x2:x + L/2, y2:z} : {x1:x, y1:z - L/2, x2:x, y2:z + L/2}, {}, svg)
+      .setAttribute("style", "stroke:var(--dim);stroke-width:.06");
+  }
+  // Street door + street label.
+  el("text", {x:13, y:48.6, "font-size":.9, "text-anchor":"middle", fill:"var(--dim)"}, svg).textContent = "ulice · Arbesovo náměstí";
+  el("text", {x:13, y:-3.4, "font-size":.9, "text-anchor":"middle"}, svg).textContent = "vnitroblok · SSPŠ";
+  document.getElementById("top").textContent = "↑ dvůr a vnitroblok (SSPŠ)";
+  document.getElementById("bottom").textContent = "↓ uliční fasáda, vstup z náměstí";
+}
+
+function centroid(pts) { let x = 0, z = 0; for (const p of pts) { x += p[0]; z += p[1]; } return [x / pts.length, z / pts.length]; }
+
+function drawSite() {
+  const svg = document.getElementById("plan");
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", "-110 -100 240 240");
+  for (const r of SITE.r) el("polyline", {points:r.p.map(p => p.join(",")).join(" "), fill:"none", stroke:"var(--road)", "stroke-width":Math.max(3, r.w), "stroke-linecap":"round", "stroke-linejoin":"round"}, svg);
+  const zone = (id, node) => { node.classList.add("rm"); node.dataset.id = id; if (sel === id) node.classList.add("sel"); return node; };
+  if (SITE.block.length) zone("vnitroblok", el("polygon", {points:SITE.block.map(p => p.join(",")).join(" "), fill:"var(--corr)", "stroke-dasharray":"1.5 1"}, svg));
+  const school = SITE.b.filter(b => b.s);
+  for (const b of SITE.b) {
+    const n = el("polygon", {points:b.p.map(p => p.join(",")).join(" "), fill:b.s ? "var(--school)" : "var(--con)"}, svg);
+    zone(b.s ? "sspš" : "okolni_domy", n);
+  }
+  zone("dum", el("rect", {x:0, y:0, width:26, height:46.8, fill:"var(--con)", "stroke-width":.6}, svg));
+  zone("dvur", el("polygon", {points:"0,-2.6 9.23,-2.6 9.23,17.03 20.8,17.03 20.8,23.92 6.37,23.92 6.37,18.59 0,18.59", fill:"var(--yard)", "stroke-dasharray":"1 .6"}, svg));
+  for (const t of SITE.t) el("circle", {cx:t[0], cy:t[1], r:2.2, fill:"none", stroke:"var(--dim)", "stroke-width":.5}, svg);
+  if (SITE.walk.length) zone("prochazka", el("polyline", {points:SITE.walk.map(p => p.join(",")).join(" "), fill:"none", stroke:"var(--ink)", "stroke-width":1.2, "stroke-dasharray":"2.5 1.6"}, svg)).style.fill = "none";
+  for (const s of SITE.stop) zone("zastavka", el("circle", {cx:s[0], cy:s[1], r:3, fill:"var(--ink)"}, svg));
+  const sq = SITE.t.filter(t => t[1] > 55);
+  if (sq.length) { const c = centroid(sq); zone("namesti", el("circle", {cx:c[0], cy:c[1], r:20, fill:"transparent", stroke:"none"}, svg)); }
+  if (SITE.t.some(t => t[1] < 10)) { const c = centroid(SITE.t.filter(t => t[1] < 10)); zone("skolni_dvur", el("circle", {cx:c[0], cy:c[1], r:13, fill:"transparent", stroke:"none"}, svg)); }
+  const label = (x, z, s, size = 5) => { const t = el("text", {x, y:z, "font-size":size, "text-anchor":"middle", "font-weight":500}, svg); t.textContent = s; };
+  label(13, 30, "Arbes", 4.6);
+  label(4.6, 8, "dvůr", 3);
+  if (school.length) { const big = school.reduce((a, b) => (a.p.length > b.p.length ? a : b)); const c = centroid(big.p); label(c[0] - 18, c[1] - 6, "SSPŠ"); }
+  if (SITE.t.some(t => t[1] < 10)) { const c = centroid(SITE.t.filter(t => t[1] < 10)); label(c[0], c[1] - 15, "školní dvůr", 4); }
+  label(-6, -32, "vnitroblok", 4);
+  if (sq.length) { const c = centroid(sq); label(c[0], c[1] + 2, "Arbesovo náměstí", 5.5); }
+  for (const s of SITE.stop) label(s[0] + 15, s[1] - 4, "tram", 4);
+  document.getElementById("top").textContent = "Okolí z OpenStreetMap, otočené jako plánek domu";
+  document.getElementById("bottom").textContent = "čárkovaně: trasa z tramvaje v loadingu · kroužky: stromy";
+}
+
+function infoHTML(name, where, kind, tag, note, ref) {
+  return `<h2>${esc(name)}</h2><div class="where">${esc(where)}${kind ? " · " + esc(kind) : ""}</div>` +
+    (tag ? `<div class="tag">${esc(tag)}</div>` : "") +
+    (note ? `<p class="note">${esc(note)}</p>` : "") +
+    `<div class="ref"><code id="ref">${esc(ref)}</code><button class="copy" id="copy">Kopírovat</button></div>`;
+}
+
+function render() {
+  drawTabs();
+  const info = document.getElementById("info"), list = document.getElementById("list"), leg = document.getElementById("legend");
+  if (tab === "site") {
+    drawSite();
+    const z = SITE_ZONES.find(z => z.id === sel) || SITE_ZONES[0];
+    sel = z.id;
+    info.innerHTML = infoHTML(z.name, "Okolí", "", "", z.note, `okolí › ${z.name}`);
+    list.innerHTML = SITE_ZONES.map(z => `<button data-id="${z.id}" aria-current="${z.id === sel}"><b>${esc(z.name)}</b></button>`).join("");
+    leg.innerHTML = "";
+    drawSite();
+  } else {
+    const F = floorOf();
+    if (!F.rooms.some(r => r.id === sel)) sel = (F.rooms.find(r => r.tag) || F.rooms[0]).id;
+    drawFloor(F);
+    const r = F.rooms.find(r => r.id === sel);
+    const same = F.f >= 1 && F.f <= 3 ? "Patra 1–3 mají stejný půdorys (floor_repeat.json)." : "";
+    info.innerHTML = infoHTML(r.id, F.name, KINDN[r.k], r.tag, [r.note, same].filter(Boolean).join(" "), `${F.name} › ${r.id}`);
+    list.innerHTML = F.rooms.map(r => `<button data-id="${esc(r.id)}" aria-current="${r.id === sel}"><b>${esc(r.id)}</b><small>${esc(r.tag || KINDN[r.k])}</small></button>`).join("");
+    leg.innerHTML = Object.keys(FILL).map(k => `<span><i style="background:${FILL[k]}"></i>${KINDN[k]}</span>`).join("") +
+      `<span><i style="background:var(--hi);border-radius:50%"></i>děj / postava</span>`;
+  }
+}
+
+document.getElementById("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  tab = b.dataset.k; sel = null;
+  try { history.replaceState(null, "", "#" + tab); } catch (err) {}
+  render();
+});
+const pick = e => { const t = e.target.closest("[data-id]"); if (!t) return; sel = t.dataset.id; render(); };
+document.getElementById("plan").addEventListener("click", pick);
+document.getElementById("list").addEventListener("click", pick);
+document.getElementById("info").addEventListener("click", async e => {
+  if (e.target.id !== "copy") return;
+  const txt = document.getElementById("ref").textContent;
+  try { await navigator.clipboard.writeText(txt); e.target.textContent = "Zkopírováno"; }
+  catch (err) { const r = document.createRange(); r.selectNodeContents(document.getElementById("ref")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); e.target.textContent = "Označeno, Cmd+C"; }
+});
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (TABS.some(t => t.key === h)) { tab = h; sel = null; render(); } });
+render();
+}
+</script>
+</body>
+</html>

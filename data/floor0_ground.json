@@ -5,7 +5,7 @@
     "units": "meters",
     "building_width": 26.0,
     "building_depth": 46.8,
-    "note": "Doors/windows traced from floorplan red/blue marks. Corridor L-joins use type:open (not door leaves). Scaled \u00d71.3."
+    "note": "Doors/windows traced from floorplan red/blue marks. Corridor L-joins use type:open (not door leaves). Scaled ×1.3."
   },
   "rooms": [
     {
@@ -58,13 +58,13 @@
       "note": "East of think_corridor / west of filamentor_east; south flush with courtyard north"
     },
     {
-      "id": "filamentor_east",
+      "id": "east_hall",
       "x": 20.8,
       "z": 7.54,
       "width": 5.2,
-      "depth": 9.49,
-      "material_id": "generic_room",
-      "note": "Closed NE wing (east leg). One locked door from ne_corridor; solid to ground corridor."
+      "depth": 13.0,
+      "material_id": "corridor",
+      "note": "Open hall (was filamentor_east): from ground_lvl_corridor_vert north to ne_corridor / think wing and the filamentor door."
     },
     {
       "id": "courtyard_spur",
@@ -113,18 +113,18 @@
     },
     {
       "id": "wc2",
-      "x": 22.36,
+      "x": 23.66,
       "z": 20.54,
-      "width": 3.64,
+      "width": 2.34,
       "depth": 2.73,
       "material_id": "bathroom",
       "note": "Depth extended to meet wc1 (was 0.13m gap)"
     },
     {
       "id": "wc1",
-      "x": 22.36,
+      "x": 23.66,
       "z": 23.27,
-      "width": 3.64,
+      "width": 2.34,
       "depth": 3.77,
       "material_id": "bathroom"
     },
@@ -181,20 +181,20 @@
     {
       "id": "ground_lvl_corridor_vert",
       "x": 20.8,
-      "z": 17.03,
-      "width": 1.56,
-      "depth": 15.6,
+      "z": 20.54,
+      "width": 2.86,
+      "depth": 12.09,
       "material_id": "corridor",
-      "note": "East of courtyard / west of wcs; north edge meets filamentor_east (solid wall)"
+      "note": "Main way to the think wing: courtyard door, WCs, opens north into east_hall."
     },
     {
-      "id": "ground_lvl_corridor_end",
-      "x": 22.36,
+      "id": "ground_sealed_end",
+      "x": 23.66,
       "z": 27.04,
-      "width": 3.64,
+      "width": 2.34,
       "depth": 5.59,
-      "material_id": "corridor",
-      "note": "Corner south of wc1"
+      "material_id": "storage",
+      "note": "Sealed void (was a corridor end): solid walls on the corridor sides, no doors."
     },
     {
       "id": "restricted_corridor",
@@ -271,14 +271,6 @@
     },
     {
       "rooms": [
-        "courtyard",
-        "think_corridor"
-      ],
-      "along_frac": 0.5,
-      "note": "Courtyard north door into thinkhome corridor (wall stays; not a full open bay)"
-    },
-    {
-      "rooms": [
         "mmjvertex",
         "think_corridor"
       ],
@@ -298,26 +290,6 @@
       "height": 2.9,
       "along_frac": 0.5,
       "note": "Large glass office double doors from think corridor"
-    },
-    {
-      "rooms": [
-        "filamentor",
-        "filamentor_east"
-      ],
-      "type": "open",
-      "note": "Internal L-join — one closed suite"
-    },
-    {
-      "rooms": [
-        "ne_corridor",
-        "filamentor_east"
-      ],
-      "type": "door",
-      "width": 1.85,
-      "along_frac": 0.45,
-      "locked": true,
-      "locked_message": "It's locked.",
-      "note": "Only entry into the filamentor wing — white corridor door"
     },
     {
       "rooms": [
@@ -481,25 +453,35 @@
     },
     {
       "rooms": [
-        "ground_lvl_corridor",
-        "ground_lvl_corridor_end"
-      ],
-      "type": "open"
-    },
-    {
-      "rooms": [
-        "ground_lvl_corridor_vert",
-        "ground_lvl_corridor_end"
-      ],
-      "type": "open"
-    },
-    {
-      "rooms": [
         "upper_entrance",
         "entrance"
       ],
       "type": "open",
       "note": "stair well"
+    },
+    {
+      "rooms": [
+        "ground_lvl_corridor_vert",
+        "east_hall"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "east_hall",
+        "ne_corridor"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "filamentor",
+        "east_hall"
+      ],
+      "type": "door",
+      "width": 1.85,
+      "along_frac": 0.5,
+      "note": "Filamentor entrance from east_hall"
     }
   ],
   "windows": [
@@ -532,17 +514,12 @@
       "wall": "east"
     },
     {
-      "room": "filamentor_east",
+      "room": "east_hall",
       "wall": "east"
     },
     {
-      "room": "filamentor_east",
+      "room": "east_hall",
       "wall": "east"
-    },
-    {
-      "room": "filamentor_east",
-      "wall": "south",
-      "note": "faces courtyard north edge — window, not a corridor open"
     },
     {
       "room": "kitchen",
@@ -551,7 +528,7 @@
     {
       "room": "kitchen",
       "wall": "east",
-      "note": "faces courtyard \u2014 window, not a door"
+      "note": "faces courtyard — window, not a door"
     },
     {
       "room": "courtyard",
@@ -562,12 +539,12 @@
     {
       "room": "res1",
       "wall": "north",
-      "note": "faces courtyard \u2014 window, not a door"
+      "note": "faces courtyard — window, not a door"
     },
     {
       "room": "room_1",
       "wall": "north",
-      "note": "faces courtyard \u2014 window, not a door"
+      "note": "faces courtyard — window, not a door"
     },
     {
       "room": "res3",
