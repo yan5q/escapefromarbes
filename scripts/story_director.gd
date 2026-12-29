@@ -134,7 +134,7 @@ const HINTS := {
 		[3, "room_1"]],
 	Phase.KEYS_INSIDE: [
 		"door's open. keys. in there somewhere.",
-		"the keys are on the couch in my office. 3rd floor.",
+		"the keys fell on the floor in my office. right by the door. 3rd floor.",
 		[3, "room_1"]],
 	Phase.HAS_KEYS: [
 		"keys. main door. home.",
@@ -520,8 +520,8 @@ func on_door_kicked(door: Door) -> void:
 			(d as Door).set_locked_state(false)
 	if phase == Phase.HAS_SCREWDRIVER:
 		phase = Phase.KEYS_INSIDE
-		_spawn_office_keys()
-		_set_brief("grab your keys — on the couch")
+		_spawn_office_keys(door)
+		_set_brief("grab your keys — on the floor by the door")
 		get_tree().create_timer(2.2).timeout.connect(
 			func (): _toast("...nobody came. nobody's even awake."),
 			CONNECT_ONE_SHOT
@@ -1003,14 +1003,6 @@ func _update_mr_t_pressure() -> void:
 	if not _mr_t_door_toast:
 		_mr_t_door_toast = true
 		_toast("someone at the door...")
-	if _mr_t and is_instance_valid(_mr_t) and _player and _mr_t.has_method("set_approach_scale"):
-		var a := _player.global_position
-		var b := _mr_t.global_position
-		a.y = 0.0
-		b.y = 0.0
-		var dist := a.distance_to(b)
-		var t := clampf(1.0 - (dist - 4.0) / 16.0, 0.0, 1.0)
-		_mr_t.call("set_approach_scale", lerpf(0.55, 1.0, t))
 	# Confront when close to Mr. T or the street doors — not the whole entrance hall
 	# (that was locking the player the moment they stepped into the room).
 	if _player_near_mr_t() or _player_near_main_door():
@@ -1096,7 +1088,7 @@ func _spawn_mr_t_at_entrance() -> void:
 	if _mr_t.has_method("set_interactable"):
 		_mr_t.call("set_interactable", false)
 	if _mr_t.has_method("set_approach_scale"):
-		_mr_t.call("set_approach_scale", 0.55)
+		_mr_t.call("set_approach_scale", 1.0)
 	if _mr_t.has_method("set_idle_mode"):
 		_mr_t.call("set_idle_mode", "stalk")
 	if _player and _mr_t.has_method("face_toward"):
@@ -1970,7 +1962,7 @@ func _show_confront_choices() -> void:
 	var choices: Array = [
 		{"id": "apologize", "label": "apologize"},
 	]
-	if _cutter_taken and _inv and _inv.has_item("cutter"):
+	if chapter >= 2 or (_cutter_taken and _inv and _inv.has_item("cutter")):
 		choices.append({"id": "attack", "label": "attack"})
 		_set_brief("choose — apologize, or attack")
 	else:
@@ -2052,6 +2044,10 @@ func _run_apologize_ending() -> void:
 
 
 func _run_attack_boss() -> void:
+	if _inv and not _inv.has_item("cutter"):
+		# Chapter 2: you never picked it up this night... but it's in your pocket.
+		_inv.give_item("cutter", true)
+		_toast("the cutter's in my pocket. it came back with me.")
 	_dialogue_busy = true
 	if _dialogue:
 		_dialogue.show_line("you", "...")
@@ -2606,17 +2602,31 @@ func _ask_petr() -> void:
 const MAIN_SCENE := "res://scenes/Main.tscn"
 
 
-func _spawn_office_keys() -> void:
-	var at := _room_center(3, "room_1") + Vector3(0.0, 0.5, 0.0)
-	if _office_couch and is_instance_valid(_office_couch):
-		at = _office_couch.global_position + _office_couch.global_transform.basis.z.normalized() * 0.15
-		at.y = 3.0 * FLOOR_H + 0.5
+func _spawn_office_keys(door: Door = null) -> void:
+	## The kick shook them off the couch: they land on the floor just inside
+	## the doorway, where you can't miss them.
+	var center := _room_center(3, "room_1")
+	var at := center
+	if door == null:
+		door = _office_door
+	if door:
+		var dp := _door_world_pos(door)
+		var inward := center - dp
+		inward.y = 0.0
+		if inward.length_squared() > 0.01:
+			at = dp + inward.normalized() * 1.1
+		else:
+			at = dp
+	at.y = 3.0 * FLOOR_H + 0.03
 	var pickup: Node3D = PICKUP_SCRIPT.new()
 	pickup.name = "OfficeKeys"
 	_level.add_child(pickup)
 	pickup.global_position = at
 	if pickup.has_method("setup"):
-		pickup.call("setup", "keys", "my keys. right where i left them.", true)
+		pickup.call("setup", "keys", "my keys. must've fallen off the couch.", true)
+	get_tree().create_timer(0.35).timeout.connect(func ():
+		if is_instance_valid(pickup) and pickup.has_method("play_drop_bounce"):
+			pickup.play_drop_bounce(), CONNECT_ONE_SHOT)
 
 
 func _begin_loop_reset(door: Door) -> void:

@@ -3,10 +3,10 @@ class_name Flashlight
 
 ## Camera-parented flashlight with sway, fear hitch, and subtle flicker.
 
-@export var base_energy: float = 1.55
-@export var beam_range: float = 7.5
-@export var beam_angle: float = 28.0
-@export var angle_attenuation: float = 1.15
+@export var base_energy: float = 3.2
+@export var beam_range: float = 14.0
+@export var beam_angle: float = 36.0
+@export var angle_attenuation: float = 0.8
 @export var flicker_enabled: bool = true
 @export var flicker_amplitude: float = 0.06
 @export var flicker_speed: float = 1.6
@@ -29,7 +29,7 @@ func _ready() -> void:
 	spot_angle_attenuation = angle_attenuation
 	shadow_enabled = true
 	light_color = Color(0.95, 0.9, 0.78)
-	spot_attenuation = 1.45
+	spot_attenuation = 0.65
 	light_specular = 0.6
 	shadow_opacity = 1.0
 	shadow_bias = 0.03

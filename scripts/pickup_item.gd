@@ -14,11 +14,11 @@ var _base_y: float = 0.0
 var _t: float = 0.0
 var _glow_boost: float = 1.0
 var _inspecting: bool = false
+var _base_set: bool = false
 
 
 func _ready() -> void:
 	add_to_group("pickups")
-	_base_y = position.y
 	_ensure_collision()
 	if glow:
 		_ensure_glow()
@@ -36,6 +36,7 @@ func setup(id: String, message: String = "", do_glow: bool = false) -> void:
 
 func play_drop_bounce() -> void:
 	_base_y = position.y
+	_base_set = true
 	var start := position.y + 0.55
 	position.y = start
 	var tw := create_tween()
@@ -60,6 +61,11 @@ func _process(delta: float) -> void:
 	if _taken:
 		return
 	_t += delta
+	# Rest height is read on the first frame, not in _ready: spawners often
+	# add_child() first and set the position afterwards.
+	if not _base_set:
+		_base_y = position.y
+		_base_set = true
 	if glow or _glow_boost > 1.05:
 		position.y = _base_y + sin(_t * 2.4) * 0.03
 		if _glow_mesh:

@@ -88,6 +88,8 @@ func _run() -> void:
 	story._run_attack_boss()
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.BOSS, 600)
 	_check(int(story.phase) == story.Phase.BOSS, "boss fight")
+	_check(story._inv.has_item("cutter"), "cutter for the fight")
+	_check(is_equal_approx(float(story._mr_t.get("_approach_scale")), 1.0), "Mr. T full size")
 	story._finish_boss()
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.ENDING and not story._player_locked, 900)
 	_check(int(story.phase) == story.Phase.ENDING, "boss down")

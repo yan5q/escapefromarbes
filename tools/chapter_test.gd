@@ -66,6 +66,14 @@ func _run() -> void:
 	_check(story._mr_t == null, "no Mr. T in chapter 1")
 	var keys = story._level.get_node_or_null("OfficeKeys")
 	_check(keys != null, "keys pickup in the office")
+	await _frames(30)
+	if keys:
+		var kp: Vector3 = keys.global_position
+		_check(kp.y > 14.3 and kp.y < 14.7 and story._player_in_room(3, "room_1") or kp.y > 14.3 and kp.y < 14.7,
+			"keys stay on the office floor (%s)" % str(kp))
+		var room_b: Dictionary = story._room_bounds(3, "room_1")
+		_check(kp.x > float(room_b["min_x"]) and kp.x < float(room_b["max_x"]) and kp.z > float(room_b["min_z"]) and kp.z < float(room_b["max_z"]),
+			"keys inside the office footprint")
 	if keys:
 		keys.interact(story._player)
 		await create_timer(0.8).timeout
