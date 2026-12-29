@@ -126,12 +126,11 @@ func _finish() -> void:
 	_tween = null
 
 
-func _keycap(text: String) -> PanelContainer:
-	var cap := PanelContainer.new()
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cap.add_theme_stylebox_override("panel", PixelUI.stylebox("keycap.png", 8, Vector2(8, 4)))
-	cap.add_child(PixelUI.label(text, 2, PixelUI.C_ACCENT))
-	return cap
+func _keycap(text: String) -> Label:
+	# Plain key name in the accent colour: no keycap backing behind it.
+	var l := PixelUI.label(text, 2, PixelUI.C_ACCENT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
 
 
 func _style_label(label: Label, _size: int, color: Color) -> void:

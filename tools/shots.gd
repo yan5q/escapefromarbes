@@ -27,6 +27,23 @@ const VIEWS := {
 	"yard_out": [Vector3(4.5, -0.95, 2.0), Vector3(-6.0, 4.0, -14.0)],
 	"yard_up": [Vector3(13.0, -0.95, 20.5), Vector3(13.0, 14.0, 5.0)],
 	"front": [Vector3(13.0, -1.0, 62.0), Vector3(13.0, 8.0, 40.0)],
+	"yard_e": [Vector3(9.0, -0.95, 21.0), Vector3(20.8, 0.5, 21.0)],
+	"yard_e2": [Vector3(14.0, -0.95, 18.2), Vector3(20.8, 0.3, 22.0)],
+	"vert_in": [Vector3(22.6, 0.0, 30.5), Vector3(21.0, 1.2, 21.0)],
+	"cellar_top": [Vector3(12.2, 0.0, 24.4), Vector3(12.2, -2.6, 30.5)],
+	"mclock": [Vector3(21.0, -3.6, 2.8), Vector3(21.0, -2.1, 0.4)],
+	"office_clock": [Vector3(19.2, 14.4, 27.2), Vector3(16.2, 16.6, 27.2)],
+	"yard_door": [Vector3(13.6, -0.95, 19.0), Vector3(13.6, 0.6, 25.0)],
+	"stair_ground": [Vector3(15.2, 0.0, 31.6), Vector3(12.5, 0.3, 24.5)],
+	"cellar_yard": [Vector3(14.6, 0.0, 31.6), Vector3(14.0, 0.9, 23.0)],
+	"cellar_foot": [Vector3(12.2, -3.6, 32.0), Vector3(12.2, -1.2, 25.0)],
+	"cellar_well": [Vector3(12.0, -3.6, 31.8), Vector3(13.0, -2.6, 24.5)],
+	"cellar_junk": [Vector3(9.0, -3.6, 34.8), Vector3(16.0, -3.4, 34.8)],
+	"cellar_room": [Vector3(15.0, -3.6, 33.6), Vector3(15.0, -3.0, 28.0)],
+	"cellar_corr": [Vector3(3.0, -3.6, 34.8), Vector3(24.0, -3.2, 34.8)],
+	"cellar_west": [Vector3(23.2, -3.6, 9.0), Vector3(23.2, -3.3, 20.0)],
+	"vert_up": [Vector3(22.2, 0.0, 27.0), Vector3(22.25, 9.0, 27.3)],
+	"hall_up": [Vector3(23.4, 0.0, 14.0), Vector3(23.45, 9.0, 14.3)],
 	"steps": [Vector3(18.5, -2.77, 52.0), Vector3(13.6, -2.0, 46.8)],
 	"steps_side": [Vector3(5.0, -2.77, 49.5), Vector3(14.0, -2.2, 47.5)],
 	"front_l": [Vector3(45.0, -1.0, 52.0), Vector3(10.0, 5.0, 46.0)],
@@ -84,6 +101,10 @@ func _initialize() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	var perf: String = args[3] if args.size() > 3 else ""
+	if perf.contains("ch2"):
+		# Chapter 2 world with a fixed seed (side-quest props in known places).
+		root.get_node("SaveGame").set("pending", {"chapter": 2, "phase": 17, "seed": 4242,
+			"label": "", "inventory": ["keys", "", "", ""], "selected": 0, "flags": {}, "quests": {}})
 	change_scene_to_file("res://scenes/Main.tscn")
 	for i in 90:
 		await process_frame
@@ -110,9 +131,26 @@ func _initialize() -> void:
 	var fl := player.get_node("Head/Camera3D/Flashlight") as Node3D
 	fl.visible = flash
 	for name in names:
-		var v: Array = VIEWS[name]
-		var feet: Vector3 = v[0]
-		var target: Vector3 = v[1]
+		var feet: Vector3
+		var target: Vector3
+		if str(name).begins_with("@"):
+			# "@Node" or "@Node:dist": stand in front of a level node, look at it.
+			var parts := str(name).substr(1).split(":")
+			var n := main.find_child(parts[0], true, false) as Node3D
+			if n == null:
+				print("no node ", parts[0])
+				continue
+			var dist := float(parts[1]) if parts.size() > 1 else 2.2
+			var fwd := n.global_basis.z.normalized()
+			target = n.global_position
+			feet = target + fwd * dist
+			var fy := float(floori((target.y + 0.5) / 4.8)) * 4.8 if target.y > -1.0 else -3.6
+			feet.y = fy
+			name = parts[0]
+		else:
+			var v: Array = VIEWS[name]
+			feet = v[0]
+			target = v[1]
 		player.global_position = feet
 		var eye := feet + Vector3(0, 1.56, 0)
 		var to := target - eye
@@ -196,6 +234,12 @@ func _perf_toggle(main: Node, what: String) -> void:
 					for c in sd2.get_children():
 						if c is GPUParticlesCollisionHeightField3D:
 							c.queue_free()
+			"nodress":
+				for dn in main.find_children("Dressing", "", true, false):
+					(dn as Node3D).visible = false
+			"nodecal":
+				for dn in main.find_children("*", "Decal", true, false):
+					(dn as Node3D).visible = false
 			"nomoon":
 				for l in main.find_children("*", "DirectionalLight3D", true, false):
 					(l as DirectionalLight3D).shadow_enabled = false

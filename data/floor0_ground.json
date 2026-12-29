@@ -185,7 +185,7 @@
       "width": 2.86,
       "depth": 12.09,
       "material_id": "corridor",
-      "note": "Main way to the think wing: courtyard door, WCs, opens north into east_hall."
+      "note": "Narrow corridor: WCs, opens north into east_hall (yard door is in east_hall). No windows."
     },
     {
       "id": "ground_sealed_end",
@@ -328,14 +328,6 @@
       "width": 2.45,
       "height": 2.65,
       "note": "stairwell landing double door (white panel texture)"
-    },
-    {
-      "rooms": [
-        "courtyard",
-        "ground_lvl_corridor_vert"
-      ],
-      "along_frac": 0.25,
-      "note": "Hallway door on courtyard east facade (replaces left window)"
     },
     {
       "rooms": [
@@ -482,6 +474,14 @@
       "width": 1.85,
       "along_frac": 0.5,
       "note": "Filamentor entrance from east_hall"
+    },
+    {
+      "rooms": [
+        "courtyard",
+        "east_hall"
+      ],
+      "along_frac": 0.72,
+      "note": "The one yard door: courtyard steps up into east_hall (then north to the think wing, south down the narrow corridor)."
     }
   ],
   "windows": [
@@ -529,12 +529,6 @@
       "room": "kitchen",
       "wall": "east",
       "note": "faces courtyard — window, not a door"
-    },
-    {
-      "room": "courtyard",
-      "wall": "east",
-      "along_frac": 0.75,
-      "note": "Right bay of courtyard east facade; door occupies left bay"
     },
     {
       "room": "res1",

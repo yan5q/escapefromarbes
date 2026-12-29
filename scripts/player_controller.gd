@@ -21,7 +21,12 @@ class_name PlayerController
 @export var max_step_height: float = 0.45
 @export var step_forward: float = 0.28
 @export var fall_kill_y: float = -8.0
-@export var fall_air_time_kill: float = 0.7
+@export var fall_air_time_kill: float = 0.7   # legacy; falls are judged by drop now
+## A fall this many metres below the highest point of the air time respawns you
+## (about what 0.7 s of free fall used to be). Jumps never come close.
+@export var fall_kill_drop: float = 4.0
+## Space: ~0.85 m hop — clears the 0.6–0.75 m junk in the basement corridors.
+@export var jump_velocity: float = 5.5
 @export var fall_respawn_message: String = "The fall takes you."
 
 @onready var head: Node3D = $Head
@@ -39,6 +44,9 @@ var _is_crouching: bool = false
 var _spawn_position: Vector3 = Vector3.ZERO
 var _spawn_yaw: float = 0.0
 var _air_time: float = 0.0
+var _air_peak_y: float = 0.0
+var _coyote: float = 0.0
+var _jump_buffer: float = 0.0
 var _respawn_lock: float = 0.0
 var _story_locked: bool = false
 
@@ -373,14 +381,31 @@ func _physics_process(delta: float) -> void:
 	_handle_crouch(delta)
 
 	if not is_on_floor():
+		if _air_time == 0.0:
+			_air_peak_y = global_position.y
 		velocity.y -= gravity * delta
 		_air_time += delta
+		_air_peak_y = maxf(_air_peak_y, global_position.y)
+		_coyote -= delta
 	else:
-		if _air_time >= fall_air_time_kill:
+		if _air_time > 0.0 and _air_peak_y - global_position.y >= fall_kill_drop:
 			_respawn_from_fall()
 			return
+		if _air_time > 0.28:
+			_land(_air_time)
 		velocity.y = 0.0
 		_air_time = 0.0
+		_coyote = 0.12
+
+	# Jump: a short input buffer + coyote time so it never feels like it ate the key.
+	_jump_buffer = 0.13 if Input.is_action_just_pressed("jump") else _jump_buffer - delta
+	if _jump_buffer > 0.0 and _coyote > 0.0 and not _is_crouching:
+		_jump_buffer = 0.0
+		_coyote = 0.0
+		velocity.y = jump_velocity
+		_air_time = 0.0001
+		_air_peak_y = global_position.y
+		_play_footstep(_surface_underfoot())
 
 	if global_position.y < fall_kill_y:
 		_respawn_from_fall()
@@ -446,6 +471,12 @@ func _update_camera_shake(delta: float) -> void:
 	var shake := _trauma * _trauma
 	camera.h_offset = _shake_rng.randf_range(-1.0, 1.0) * shake * 0.12
 	camera.v_offset = _shake_rng.randf_range(-1.0, 1.0) * shake * 0.1
+
+
+func _land(air: float) -> void:
+	## Thud + a small camera dip, scaled by how long you were up.
+	_play_footstep(_surface_underfoot())
+	add_trauma(clampf(air * 0.25, 0.05, 0.22))
 
 
 func _try_step_up(dir: Vector3) -> void:

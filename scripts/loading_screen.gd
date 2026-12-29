@@ -34,6 +34,8 @@ var _sub: Label
 var _tip: Label
 var _status: Label
 var _black: ColorRect
+var _skip: Label
+var _card: Label
 var _busy := false
 var _target := ""
 var _t := 0.0
@@ -105,6 +107,46 @@ func go(path: String) -> void:
 	set_process(true)
 	var tw2 := create_tween()
 	tw2.tween_property(_black, "color:a", 0.0, 0.8)
+
+
+## A hard cut, no walk: fade to black, show the card lines one by one while
+## `path` is rebuilt behind it, then reveal. Used when the night loops.
+func cut(path: String, cards: PackedStringArray, fade_in: float = 1.4) -> void:
+	if _busy:
+		return
+	_busy = true
+	_target = path
+	_view.visible = false
+	_skip.visible = false
+	_bg.visible = false
+	_root.visible = true
+	_black.color.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(_black, "color:a", 1.0, fade_in)
+	await tw.finished
+	_bg.visible = true
+	get_tree().paused = false
+	get_tree().change_scene_to_file(path)
+	for line in cards:
+		_card.text = line
+		if line == "":
+			await get_tree().create_timer(0.6).timeout
+			continue
+		var a := create_tween()
+		a.tween_property(_card, "modulate:a", 1.0, 0.5)
+		a.tween_interval(1.6)
+		a.tween_property(_card, "modulate:a", 0.0, 0.5)
+		await a.finished
+	_card.text = ""
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	revealed.emit()
+	_bg.visible = false
+	var out := create_tween()
+	out.tween_property(_black, "color:a", 0.0, 1.2)
+	await out.finished
+	_root.visible = false
+	_skip.visible = true
+	_busy = false
 
 
 func _set_game_rendering(on: bool) -> void:
@@ -472,6 +514,7 @@ func _build_ui() -> void:
 	_root.add_child(_tip)
 	# The only text on the loading screen.
 	var skip := PixelUI.label("PRESS ANY KEY TO SKIP", 2, Color(0.5, 0.48, 0.44))
+	_skip = skip
 	skip.position = Vector2(1280 - 48 - PixelUI.font().get_string_size("PRESS ANY KEY TO SKIP",
 		HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(2)).x, 720 - 46)
 	_root.add_child(skip)
@@ -484,3 +527,10 @@ func _build_ui() -> void:
 	_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_black)
+	# Title card for chapter cuts (on top of the black).
+	_card = PixelUI.label("", 5, PixelUI.C_TEXT)
+	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_card.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_card.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_card.modulate.a = 0.0
+	_root.add_child(_card)

@@ -8,10 +8,12 @@ static func lines(include_inventory: bool) -> String:
 	var parts: PackedStringArray = PackedStringArray([
 		"WASD  move",
 		"SHIFT  sprint    CTRL  crouch",
+		"SPACE  jump",
 		"E  interact",
 		"T  flashlight",
-		"M  map",
 	])
+	# The journal only exists in the story (free roam has no quests).
+	parts.append("M  map    J  journal" if include_inventory else "M  map")
 	if include_inventory:
 		parts.append("1-4 / scroll  inventory")
 	parts.append("ESC  pause")

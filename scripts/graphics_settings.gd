@@ -356,7 +356,13 @@ func _ensure_fps_label() -> void:
 		layer.layer = 120
 		add_child(layer)
 		_fps_label = Label.new()
-		_fps_label.position = Vector2(10, 8)
+		# Bottom-right corner, clear of the objective (top-left) and hints (top-right).
+		_fps_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_fps_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		_fps_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_fps_label.offset_right = -10
+		_fps_label.offset_bottom = -6
+		_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_fps_label.add_theme_font_size_override("font_size", 13)
 		_fps_label.add_theme_color_override("font_color", Color(0.85, 0.82, 0.7))
 		_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))

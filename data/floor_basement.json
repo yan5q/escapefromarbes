@@ -1,0 +1,304 @@
+{
+  "meta": {
+    "floor": -1,
+    "name": "basement",
+    "units": "meters",
+    "building_width": 26.0,
+    "building_depth": 46.8,
+    "note": "Cellar: same footprint as the upper floors (floor_repeat), no windows. LevelBuilder builds it at y = -floor_height with a low ceiling (basement_height), concrete floor, no lights or furniture; SetDressing fills it with junk, water and cobwebs (CellarDressing). Doors are the upper-floor doors; the story leaves some of them hanging open. room_7 is solid ground: the street entrance hall sinks into that footprint. The cellar stair is one straight flight under the ground-floor stairs (no mid-landing)."
+  },
+  "rooms": [
+    {
+      "id": "room_5",
+      "x": 16.12,
+      "z": 0.0,
+      "width": 9.88,
+      "depth": 7.54,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_4",
+      "x": 16.12,
+      "z": 7.54,
+      "width": 4.68,
+      "depth": 3.16,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_3",
+      "x": 16.12,
+      "z": 10.7,
+      "width": 4.68,
+      "depth": 3.16,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_2",
+      "x": 16.12,
+      "z": 13.86,
+      "width": 4.68,
+      "depth": 3.17,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "kitchen",
+      "x": 0.0,
+      "z": 18.59,
+      "width": 6.37,
+      "depth": 5.33,
+      "material_id": "kitchen"
+    },
+    {
+      "id": "shower",
+      "x": 0.0,
+      "z": 23.92,
+      "width": 3.64,
+      "depth": 4.68,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "wc3",
+      "x": 0.0,
+      "z": 28.6,
+      "width": 3.64,
+      "depth": 4.03,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "room_10",
+      "x": 6.37,
+      "z": 23.92,
+      "width": 4.68,
+      "depth": 8.71,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "staircase_upper",
+      "x": 11.05,
+      "z": 23.92,
+      "width": 5.07,
+      "depth": 8.71,
+      "material_id": "stairs"
+    },
+    {
+      "id": "room_1",
+      "x": 16.12,
+      "z": 23.92,
+      "width": 4.68,
+      "depth": 8.71,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "west_corridor",
+      "x": 20.8,
+      "z": 7.54,
+      "width": 5.2,
+      "depth": 13.0,
+      "material_id": "corridor"
+    },
+    {
+      "id": "west_corridor_south",
+      "x": 20.8,
+      "z": 20.54,
+      "width": 2.86,
+      "depth": 12.09,
+      "material_id": "corridor"
+    },
+    {
+      "id": "wc2",
+      "x": 23.66,
+      "z": 20.54,
+      "width": 2.34,
+      "depth": 2.73,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "wc1",
+      "x": 23.66,
+      "z": 23.27,
+      "width": 2.34,
+      "depth": 3.77,
+      "material_id": "bathroom"
+    },
+    {
+      "id": "sealed_end",
+      "x": 23.66,
+      "z": 27.04,
+      "width": 2.34,
+      "depth": 5.59,
+      "material_id": "storage"
+    },
+    {
+      "id": "main_corridor_vert",
+      "x": 3.64,
+      "z": 23.92,
+      "width": 2.73,
+      "depth": 8.71,
+      "material_id": "corridor"
+    },
+    {
+      "id": "main_corridor",
+      "x": 0.0,
+      "z": 32.63,
+      "width": 26.0,
+      "depth": 4.29,
+      "material_id": "corridor"
+    },
+    {
+      "id": "room_9",
+      "x": 0.0,
+      "z": 36.92,
+      "width": 5.46,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_8",
+      "x": 5.46,
+      "z": 36.92,
+      "width": 5.59,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_6",
+      "x": 16.12,
+      "z": 36.92,
+      "width": 4.68,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    },
+    {
+      "id": "room_6b",
+      "x": 20.8,
+      "z": 36.92,
+      "width": 5.2,
+      "depth": 9.88,
+      "material_id": "generic_room"
+    }
+  ],
+  "doors": [
+    {
+      "rooms": [
+        "room_5",
+        "west_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "room_4",
+        "west_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "room_3",
+        "west_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "room_2",
+        "west_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "wc2",
+        "west_corridor_south"
+      ]
+    },
+    {
+      "rooms": [
+        "wc1",
+        "west_corridor_south"
+      ]
+    },
+    {
+      "rooms": [
+        "shower",
+        "main_corridor_vert"
+      ]
+    },
+    {
+      "rooms": [
+        "wc3",
+        "main_corridor_vert"
+      ]
+    },
+    {
+      "rooms": [
+        "room_10",
+        "main_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "staircase_upper",
+        "main_corridor"
+      ],
+      "width": 0.95,
+      "note": "west half of the stairwell: the cellar flight comes down there (under the first flight up) and ends right at this door",
+      "along_frac": 0.25
+    },
+    {
+      "rooms": [
+        "room_1",
+        "main_corridor"
+      ]
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_9"
+      ]
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_8"
+      ]
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_6"
+      ]
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_6b"
+      ]
+    },
+    {
+      "rooms": [
+        "kitchen",
+        "main_corridor_vert"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "main_corridor_vert"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "west_corridor_south"
+      ],
+      "type": "open"
+    },
+    {
+      "rooms": [
+        "west_corridor",
+        "west_corridor_south"
+      ],
+      "type": "open"
+    }
+  ],
+  "windows": []
+}

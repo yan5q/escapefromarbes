@@ -13,8 +13,8 @@ const C_OFF := Color(0.42, 0.41, 0.4)
 const ROW_H := 40.0
 const SLIDE := 10.0
 
-## [label, action]
-const ENTRIES := [
+## [label, action] — CONTINUE is prepended in _ready when a save exists.
+var ENTRIES := [
 	["NEW GAME", "new"],
 	["FREE ROAM", "roam"],
 	["OPTIONS", "options"],
@@ -33,12 +33,16 @@ var _busy := false
 var _in_options := false
 var _focus := 0
 var _t := 0.0
+var _save_info: Label
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var sg := get_node_or_null("/root/SaveGame")
+	if sg and sg.call("has_save"):
+		ENTRIES.push_front(["CONTINUE", "continue"])
 	_build()
 	_play_intro()
 
@@ -142,6 +146,16 @@ func _build_list(at: Vector2) -> void:
 		_rows.append(row)
 		_names.append(name_l)
 		_slide_tw.append(null)
+		if str(ENTRIES[i][1]) == "continue":
+			# Where the save is: small, dim, beside the entry.
+			var sg := get_node_or_null("/root/SaveGame")
+			_save_info = PixelUI.label(str(sg.call("describe")) if sg else "", 1, C_OFF)
+			_save_info.position = Vector2(12, ROW_H - 6)
+			row.add_child(_save_info)
+	if _save_info:
+		# Push the rest of the list down to make room for the caption.
+		for k in range(1, _rows.size()):
+			_rows[k].position.y += 14
 	_set_focus(0, true)
 
 
@@ -170,6 +184,8 @@ func _activate(i: int) -> void:
 	if _busy or _in_options:
 		return
 	match str(ENTRIES[i][1]):
+		"continue":
+			_start(false, true)
 		"new":
 			_start(false)
 		"roam":
@@ -196,7 +212,7 @@ func _play_intro() -> void:
 		tw.parallel().tween_property(_rows[k], "modulate:a", 1.0, 0.35).set_delay(0.45 + k * 0.07)
 
 
-func _start(free_roam: bool) -> void:
+func _start(free_roam: bool, resume: bool = false) -> void:
 	_busy = true
 	_blackout.visible = true
 	_blackout.color = Color(0, 0, 0, 0)
@@ -207,6 +223,8 @@ func _start(free_roam: bool) -> void:
 		if session:
 			if free_roam:
 				session.start_free_roam()
+			elif resume:
+				session.continue_story()
 			else:
 				session.start_story()
 			return

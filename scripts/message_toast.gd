@@ -18,7 +18,7 @@ const SLOT_GAP := 8.0
 var _root: Control
 var _font: FontFile
 var _entries: Array[Dictionary] = []  # {label, tween, life}
-var _brief_tag: Label
+var _brief_tag: Control   # small accent marker left of the objective
 var _brief: Label
 var _brief_text: String = ""
 var _font_type: Font
@@ -48,15 +48,26 @@ func _ready() -> void:
 	_brief_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_brief_box.visible = false
 	_root.add_child(_brief_box)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
+	var col := HBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_brief_box.add_child(col)
 
-	_brief_tag = PixelUI.label("OBJECTIVE", 1, PixelUI.C_ACCENT)
+	# Marker instead of an "OBJECTIVE" eyebrow: a small accent square on the
+	# first line, like the objective lines in most third/first-person games.
+	var pad := MarginContainer.new()
+	pad.add_theme_constant_override("margin_top", 9)
+	pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(pad)
+	var mark := ColorRect.new()
+	mark.color = PixelUI.C_ACCENT
+	mark.custom_minimum_size = Vector2(6, 6)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pad.add_child(mark)
+	_brief_tag = pad
 	_brief_tag.modulate.a = 0.0
 	_brief_tag.visible = false
-	col.add_child(_brief_tag)
 
 	_brief = PixelUI.label("", 2, PixelUI.C_TEXT)
 	_brief.custom_minimum_size = Vector2(0, 0)
@@ -102,7 +113,7 @@ func set_brief(text: String) -> void:
 	if cleaned == _brief_text and _brief.visible:
 		return
 	_brief_text = cleaned
-	_brief.text = _wrap(cleaned, 64)
+	_brief.text = _wrap(cleaned.substr(0, 1).to_upper() + cleaned.substr(1), 64)
 	_brief_box.reset_size()
 	_brief.visible = cleaned != ""
 	if _brief_tag:
@@ -125,12 +136,15 @@ func set_brief(text: String) -> void:
 	_brief_tween.tween_property(_brief_box, "self_modulate:a", 1.0, 0.35)
 	_brief_tween.tween_property(_brief, "modulate:a", 0.9, 0.45)
 	if _brief_tag:
-		_brief_tween.tween_property(_brief_tag, "modulate:a", 0.8, 0.45)
+		_brief_tween.tween_property(_brief_tag, "modulate:a", 1.0, 0.45)
+	# New objective slides in a few pixels from the left.
+	_brief_box.position.x = 14.0
+	_brief_tween.tween_property(_brief_box, "position:x", 22.0, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_brief_tween.chain().tween_interval(BRIEF_HOLD)
 	_brief_tween.chain().tween_property(_brief_box, "self_modulate:a", 0.0, 1.2)
 	_brief_tween.parallel().tween_property(_brief, "modulate:a", BRIEF_REST_ALPHA, 1.2)
 	if _brief_tag:
-		_brief_tween.parallel().tween_property(_brief_tag, "modulate:a", 0.0, 1.2)
+		_brief_tween.parallel().tween_property(_brief_tag, "modulate:a", 0.75, 1.2)
 
 
 static func _wrap(t: String, n: int) -> String:

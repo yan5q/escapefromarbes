@@ -210,12 +210,11 @@ func _build() -> void:
 	_root.add_child(_back_btn)
 
 
-func _keycap(text: String) -> PanelContainer:
-	var cap := PanelContainer.new()
-	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cap.add_theme_stylebox_override("panel", PixelUI.stylebox("keycap.png", 8, Vector2(8, 4)))
-	cap.add_child(PixelUI.label(text, 2, PixelUI.C_ACCENT))
-	return cap
+func _keycap(text: String) -> Label:
+	# Plain key name in the accent colour: no keycap backing behind it.
+	var l := PixelUI.label(text, 2, PixelUI.C_ACCENT)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
 
 
 func _row_box(on: bool) -> StyleBoxFlat:
@@ -340,7 +339,7 @@ func _on_row_focus(panel: PanelContainer, label: Label, hint: String, on: bool) 
 	label.add_theme_color_override("font_color", C_HOT if on else C_TEXT)
 	panel.add_theme_stylebox_override("panel", _row_box(on))
 	if on:
-		_hint.text = hint.to_upper()
+		_hint.text = hint.substr(0, 1).to_upper() + hint.substr(1)
 
 
 func _show_tab(t: String) -> void:

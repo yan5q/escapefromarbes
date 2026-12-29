@@ -65,8 +65,9 @@ func _build() -> void:
 	# Let the story director finish its own scene edits, then merge static geometry.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	StaticBatcher.run(_level)
-	StaticBatcher.run(self)
+	if OS.get_environment("ARBES_NO_BATCH") == "":
+		StaticBatcher.run(_level)
+		StaticBatcher.run(self)
 
 
 func apply_settings() -> void:
@@ -137,6 +138,26 @@ func _room_layer(mat_id: String) -> int:
 	return LAYER_WORLD
 
 
+## Rooms whose furniture the story relies on (couches, the cutter's desk).
+## Floor spots the story builds on later (x, z, w, d in world metres): a
+## collider stands there while the room is dressed so nothing lands on it.
+const STORY_RESERVE := {
+	"1/room_9": Rect2(0.1, 42.7, 1.7, 1.5),   # startup fridge
+}
+const STORY_ROOMS := ["3/room_1", "2/room_6b", "2/room_5", "0/thinkhome"]
+
+
+func _chapter() -> int:
+	var session := get_node_or_null("/root/GameSession")
+	if session and bool(session.get("free_roam")):
+		return 1
+	var sg := get_node_or_null("/root/SaveGame")
+	if sg == null:
+		return 1
+	var pending: Dictionary = sg.get("pending")
+	return int(pending.get("chapter", 1))
+
+
 func _dress_room(room: Node3D) -> void:
 	var mat_id := str(room.get_meta("mat_id", ""))
 	if mat_id == "roof":
@@ -147,12 +168,36 @@ func _dress_room(room: Node3D) -> void:
 	var openings: Dictionary = room.get_meta("openings", {})
 	var layer := _room_layer(mat_id)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("%s/%s" % [room.get_meta("floor_index", 0), room.name])
+	var key := "%s/%s" % [room.get_meta("floor_index", 0), room.name]
+	rng.seed = hash(key)
+	# Chapter 2 is the same night, shifted: everything not nailed to the story
+	# ends up somewhere else.
+	if _chapter() >= 2 and not key in STORY_ROOMS:
+		rng.seed = hash(key + "/again")
 	var root := Node3D.new()
 	root.name = "Dressing"
 	room.add_child(root)
 	var ctx := {"root": root, "rect": rect, "floor_y": floor_y, "ceil_y": ceil_y,
 		"openings": openings, "layer": layer, "rng": rng, "mat_id": mat_id}
+
+	if int(room.get_meta("floor_index", 0)) < 0:
+		# Cellar: its own junk / water / cobweb pass, none of the office dressing.
+		ctx["dresser"] = self
+		CellarDressing.dress(ctx, room)
+		return
+
+	if STORY_RESERVE.has(key):
+		var r: Rect2 = STORY_RESERVE[key]
+		var body := StaticBody3D.new()
+		body.name = "StoryReserve"
+		body.add_to_group("story_reserve")
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(r.size.x, 1.2, r.size.y)
+		cs.shape = bs
+		body.add_child(cs)
+		room.add_child(body)
+		body.global_position = Vector3(r.get_center().x, floor_y + 0.6, r.get_center().y)
 
 	if mat_id == "courtyard_exterior":
 		for i in rng.randi_range(2, 4):

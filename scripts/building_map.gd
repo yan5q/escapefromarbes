@@ -42,12 +42,15 @@ const C_RED := Color(0.72, 0.16, 0.12)
 
 var _canvas: Control
 var _floors: Array = []   # per floor: {"rooms": [...], "doors": [...]}
-var _shown_floor := -1
+var _shown_floor := -99
+var _basement: Dictionary = {"rooms": {}, "doors": []}
+const BASEMENT_FILE := "res://data/floor_basement.json"
 
 
 func _ready() -> void:
 	layer = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("building_map")
 	_load_floors()
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -71,6 +74,13 @@ func _load_floors() -> void:
 		for r in d.get("rooms", []):
 			rooms[str(r.get("id", ""))] = r
 		_floors.append({"rooms": rooms, "doors": d.get("doors", [])})
+	if FileAccess.file_exists(BASEMENT_FILE):
+		var bd: Variant = JSON.parse_string(FileAccess.get_file_as_string(BASEMENT_FILE))
+		if typeof(bd) == TYPE_DICTIONARY:
+			var brooms := {}
+			for r in bd.get("rooms", []):
+				brooms[str(r.get("id", ""))] = r
+			_basement = {"rooms": brooms, "doors": bd.get("doors", [])}
 
 
 func _input(event: InputEvent) -> void:
@@ -87,7 +97,9 @@ func _input(event: InputEvent) -> void:
 		return
 	visible = not visible
 	if visible:
-		_shown_floor = -1
+		for q in get_tree().get_nodes_in_group("quest_log"):
+			(q as CanvasLayer).visible = false
+		_shown_floor = -99
 		_canvas.queue_redraw()
 	get_viewport().set_input_as_handled()
 
@@ -109,6 +121,8 @@ func _player_floor(p: Node3D) -> int:
 	if p == null:
 		return 0
 	var y := p.global_position.y
+	if y < -3.3:
+		return -1   # cellar (the street and sunken entrance stay above -2.8)
 	if y < 2.0:
 		return 0
 	return clampi(int(floor((y + 0.35) / FLOOR_H)), 0, _floors.size() - 1)
@@ -146,7 +160,7 @@ func _draw_map() -> void:
 	var player := _player()
 	var fi := _player_floor(player)
 	_shown_floor = fi
-	var fl: Dictionary = _floors[fi] if fi < _floors.size() else {"rooms": {}, "doors": []}
+	var fl: Dictionary = _basement if fi < 0 else (_floors[fi] if fi < _floors.size() else {"rooms": {}, "doors": []})
 	var rooms: Dictionary = fl["rooms"]
 
 	# House outline, faint, so empty parts of upper floors still read as the house.
@@ -172,14 +186,22 @@ func _draw_map() -> void:
 		_door_gap(door, rooms)
 	for id in rooms:
 		_room_name(fi, id, rooms[id])
+	var other_floors := _draw_marks(fi, rooms)
 
 	# Header, street labels, key hint.
 	var f := PixelUI.font()
-	var title: String = FLOOR_TITLES[fi] if fi < FLOOR_TITLES.size() else "PATRO"
+	var title: String = _floor_title(fi)
 	c.draw_string(f, paper.position + Vector2(18, 38), title,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(2), C_PENCIL)
 	c.draw_string(f, paper.position + Vector2(paper.size.x - 150, 34), "M  ZAVŘÍT",
 			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_SOFT)
+	# Places you've learned about on other floors: say where to go.
+	if not other_floors.is_empty():
+		var names: PackedStringArray = []
+		for of in other_floors:
+			names.append(_floor_title(of))
+		c.draw_string(f, paper.position + Vector2(18, 60), "→ " + ", ".join(names),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_RED)
 	_vertical_text(Vector2(paper.end.x - 18, _origin.y + map_size.y * 0.5),
 			"ARBESOVO NÁMĚSTÍ", 1)
 	_vertical_text(Vector2(paper.position.x + 26, _origin.y + map_size.y * 0.5),
@@ -197,6 +219,44 @@ func _room_rect(r: Dictionary) -> Rect2:
 	var a := _to_screen(x + w, z)
 	var b := _to_screen(x, z + d)
 	return Rect2(a, b - a)
+
+
+func _floor_title(fi: int) -> String:
+	if fi < 0:
+		return "SKLEP"
+	return FLOOR_TITLES[fi] if fi < FLOOR_TITLES.size() else "PATRO"
+
+
+## Red pencil ring around rooms the story pointed you to (QuestLog marks).
+## Returns the other floors that have marks, for the header.
+func _draw_marks(fi: int, rooms: Dictionary) -> Array[int]:
+	var others: Array[int] = []
+	var ql := get_tree().get_first_node_in_group("quest_log")
+	if ql == null:
+		return others
+	for key in ql.get("marks"):
+		var parts := str(key).split(":")
+		if parts.size() != 2:
+			continue
+		var mf := int(parts[0])
+		if mf != fi:
+			if not mf in others:
+				others.append(mf)
+			continue
+		if not rooms.has(parts[1]):
+			continue
+		var rect := _room_rect(rooms[parts[1]])
+		var ctr := rect.get_center()
+		var rad := rect.size * 0.5 + Vector2(10, 10)
+		var pts := PackedVector2Array()
+		var seed_v := float(str(key).hash() % 997)
+		# A hand-drawn loop: a bit wobbly, overshooting where it closes.
+		for i in 46:
+			var a := -0.4 + TAU * 1.08 * float(i) / 45.0
+			var wob := 1.0 + sin(a * 3.0 + seed_v) * 0.04
+			pts.append(ctr + Vector2(cos(a) * rad.x, sin(a) * rad.y) * wob)
+		_canvas.draw_polyline(pts, C_RED, 2.5)
+	return others
 
 
 ## Hand-drawn rectangle: each edge is a slightly wobbly pencil stroke with a
@@ -300,6 +360,8 @@ func _room_name(fi: int, id: String, r: Dictionary) -> void:
 		note = NAMES[key][1]
 	else:
 		name = KIND_NAMES.get(str(r.get("material_id", "")), "")
+		if fi < 0 and name != "" and name != "SCHODY":
+			name = "SKLEP"   # cellar compartments, whatever they are upstairs
 	if name == "":
 		return
 	var rect := _room_rect(r).grow(-4)
@@ -325,9 +387,9 @@ func _room_name(fi: int, id: String, r: Dictionary) -> void:
 				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 		y += lh
 	if note != "":
-		var nw := f.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var nw := f.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1)).x
 		_canvas.draw_string(f, Vector2(rect.get_center().x - nw * 0.5, y + 1).round(), note,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 10, C_SOFT)
+				HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_SOFT)
 
 
 ## Greedy word wrap; empty when a single word does not fit.
@@ -352,9 +414,9 @@ func _fit(text: String, max_w: float, scale: int) -> PackedStringArray:
 
 func _vertical_text(center: Vector2, text: String, dir: int) -> void:
 	var f := PixelUI.font()
-	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1)).x
 	_canvas.draw_set_transform(center, PI * 0.5 * dir)
-	_canvas.draw_string(f, Vector2(-w * 0.5, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, C_SOFT)
+	_canvas.draw_string(f, Vector2(-w * 0.5, 4), text, HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_SOFT)
 	_canvas.draw_set_transform(Vector2.ZERO, 0.0)
 
 
@@ -370,4 +432,4 @@ func _you(p: Node3D) -> void:
 	_canvas.draw_colored_polygon(tri, C_RED)
 	var f := PixelUI.font()
 	_canvas.draw_string(f, (pos + Vector2(9, -8)).round(), "TY",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, C_RED)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_RED)

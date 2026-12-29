@@ -30,6 +30,14 @@ const ITEM_DEFS := {
 		"name": "SCREWDRIVER",
 		"icon": "res://assets/ui/inventory/item_screwdriver.png",
 	},
+	"energy": {
+		"name": "ENERGY DRINK",
+		"icon": "res://assets/ui/inventory/item_energy.png",
+	},
+	"vacuum": {
+		"name": "PETR'S VACUUM",
+		"icon": "res://assets/ui/inventory/item_vacuum.png",
+	},
 	"keys": {
 		"name": "KEYS",
 		"icon": "res://assets/ui/inventory/item_keys.png",

@@ -1,11 +1,10 @@
 extends RefCounted
 class_name PixelUI
 
-## Shared pixel-art UI kit: the ArbesPixel 5x7 bitmap font (glyphs carry a
-## baked 1 px ink outline) and nine-slice sprites from tools/gen_pixel_ui.py.
-## Everything is drawn at whole-number scales with nearest filtering.
+## Shared UI kit: Geist Pixel Square text and nine-slice sprites from
+## tools/gen_pixel_ui.py (sprites drawn at whole-number scales, nearest).
 
-const FONT_PATH := "res://assets/ui/pixel/arbes_pixel.fnt"
+const FONT_PATH := "res://assets/fonts/GeistPixel-Square.ttf"
 const DIR := "res://assets/ui/pixel/"
 ## Font base size: font_size = BASE * scale gives crisp whole-pixel glyphs.
 const BASE := 10
@@ -21,13 +20,20 @@ static func font() -> FontFile:
 	if _font == null:
 		_font = load(FONT_PATH) as FontFile
 		if _font:
-			_font.fixed_size_scale_mode = TextServer.FIXED_SIZE_SCALE_INTEGER_ONLY
-			_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+			# The window stretch is canvas_items, so text is rasterised at the real
+			# window resolution: render Geist Pixel as a clean vector font.
+			_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+			_font.hinting = TextServer.HINTING_NONE
+			_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	return _font
 
 
+## UI scale step -> font size. Scale 1 is the small caption size.
+const SIZES := [10, 13, 20, 28, 38, 48]
+
+
 static func size(scale: int) -> int:
-	return BASE * scale
+	return SIZES[clampi(scale, 0, SIZES.size() - 1)] if scale < SIZES.size() else BASE * scale
 
 
 ## Styles a Label / Button / RichTextLabel with the pixel font at `scale`.

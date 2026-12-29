@@ -12,6 +12,8 @@ var _title: Label
 var _scroll: Label
 var _font: FontFile
 var _active: bool = false
+var _hint: Label
+var _can_leave: bool = false
 
 
 func _ready() -> void:
@@ -62,6 +64,48 @@ func _ready() -> void:
 	_whiteout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_whiteout)
 
+	_hint = Label.new()
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_hint.offset_top = -40.0
+	_hint.offset_bottom = -16.0
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.text = "Press any key to return to the menu"
+	_style(_hint, 13, Color(0.55, 0.52, 0.47, 1.0))
+	_hint.modulate.a = 0.0
+	_root.add_child(_hint)
+
+
+func _input(event: InputEvent) -> void:
+	if not _can_leave:
+		return
+	var pressed: bool = (event is InputEventKey and event.pressed and not event.echo) \
+		or (event is InputEventMouseButton and event.pressed) \
+		or (event is InputEventJoypadButton and event.pressed)
+	if not pressed:
+		return
+	get_viewport().set_input_as_handled()
+	_can_leave = false
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(_root, "modulate", Color(0, 0, 0, 1), 0.5)
+	tw.tween_callback(func ():
+		var session := get_node_or_null("/root/GameSession")
+		if session:
+			session.call("back_to_menu")
+		else:
+			get_tree().paused = false
+			get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
+	)
+
+
+## The way out appears once the title has landed.
+func _arm_leave(after: float) -> void:
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_interval(after)
+	tw.tween_callback(func (): _can_leave = true)
+	tw.tween_property(_hint, "modulate:a", 1.0, 0.8)
+
 
 func is_active() -> bool:
 	return _active
@@ -87,6 +131,7 @@ func play(good: bool, lines: PackedStringArray, title: String = "") -> void:
 	tw.tween_property(_title, "modulate:a", 0.55, 0.8)
 	tw.parallel().tween_property(_scroll, "modulate:a", 1.0, 1.0)
 	tw.tween_property(_scroll, "position:y", -120.0, 14.0).set_trans(Tween.TRANS_LINEAR)
+	_arm_leave(4.0)
 
 
 ## Door opens into morning light: wash to white, then fade into the good ending.
@@ -120,6 +165,7 @@ func play_from_white(lines: PackedStringArray) -> void:
 	tw.tween_property(_title, "modulate:a", 0.55, 0.8)
 	tw.parallel().tween_property(_scroll, "modulate:a", 1.0, 1.0)
 	tw.tween_property(_scroll, "position:y", -120.0, 14.0).set_trans(Tween.TRANS_LINEAR)
+	_arm_leave(9.0)
 
 
 func _style(label: Label, size: int, color: Color) -> void:

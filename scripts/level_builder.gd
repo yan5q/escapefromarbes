@@ -18,6 +18,16 @@ class_name LevelBuilder
 	"res://data/floor4_top.json",     # floor 4 — stair attic only (unreachable)
 ]
 
+## Cellar under the house: floor_repeat footprint, built at y = -floor_height.
+@export var basement_file: String = "res://data/floor_basement.json"
+## Cellar floor below the ground floor. One straight flight covers it, so this
+## sets the stair pitch (3.6 m over the 6 m run ≈ 31°).
+@export var basement_depth: float = 3.6
+## Clear height of cellar rooms; the ceiling (-1.0) stays under the courtyard
+## deck (-0.95). Nothing is built under the sunken street entrance.
+@export var basement_height: float = 2.6
+@export var cellar_door_width: float = 0.9
+@export var cellar_door_height: float = 2.0
 @export var floor_height: float = 4.8         # storey-to-storey spacing — tall old-Prague
 @export var room_height: float = 4.8          # wall/ceiling height; must match floor_height (no inter-storey gap)
 @export var wall_thickness: float = 0.18
@@ -111,6 +121,9 @@ const TEXTURE_PATHS: Dictionary = {
 	"macbook_silver": "res://assets/textures/furniture/macbook_silver.png",
 	"macbook_screen": "res://assets/textures/furniture/macbook_screen.png",
 	"poster_sablik": "res://assets/textures/furniture/poster_sablik.png",
+	"cellar_floor": "res://assets/textures/exterior/exterior_wall.png",
+	"cellar_wall": "res://assets/textures/exterior/exterior_wall.png",
+	"cellar_ceiling": "res://assets/textures/exterior/exterior_wall.png",
 }
 
 const UV_SCALES: Dictionary = {
@@ -162,6 +175,9 @@ const UV_SCALES: Dictionary = {
 	"macbook_silver": Vector2(1.0, 1.0),
 	"macbook_screen": Vector2(1.0, 1.0),
 	"poster_sablik": Vector2(1.0, 1.0),
+	"cellar_floor": Vector2(1.0, 1.0),
+	"cellar_wall": Vector2(0.9, 0.9),
+	"cellar_ceiling": Vector2(1.0, 1.0),
 }
 
 @export var corridor_border_width: float = 0.34
@@ -179,6 +195,8 @@ const LAYER_STAIRS := 16
 const LAYER_EXTERIOR := 32  # outer facades / roofs — moonlight only hits this (+ WORLD courtyard)
 
 var _room_light_layer: int = LAYER_WORLD
+var _cellar: bool = false        # building the basement: materials go damp and dark
+var _has_basement: bool = false
 var _tag_exterior_lit: bool = false
 var _material_cache: Dictionary = {}
 var _placeholder_colors: Dictionary = {
@@ -236,12 +254,26 @@ var _placeholder_colors: Dictionary = {
 	"macbook_silver": Color(0.72, 0.73, 0.74),
 	"macbook_screen": Color(0.05, 0.06, 0.08),
 	"poster_sablik": Color(1.0, 1.0, 1.0),
+	"cellar_floor": Color(0.34, 0.33, 0.31),   # bare concrete, damp
+	"cellar_wall": Color(0.6, 0.56, 0.48),     # old lime plaster, yellowed
+	"cellar_ceiling": Color(0.46, 0.44, 0.4),
 }
 
 func _ready() -> void:
 	# Keep interior height locked to storey spacing so floors meet with no gap band.
 	room_height = floor_height
 	var top_index: int = floor_files.size() - 1
+	# Basement first, so the ground-floor stairwell knows to open its well downwards.
+	if basement_file != "":
+		var bdata := _load_json(basement_file)
+		if not bdata.is_empty():
+			_has_basement = true
+			var bnode := Node3D.new()
+			bnode.name = "Floor_-1_basement"
+			add_child(bnode)
+			_cellar = true
+			_build_floor(bdata, bnode, -basement_depth, false, "", -1)
+			_cellar = false
 	# Floor 3 is the top inhabited storey; climb collapses there. Floor 4 is stair-only.
 	var collapse_from_floor: int = 3
 	for i in floor_files.size():
@@ -326,7 +358,12 @@ func _collect_openings(room: Dictionary, rooms_by_id: Dictionary, doors: Array, 
 			extras["locked"] = true
 			extras["locked_message"] = str(d.get("locked_message", "It's locked."))
 		var style: String = _door_style_for_pair(str(pair[0]), str(pair[1]))
-		if kind == "door" and style == "flush":
+		if kind == "door" and _cellar:
+			# Cellar: small, plain single-leaf doors in very dark brown wood.
+			extras["door_style"] = "flush"
+			extras["width"] = cellar_door_width
+			extras["height"] = cellar_door_height
+		elif kind == "door" and style == "flush":
 			extras["door_style"] = "flush"
 			if not d.has("width"):
 				extras["width"] = flush_door_width
@@ -2263,6 +2300,11 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 	# top out at sill + height = 3.4 m, so they still fit underneath.
 	if _is_apartment_room(mat_id) and not is_open_air and str(room.get("material_id", "")) != "roof":
 		ceiling_y = y_offset + minf(floor_height, apartment_ceiling)
+	# Cellar: low ceiling everywhere but the stairwell.
+	var cellar: bool = floor_index < 0
+	if cellar and not is_stairs:
+		ceiling_y = y_offset + basement_height
+		wall_h = basement_height
 	# Vault/frames must stay under the flat above — room_7 stacks on this footprint.
 	var entrance_vault_y: float = ceiling_y - 0.55
 
@@ -2301,7 +2343,12 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 		_room_light_layer = LAYER_WORLD
 
 	# Stair rooms use landings instead of a solid slab (so the well stays open).
-	if not is_stairs:
+	if cellar and not is_stairs:
+		# Bare concrete, top face at floor_y.
+		var cf := _material_with_world_uv("cellar_floor", Vector2(w, d), 2.6)
+		_add_box(room_node, Vector3(x + w / 2.0, floor_y - 0.1, z + d / 2.0),
+			Vector3(w, 0.2, d), cf, true, "cellar_floor")
+	elif not is_stairs:
 		if is_entrance:
 			# Floor only on the south approach; north part is the stair run.
 			# Light hall tiles, then a dark tile band by the street doors.
@@ -2344,8 +2391,13 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 	# Apartment rooms always get a white plaster ceiling — otherwise you'd see
 	# the dark carpet underside of the storey above.
 	var force_roof: bool = bool(room.get("has_roof", false))
-	var is_main_hall: bool = room_id == "main_corridor" or room_id == "ground_lvl_corridor"
-	if is_main_hall and not is_open_air:
+	var is_main_hall: bool = (room_id == "main_corridor" or room_id == "ground_lvl_corridor") and not cellar
+	if cellar:
+		if not is_stairs:
+			var cc := _material_with_world_uv("cellar_ceiling", Vector2(w, d), 3.0)
+			_add_box(room_node, Vector3(x + w / 2.0, ceiling_y + 0.06, z + d / 2.0),
+				Vector3(w, 0.12, d), cc, true, "cellar_ceiling")
+	elif is_main_hall and not is_open_air:
 		_build_corridor_arch_ceiling(room_node, x, z, w, d, ceiling_y)
 	elif _is_apartment_room(mat_id) and not is_open_air:
 		# Sit clearly under the next storey's floor slab (slab bottom ≈ ceiling_y - 0.1).
@@ -2375,7 +2427,19 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 	for side in ["north", "south", "west", "east"]:
 		if is_entrance and side == "north":
 			continue
-		_build_room_side(room_node, room, side, wall_floor_y, wall_h, mat, mat_id,
+		var side_h: float = wall_h
+		# Cellar walls shared with the stairwell run the full storey, or the
+		# well would look into the void above the low cellar ceiling.
+		if cellar and not is_stairs:
+			for nid in neighbors.get(side, []):
+				if str(rooms_by_id.get(str(nid), {}).get("material_id", "")) == "stairs":
+					side_h = basement_depth - 0.05
+		elif cellar and is_stairs:
+			# The cellar stairwell stops under the ground floor (never pokes up
+			# into it); its outside wall stops under the sunken courtyard deck.
+			var inside := (neighbors.get(side, []) as Array).size() > 0
+			side_h = basement_depth - (0.05 if inside else courtyard_drop + 0.02)
+		_build_room_side(room_node, room, side, wall_floor_y, side_h, mat, mat_id,
 			openings, neighbors, openings_by_id, rooms_by_id, floor_y)
 
 	if is_entrance:
@@ -2389,12 +2453,14 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 
 	# U-shaped switchback: left = up, right = down, mid-landing at the north end.
 	# Arrival mode already builds its own ceiling inside _build_stairs.
-	if is_stairs:
+	if is_stairs and cellar:
+		_build_cellar_stairs(room_node, x, z, w, d, y_offset)
+	elif is_stairs:
 		_build_stairs(room_node, x, z, w, d, y_offset, stair_break, ceiling_y)
 
 	# Living rooms / kitchens get furniture; bathrooms stay empty.
 	# Floor-2 room_6b uses a custom staged layout (desk under poster + twin couches).
-	if (mat_id == "generic_room" or mat_id == "kitchen") and not is_open_air:
+	if (mat_id == "generic_room" or mat_id == "kitchen") and not is_open_air and not cellar:
 		if not (floor_index == 2 and room_id == "room_6b"):
 			_build_room_furniture(room_node, room, openings, floor_y)
 
@@ -2403,7 +2469,7 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 		_build_room6b_props(room_node, room, openings, floor_y)
 
 	# Ceiling louvers + door-side light switch (apartments / bathrooms / kitchens).
-	if _is_apartment_room(mat_id) and not is_open_air:
+	if _is_apartment_room(mat_id) and not is_open_air and not cellar:
 		_build_room_ceiling_lights(room_node, room, openings, floor_y, ceiling_y, floor_index)
 
 	# Floor 3 / room_1: fairy lights strung around the ceiling perimeter.
@@ -2644,6 +2710,12 @@ func _build_outer_facade(parent: Node3D, side: String, x: float, z: float, w: fl
 		floor_y: float, wall_h: float, room_mat: Material, mat_id: String, room_id: String,
 		openings: Array, span: Vector2 = Vector2.ZERO, courtyard_windows: bool = false) -> void:
 	## Street / void / attic outer face: one exterior stucco, plus interior plaster skin.
+	if _cellar:
+		# Underground: no facade, only the cellar wall, pulled in so it hides
+		# behind the plinth / courtyard walls of the storey above.
+		_build_wall_edge(parent, side, x, z, w, d, floor_y, wall_h, _get_material("cellar_wall"),
+			openings, "cellar_wall", span, wall_thickness * 0.55, true, true)
+		return
 	var exterior_mat := _get_material("exterior")
 	_tag_exterior_lit = true
 	_build_wall_edge(parent, side, x, z, w, d, floor_y, wall_h, exterior_mat, openings,
@@ -3357,6 +3429,10 @@ func _build_flush_interior_door(parent: Node3D, side: String, horizontal: bool, 
 		(mat_frame as ShaderMaterial).set_shader_parameter("albedo_color", Color(0.97, 0.97, 0.96))
 		(mat_frame as ShaderMaterial).set_shader_parameter("vertex_jitter", 0.0)
 		(mat_frame as ShaderMaterial).render_priority = 1
+	if _cellar:
+		# Old cellar door: dark brown stained wood, frame a shade darker.
+		mat_leaf = _cellar_door_wood(Color(0.3, 0.19, 0.12))
+		mat_frame = _cellar_door_wood(Color(0.22, 0.14, 0.09))
 	var mat_metal := StandardMaterial3D.new()
 	mat_metal.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	mat_metal.albedo_color = Color(0.72, 0.74, 0.76)
@@ -4125,7 +4201,21 @@ func _build_surrounding_city() -> void:
 	var ground_thick: float = 0.25
 	var gy: float = -(lowest + 1.2)
 	var foot_y: float = gy + ground_thick * 0.5
-	_sil_ground_slab(parent, _make_silhouette_ground_material(), -260.0, -240.0, 560.0, 560.0, gy, ground_thick)
+	var gmat := _make_silhouette_ground_material()
+	var hole := _basement_bounds().grow(0.6) if _has_basement else Rect2()
+	if hole.has_area():
+		# The street sits ~2.8 m down, right through the cellar: leave the
+		# house's footprint out of the slab (four slabs around the hole).
+		var x0 := -260.0
+		var z0 := -240.0
+		var x1 := 300.0
+		var z1 := 320.0
+		_sil_ground_slab(parent, gmat, x0, z0, x1 - x0, hole.position.y - z0, gy, ground_thick)
+		_sil_ground_slab(parent, gmat, x0, hole.end.y, x1 - x0, z1 - hole.end.y, gy, ground_thick)
+		_sil_ground_slab(parent, gmat, x0, hole.position.y, hole.position.x - x0, hole.size.y, gy, ground_thick)
+		_sil_ground_slab(parent, gmat, hole.end.x, hole.position.y, x1 - hole.end.x, hole.size.y, gy, ground_thick)
+	else:
+		_sil_ground_slab(parent, gmat, -260.0, -240.0, 560.0, 560.0, gy, ground_thick)
 
 	var city := OsmCity.build(parent, foot_y, {
 		"centre": Vector3(13.0, 0.0, 22.0),
@@ -4260,6 +4350,17 @@ func _make_silhouette_ground_material() -> Material:
 	mat.disable_fog = true
 	mat.render_priority = -3
 	return mat
+
+
+func _basement_bounds() -> Rect2:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(basement_file))
+	if not (data is Dictionary):
+		return Rect2()
+	var r := Rect2()
+	for room in data.get("rooms", []):
+		var rr := Rect2(float(room["x"]), float(room["z"]), float(room["width"]), float(room["depth"]))
+		r = rr if not r.has_area() else r.merge(rr)
+	return r
 
 
 func _sil_ground_slab(parent: Node3D, mat: Material, x: float, z: float, w: float, d: float,
@@ -4701,10 +4802,25 @@ func _build_stairs(parent: Node3D, x: float, z: float, w: float, d: float, y_off
 
 	# Ground floor: solid floor across the whole stair room so you can walk
 	# from the corridor door through to the courtyard (upper floors keep the open well).
-	if y_offset < 0.01:
+	if y_offset < -0.01 or (y_offset < 0.01 and not _has_basement):
 		_add_box(parent,
 			Vector3(x + w * 0.5, y_offset - slab_h * 0.5, z + d * 0.5),
 			Vector3(w, slab_h, d), mat_landing, true, "stairs")
+	elif y_offset < 0.01:
+		# Ground floor over the cellar: the cellar flight sits in the west half,
+		# under this floor's first flight up (dead space anyway). The east half
+		# stays solid, so the way from the corridor through to the courtyard is
+		# untouched. You step down into it from the north landing.
+		var hole_x1: float = x + flight_width
+		var hole_z0: float = z + landing_depth
+		var east_w: float = x + w - hole_x1
+		_add_box(parent,
+			Vector3(hole_x1 + east_w * 0.5, y_offset - slab_h * 0.5, hole_z0 + (z_south - hole_z0) * 0.5),
+			Vector3(east_w, slab_h, z_south - hole_z0), mat_landing, true, "stairs")
+		_add_box(parent,
+			Vector3(x + w * 0.5, y_offset - slab_h * 0.5, z + landing_depth * 0.5),
+			Vector3(w, slab_h, landing_depth), mat_landing, true, "stairs")
+		_add_stair_railing(parent, hole_x1, hole_z0, y_offset, z_south, y_offset, 0.95)
 
 	# Mid-landing at north end (half storey) — switchback turn
 	_add_box(parent,
@@ -4764,6 +4880,41 @@ func _build_stairs(parent: Node3D, x: float, z: float, w: float, d: float, y_off
 		Vector3(x + w * 0.5, y_offset + half_h + rail_h * 0.5, z_mid_edge),
 		well_gap + 0.12, rail_h, 0.0)
 
+func _build_cellar_stairs(parent: Node3D, x: float, z: float, w: float, d: float,
+		y_floor: float) -> void:
+	## One straight flight, no mid-landing, in the west half of the well right
+	## under the ground floor's first flight up: it starts at the north landing
+	## (where that flight is already 2.4 m up) and runs south and down, so the
+	## headroom only grows. A wall on its east side closes it in, the way old
+	## tenement cellar stairs are. The east half of the ground floor stays solid.
+	var landing_depth: float = minf(1.35, d * 0.22)
+	var well_gap: float = minf(0.45, w * 0.12)
+	var flight_width: float = (w - well_gap) * 0.5
+	var x0: float = x
+	var z_top: float = z + landing_depth          # top step, at the ground-floor north landing
+	var z_foot: float = z + d - landing_depth     # bottom step, cellar floor by the door
+	var rise: float = -y_floor
+	var steps := 18
+	var step_h: float = rise / float(steps)
+	var mat_tread := _material_with_world_uv("cellar_floor", Vector2(2.0, 1.0), 2.4)
+	# Concrete floor across the whole stair room.
+	var cf := _material_with_world_uv("cellar_floor", Vector2(w, d), 2.6)
+	_add_box(parent, Vector3(x + w * 0.5, y_floor - 0.1, z + d * 0.5), Vector3(w, 0.2, d), cf, true, "cellar_floor")
+	var step_d: float = (z_foot - z_top) / float(steps)
+	# Solid stepped blocks (no gap under them), visual only; the ramp walks.
+	# Step i counts from the bottom (south) up to the top (north).
+	for i in steps:
+		var top_y: float = y_floor + step_h * float(i + 1)
+		var zc: float = z_foot - step_d * (float(i) + 0.5)
+		_add_box(parent, Vector3(x0 + flight_width * 0.5, (y_floor + top_y) * 0.5, zc),
+			Vector3(flight_width, top_y - y_floor, step_d), mat_tread, false, "stairs")
+	_add_stair_ramp(parent, x0, x0 + flight_width, z_top, y_floor + rise, z_foot, y_floor, "stairs")
+	# Enclosing wall on the well side, floor to ground floor, the length of the flight.
+	var wm := _material_with_world_uv("cellar_wall", Vector2(z_foot - z_top, rise), 2.4)
+	_add_box(parent, Vector3(x0 + flight_width + 0.08, y_floor + rise * 0.5, (z_foot + z_top) * 0.5),
+		Vector3(0.16, rise, z_foot - z_top), wm, true, "cellar_wall")
+
+
 func _add_collapsed_stair_break(parent: Node3D, x_east: float, flight_width: float,
 		z_break: float, y_break: float, landing_y: float, landing_z: float,
 		step_h: float, step_d: float, mat_tread: Material, mat_landing: Material,
@@ -4811,15 +4962,16 @@ func _add_rotated_box(parent: Node3D, pos: Vector3, size: Vector3, rot_deg: Vect
 
 func _add_stair_ramp(parent: Node3D, x0: float, x1: float,
 		z0: float, y0: float, z1: float, y1: float, material_id: String) -> void:
-	# Convex prism whose top face is the slope from (z0,y0) → (z1,y1).
+	# Slanted slab whose top face is the slope from (z0,y0) → (z1,y1), with a
+	# parallel underside: the space under a flight stays free (the cellar
+	# stairs run under the ground floor's first flight up).
 	var thickness := 0.35
-	var y_bottom := minf(y0, y1) - thickness
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = PackedVector3Array([
 		Vector3(x0, y0, z0), Vector3(x1, y0, z0),
 		Vector3(x0, y1, z1), Vector3(x1, y1, z1),
-		Vector3(x0, y_bottom, z0), Vector3(x1, y_bottom, z0),
-		Vector3(x0, y_bottom, z1), Vector3(x1, y_bottom, z1),
+		Vector3(x0, y0 - thickness, z0), Vector3(x1, y0 - thickness, z0),
+		Vector3(x0, y1 - thickness, z1), Vector3(x1, y1 - thickness, z1),
 	])
 	var body := StaticBody3D.new()
 	body.set_meta("material_id", material_id)
@@ -5365,7 +5517,57 @@ func _material_with_world_uv(mat_id: String, world_size: Vector2, meters_per_til
 	))
 	return mat
 
+## While the cellar is built every surface goes through here: floors become
+## concrete, walls damp lime plaster with brick showing, everything else
+## (doors, treads, railings) a darker, dirtier copy of itself.
+const CELLAR_FLOORS := ["corridor_floor", "corridor_floor_dark", "room_carpet", "entrance_floor",
+	"entrance_floor_dark", "courtyard_deck"]
+const CELLAR_WALLS := ["generic_room", "kitchen", "bathroom", "corridor", "exterior", "entrance_hall",
+	"entrance_dado", "storage"]
+const CELLAR_CEILINGS := ["corridor_ceiling"]
+
+func _cellar_material(mat_id: String) -> Material:
+	if mat_id in CELLAR_FLOORS:
+		return _get_material("cellar_floor")
+	if mat_id in CELLAR_WALLS:
+		return _get_material("cellar_wall")
+	if mat_id in CELLAR_CEILINGS:
+		return _get_material("cellar_ceiling")
+	var key := "cellar_v:" + mat_id
+	if _material_cache.has(key):
+		return _material_cache[key]
+	_cellar = false
+	var base := _get_material(mat_id)
+	_cellar = true
+	var m := base.duplicate() as ShaderMaterial
+	if m == null:
+		return base
+	var c: Color = m.get_shader_parameter("albedo_color")
+	m.set_shader_parameter("albedo_color", Color(c.r * 0.55, c.g * 0.53, c.b * 0.5, c.a))
+	m.set_shader_parameter("grime_amount", 0.6)
+	m.set_shader_parameter("grime_texture", _get_grime_texture())
+	_material_cache[key] = m
+	return m
+
+func _cellar_door_wood(tint: Color) -> Material:
+	var key := "cellar_door:" + tint.to_html(false)
+	if _material_cache.has(key):
+		return _material_cache[key]
+	_cellar = false
+	var m := _get_material("desk_brown").duplicate() as ShaderMaterial
+	_cellar = true
+	m.set_shader_parameter("albedo_color", tint)
+	m.set_shader_parameter("uv_scale", Vector2(0.6, 1.4))
+	m.set_shader_parameter("grime_amount", 0.35)
+	m.set_shader_parameter("grime_texture", _get_grime_texture())
+	m.set_shader_parameter("vertex_jitter", 0.0)
+	m.render_priority = 1
+	_material_cache[key] = m
+	return m
+
 func _get_material(mat_id: String) -> Material:
+	if _cellar and not mat_id.begins_with("cellar_"):
+		return _cellar_material(mat_id)
 	if _material_cache.has(mat_id):
 		return _material_cache[mat_id]
 	var mat := ShaderMaterial.new()
@@ -5442,6 +5644,9 @@ const SURFACE_PROPS: Dictionary = {
 	"ceiling_light_louver": [0.2, 0.7, 0.3, 0],
 	"gutter": [0.4, 0.5, 0.4, 0.1],
 	"grate": [0.45, 0.5, 0.4, 0.07],
+	"cellar_floor": [0.5, 0.4, 1.8, 0.55],
+	"cellar_wall": [0.95, 0.12, 2.4, 0.6],
+	"cellar_ceiling": [0.95, 0.1, 1.8, 0.5],
 }
 var _grime_tex: Texture2D
 
@@ -5471,6 +5676,7 @@ const SPLAT_DIR := "res://assets/textures/splat/"
 ## id: [layer texture ("" = none), coverage, repeats per metre, snow on top, layer on floors only]
 const SPLAT_PROPS: Dictionary = {
 	"exterior": ["brick", 0.16, 0.9, 0.75],
+	"cellar_wall": ["brick", 0.4, 0.9, 0.0],
 	"roof": ["", 0.0, 0.0, 0.95],
 	"courtyard_exterior": ["cobbles", 0.92, 0.55, 0.6, true],
 	"courtyard_deck": ["", 0.0, 0.0, 0.55],
