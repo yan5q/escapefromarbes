@@ -100,16 +100,26 @@ func _run() -> void:
 	await _frames(10)
 	_check(int(story.phase) == story.Phase.ENDING and story._player_locked, "walked out")
 
-	# --- Forced route (2/4) --------------------------------------------------
+	# --- Good ending: run past Mr. T ---------------------------------------
+	story = await _boot(["internet", "vacuum", "startup", "patrik"])
+	story.phase = story.Phase.CH2_CLOCK_FOUND
+	story.on_prop_interact("master_clock", story._master_clock)
+	await _advance_until(story, func(): return int(story.phase) == story.Phase.MR_T_PRESSURE)
+	story._player.global_position = story._mr_t.global_position + Vector3(0, 0.1, -2.0)
+	await _advance_until(story, func(): return int(story.phase) == story.Phase.CONFRONTATION, 300)
+	story._dialogue_queue.clear()
+	story._on_choice_made("run")
+	await _advance_until(story, func(): return story._ran_past and story._player_locked and not story._scene_lock, 600)
+	_check(int(story.phase) == story.Phase.ENDING and story._ran_past, "ran past Mr. T")
+	var rl := "\n".join(story._escape_lines())
+	_check(rl.contains("good ending") and rl.contains("card doesn't open"), "good ending: written up, thrown out")
+
+	# --- Clock before petr mentions it ---------------------------------------
 	story = await _boot(["internet", "startup"])
+	story.phase = story.Phase.CH2_MET_PETR
 	story.on_prop_interact("master_clock", story._master_clock)
 	await _frames(5)
-	_check(story._force_prompt_open, "force prompt offered at 2/4")
-	story._on_choice_made("force_clock")
-	await _advance_until(story, func(): return int(story.phase) == story.Phase.MR_T_PRESSURE)
-	_check(str(story._side.get("clock", "")) == "forced", "clock forced")
-	var gl := "\n".join(story._escape_lines())
-	_check(gl.contains("good ending") and gl.contains("4:47") and gl.contains("patrik"), "good ending text names who's stuck")
+	_check(int(story.phase) == story.Phase.CH2_MET_PETR and not story._player_locked, "clock does nothing mid-list")
 
 	# --- Restore the morning -------------------------------------------------
 	sg.pending = morning_save

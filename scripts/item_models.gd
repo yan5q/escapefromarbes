@@ -21,6 +21,10 @@ static func build(item_id: String, variant: String, viewmodel: bool) -> Node3D:
 			_screwdriver(root, viewmodel)
 		"keys":
 			_keys(root, viewmodel, variant)
+		"energy":
+			_energy(root, viewmodel)
+		"vacuum":
+			_vacuum(root, viewmodel, variant)
 		"cigarettes":
 			if variant == "held":
 				_cigarette(root, viewmodel)
@@ -214,3 +218,39 @@ static func _cig_pack(root: Node3D, vm: bool) -> void:
 	for i in 2:
 		var x := -0.01 + i * 0.016
 		cyl(root, 0.0042, 0.0042, 0.02, 6, Vector3(x, 0.052 + i * 0.006, 0.002), filter)
+
+
+static func _energy(root: Node3D, vm: bool) -> void:
+	# 0.5 l can: green body, silver lid and base, yellow lightning stripe.
+	var green := mat("energy_green", Color(0.12, 0.55, 0.22), vm, 0.35, 0.3, 0.6)
+	var silver := mat("energy_lid", Color(0.75, 0.77, 0.8), vm, 0.25, 0.85, 0.6)
+	var yellow := mat("energy_bolt", Color(0.98, 0.88, 0.2), vm, 0.4, 0.0, 0.5)
+	var rz := Vector3(0, 0, PI * 0.5)
+	cyl(root, 0.033, 0.033, 0.15, 12, Vector3.ZERO, green, rz)
+	cyl(root, 0.029, 0.033, 0.012, 12, Vector3(-0.081, 0, 0), silver, rz)
+	cyl(root, 0.033, 0.03, 0.01, 12, Vector3(0.08, 0, 0), silver, rz)
+	box(root, Vector3(0.006, 0.003, 0.016), Vector3(-0.088, 0.0, 0.006), silver)   # tab
+	# Zig-zag bolt on the front.
+	segment(root, Vector3(-0.045, 0.012, 0.033), Vector3(-0.005, -0.008, 0.034), 0.008, 0.003, yellow, Vector3.FORWARD)
+	segment(root, Vector3(-0.005, -0.008, 0.034), Vector3(0.005, 0.01, 0.034), 0.008, 0.003, yellow, Vector3.FORWARD)
+	segment(root, Vector3(0.005, 0.01, 0.034), Vector3(0.045, -0.012, 0.033), 0.008, 0.003, yellow, Vector3.FORWARD)
+
+
+static func _vacuum(root: Node3D, vm: bool, variant := "") -> void:
+	# The building's yellow canister vacuum: body, wheels, hose loop, wand.
+	var yellow := mat("vac_yellow", Color(0.96, 0.78, 0.1), vm, 0.4, 0.0, 0.5)
+	var black := mat("rubber", Color(0.05, 0.05, 0.055), vm, 0.85)
+	var grey := mat("vac_grey", Color(0.3, 0.31, 0.33), vm, 0.5, 0.2)
+	var steel := mat("steel", Color(0.78, 0.8, 0.84), vm, 0.22, 0.9, 0.6)
+	box(root, Vector3(0.16, 0.1, 0.11), Vector3(0.0, 0.0, 0.0), yellow)
+	box(root, Vector3(0.05, 0.08, 0.1), Vector3(-0.07, 0.01, 0.0), grey)            # nose / hose socket
+	box(root, Vector3(0.1, 0.02, 0.06), Vector3(0.02, 0.06, 0.0), grey)            # handle
+	for x in [-0.05, 0.06]:
+		for z in [-0.058, 0.058]:
+			cyl(root, 0.022, 0.022, 0.012, 10, Vector3(x, -0.05, z), black, Vector3(PI * 0.5, 0, 0))
+	segment(root, Vector3(-0.095, 0.01, 0.0), Vector3(-0.15, 0.08, 0.03), 0.022, 0.022, black)
+	segment(root, Vector3(-0.15, 0.08, 0.03), Vector3(-0.17, 0.2, 0.02), 0.022, 0.022, black)
+	if variant == "icon":
+		return   # the wand makes the icon a stick; body + hose reads better
+	segment(root, Vector3(-0.17, 0.2, 0.02), Vector3(-0.2, 0.3, 0.0), 0.012, 0.012, steel)
+	box(root, Vector3(0.09, 0.015, 0.03), Vector3(-0.2, 0.31, 0.0), grey)

@@ -44,11 +44,11 @@ func _run() -> void:
 	var qs := {}
 	var order := 0
 	for q in [["internet", "Petr's internet", "Petr"], ["vacuum", "The vacuum", "Petr"],
-			["startup", "Startup fridge", ""], ["patrik", "Wake Patrik", "Patrik"]]:
+			["patrik", "Wake Patrik", "Petr"]]:
 		order += 1
 		qs[q[0]] = {"title": q[1], "giver": q[2], "step": "-", "state": "active", "order": order}
 	sg.pending = {
-		"chapter": 2, "phase": 17, "label": "The master clock", "seed": 4242,
+		"chapter": 2, "phase": 16, "label": "Sablík do senátu", "seed": 4242,
 		"brief": "nobody can stay stuck — journal (J)",
 		"inventory": ["keys", "", "", ""], "selected": 0,
 		"player": {"pos": [3.0, 4.85, 34.5], "yaw": 0.0},
@@ -57,7 +57,7 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/Main.tscn")
 	await _frames(60)
 	var story := _story()
-	_check(story != null and int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "booted at the clock phase (%d)" % int(story.phase))
+	_check(story != null and int(story.phase) == story.Phase.CH2_MET_PETR, "booted with petr's list (%d)" % int(story.phase))
 	await create_timer(1.5).timeout
 	_check(get_nodes_in_group("story_reserve").is_empty(), "reserve colliders removed")
 	var net = story._level.get_node_or_null("NetBox")
@@ -85,6 +85,17 @@ func _run() -> void:
 	_check(story._quests.state("vacuum") == "done" and not story._inv.has_item("vacuum"), "vacuum handed in")
 	await _frames(5)
 
+	# Patrik won't wake → Petr knows about the energy drinks
+	story._startup_door.interact(story._player)
+	await _frames(5)
+	_check(story._startup_door.locked, "keypad refuses before anyone mentions it")
+	story.on_npc_interact("patrik", story._patrik, story._player)
+	_check(bool(story._side.get("patrik_tried", false)), "tried to wake patrik")
+	story.on_npc_interact("petr", story._petr, story._player)
+	await _advance_until(story, func(): return story._quests.state("startup") == "active")
+	_check(story._quests.state("startup") == "active", "petr gave the startup quest")
+	await _frames(5)
+
 	# Startup
 	story._startup_door.interact(story._player)
 	await create_timer(2.6).timeout
@@ -104,10 +115,17 @@ func _run() -> void:
 	_check(story._quests.state("patrik") == "done" and not story._inv.has_item("energy"), "patrik awake")
 	_check(story._quests.done_count() == 4, "4/4")
 	await create_timer(2.8).timeout
-	_check(str(story._brief_text).contains("lever"), "brief: " + str(story._brief_text))
+	_check(str(story._brief_text).contains("petr"), "brief: " + str(story._brief_text))
+	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "clock not yet")
+	_check(str(sg.read().get("label", "")) == "Petr's list 4/4", "save label " + str(sg.read().get("label", "")))
+	story.on_npc_interact("petr", story._petr, story._player)
+	await _advance_until(story, func(): return int(story.phase) == story.Phase.CH2_CLOCK_FOUND)
+	_check(int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "petr: the master clock is last")
+	_check(story._quests.marks.has("-1:room_5"), "clock marked on the map")
+	await _frames(5)
 	_check(not story._player_locked, "player free")
 	var saved: Dictionary = sg.read()
-	_check(str(saved.get("label", "")) == "Unstuck 4/4", "save label " + str(saved.get("label", "")))
+	_check(str(saved.get("label", "")) == "The master clock", "save label " + str(saved.get("label", "")))
 
 	# Restore
 	sg.pending = saved

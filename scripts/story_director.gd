@@ -145,31 +145,31 @@ const HINTS := {
 		"petr. 2nd floor, sablík do senátu. same couch as last time.",
 		[2, "room_6b"]],
 	Phase.CH2_MET_PETR: [
+		"petr's list. it's all in the journal (J).",
+		"stuck? ask petr. he knows this building better than anyone.",
+		[2, "room_6b"]],
+	Phase.CH2_CLOCK_FOUND: [
 		"the master clock. basement. stairs go down under the first flight.",
 		"ground floor stairwell, the steps down by the courtyard door. then the far end of the cellar. T for the flashlight.",
 		[-1, "room_5"]],
-	Phase.CH2_CLOCK_FOUND: [
-		"the clock won't hold while somebody's still stuck here. J.",
-		"petr has two problems. patrik won't wake up. the startup on the 1st floor has a fridge.",
-		[2, "room_6b"]],
 }
 ## What Petr says when you come back and ask "what now?".
 const PETR_ADVICE := {
 	Phase.MET_PETR: ["thinkhome. ground floor, end of the east hall. people leave tools there.", [0, "thinkhome"]],
 	Phase.THINKHOME_DONE: ["no screwdriver? patrik. room five, down the hall. out cold, but he hoards tools.", [2, "room_5"]],
 	Phase.HAS_SCREWDRIVER: ["wedge it by the handle and kick. these doors are older than both of us.", [3, "room_1"]],
-	Phase.CH2_WAKE: ["i don't know you. but you look like you've had this night before.", []],
-	Phase.CH2_MET_PETR: ["basement. under the first flight, by the courtyard door. the clock's at the far end, under durgo aqua.", [-1, "room_5"]],
-	Phase.CH2_CLOCK_FOUND: ["stuck? sure. my net's dead and my vacuum walked off. and patrik's been asleep since... huh.", [2, "room_5"]],
+	Phase.CH2_WAKE: ["...do i know you?", []],
+	Phase.CH2_CLOCK_FOUND: ["the master clock. basement, under the first flight, then the far end under durgo aqua. there's a lever.", [-1, "room_5"]],
 }
 
 var chapter := 1
 const CHAPTER_TITLES := {1: "The night shift", 2: "Again"}
+## Chapter 2's quests. All four are required; characters hand them out.
 const SIDE_QUESTS := [
-	["internet", "Petr's internet", "Petr", "his net died. something in the basement."],
-	["vacuum", "The vacuum", "Petr", "he vacuums at 2. the vacuum isn't where it lives."],
-	["startup", "Startup fridge", "", "the locked startup office, 1st floor. energy drinks."],
-	["patrik", "Wake Patrik", "Patrik", "out cold in durgo aqua. nothing wakes him."],
+	["internet", "Petr's internet", "Petr", "the line runs down to some box in the basement. find it."],
+	["vacuum", "The vacuum", "Petr", "the building's vacuum walked off. petr needs it for the floors."],
+	["patrik", "Wake Patrik", "Petr", "out cold in durgo aqua, next door. he's got a deadline."],
+	["startup", "Energy drinks", "Petr", "GRINDSET, 1st floor, west end, keeps a fridge full. keypad on the door."],
 ]
 ## Checkpoint phases → the place name the menu shows under CONTINUE.
 const SAVE_LABELS := {
@@ -568,6 +568,8 @@ func on_item_picked(item_id: String) -> void:
 		if _quests:
 			_quests.update("vacuum", "got it. still warm. back to petr, 2nd floor.")
 		_toast("...it's warm. like it's been running all night.")
+		if _quests and _quests.state("vacuum") == "":
+			_toast("the building's vacuum. someone'll want this back.")
 		return
 	if _is_free_roam():
 		return
@@ -1042,9 +1044,9 @@ func _start_confrontation(from_below: bool) -> void:
 		lead = "sneaking out... are we?"
 	if chapter >= 2:
 		_queue_lines([
-			{"s": "Mr. T", "t": "you."},
-			{"s": "Mr. T", "t": "the whole building's been stuck all night and you're the one walking around."},
-			{"s": "you", "t": "it's morning. it's finally 4:48. let me go."},
+			{"s": "Mr. T", "t": "you. what are you doing here at this hour?"},
+			{"s": "you", "t": "leaving. it's morning. finally."},
+			{"s": "Mr. T", "t": "the alarm log says somebody's been in the basement. and the startup. at night."},
 			{"s": "Mr. T", "t": "nobody leaves before i've done my round."},
 		])
 	else:
@@ -1815,7 +1817,7 @@ func _run_petr_dialogue(npc: Node) -> void:
 	if chapter >= 2:
 		if phase == Phase.CH2_WAKE:
 			_run_petr_chapter_two(npc)
-		elif phase >= Phase.CH2_CLOCK_FOUND and _petr_hand_in():
+		elif phase >= Phase.CH2_MET_PETR and _petr_hand_in():
 			pass
 		else:
 			_ask_petr()
@@ -1864,7 +1866,7 @@ func _run_patrik_dialogue(npc: Node) -> void:
 		{"s": "you", "t": "yeah."},
 		{"s": "Patrik", "t": "screwdriver. jam it between the flights. kick hard."},
 		{"s": "you", "t": "thanks—"},
-		{"s": "Patrik", "t": "go. what time is it... 4:47? it's been 4:47 forever."},
+		{"s": "Patrik", "t": "go. what time is it... 4:47? huh. it's been quarter to five for an unhealthy amount of time."},
 		{"s": "you", "t": "..."},
 	])
 	_dialogue_queue.append({"s": "__SET_PATRIK__", "t": ""})
@@ -1926,10 +1928,9 @@ func _pump_dialogue() -> void:
 		if _petr and _petr.has_method("set_interactable"):
 			_petr.call("set_interactable", true)
 		_set_player_locked(false)
-		_toast("the basement. at night. great.")
-		_set_brief("the master clock — basement, far end")
-		_mark(0, "staircase_upper")
-		_mark(-1, "room_5")
+		for qid in ["internet", "vacuum", "patrik"]:
+			_give_quest(qid)
+		_set_brief("help petr out — journal (J)")
 		_checkpoint()
 		_pump_dialogue()
 		return
@@ -1962,6 +1963,8 @@ func _show_confront_choices() -> void:
 	var choices: Array = [
 		{"id": "apologize", "label": "apologize"},
 	]
+	if chapter >= 2:
+		choices.append({"id": "run", "label": "run for the door"})
 	if chapter >= 2 or (_cutter_taken and _inv and _inv.has_item("cutter")):
 		choices.append({"id": "attack", "label": "attack"})
 		_set_brief("choose — apologize, or attack")
@@ -1985,7 +1988,7 @@ func _on_choice_made(choice_id: String) -> void:
 			_dialogue.close()
 		if choice_id == "petr_ask":
 			var adv: Array = PETR_ADVICE.get(phase, ["go. before five. i mean it.", []])
-			if phase >= Phase.CH2_CLOCK_FOUND:
+			if phase == Phase.CH2_MET_PETR:
 				adv = _side_advice()
 			if (adv[1] as Array).size() == 2:
 				_mark(int(adv[1][0]), str(adv[1][1]))
@@ -2027,6 +2030,9 @@ func _on_choice_made(choice_id: String) -> void:
 		return
 	if choice_id == "attack":
 		_run_attack_boss()
+		return
+	if choice_id == "run":
+		_run_past_mr_t()
 
 
 func _run_apologize_ending() -> void:
@@ -2462,8 +2468,8 @@ func _checkpoint() -> bool:
 
 func _save_label() -> String:
 	var n := _quests.done_count() if _quests else 0
-	if phase == Phase.CH2_CLOCK_FOUND and n > 0:
-		return "Unstuck %d/%d" % [n, QuestLog.SIDE_TOTAL]
+	if phase == Phase.CH2_MET_PETR and n > 0:
+		return "Petr's list %d/%d" % [n, QuestLog.SIDE_TOTAL]
 	return str(SAVE_LABELS.get(phase, ""))
 
 
@@ -2737,15 +2743,16 @@ func _run_petr_chapter_two(npc: Node) -> void:
 	npc.set_interactable(false)
 	_queue_lines([
 		{"s": "you", "t": "petr."},
-		{"s": "Petr", "t": "...do i know you?"},
+		{"s": "Petr", "t": "...yeah? do i know you?"},
 		{"s": "you", "t": "we talked. an hour ago. you sent me to thinkhome for a screwdriver."},
-		{"s": "Petr", "t": "i've been on this couch all night. nobody came up."},
-		{"s": "you", "t": "i kicked my door in, got my keys, unlocked the main door. and woke up on my couch. ticket open. again."},
-		{"s": "Petr", "t": "...when did you unlock it?"},
-		{"s": "you", "t": "no idea. 4:47?"},
-		{"s": "Petr", "t": "every clock in this building says 4:47. has for a while. i stopped asking."},
-		{"s": "Petr", "t": "they all hang off the old master clock. basement. nobody's been down there in years."},
-		{"s": "Petr", "t": "stairs go down under the first flight, by the courtyard door. far end, under durgo aqua. take a light."},
+		{"s": "Petr", "t": "haven't moved off this couch all night. must've been someone else."},
+		{"s": "you", "t": "...right. what time is it?"},
+		{"s": "Petr", "t": "4:47. says the laptop, says the wall, says everything. timeservers must be down. nothing's syncing."},
+		{"s": "Petr", "t": "and my net's dead on top of it. the line runs down to the basement, some box down there."},
+		{"s": "Petr", "t": "also somebody walked off with the building's vacuum. again. i do the floors at two. can't do floors without it."},
+		{"s": "Petr", "t": "oh, and patrik's out cold next door. been like that for ages. he's got a deadline."},
+		{"s": "Petr", "t": "you're wandering around anyway, right?"},
+		{"s": "you", "t": "...sure."},
 	])
 	_dialogue_queue.append({"s": "__SET_PETR2__", "t": ""})
 
@@ -2893,77 +2900,13 @@ func on_prop_interact(prop_id: String, prop: Node) -> void:
 		return
 	if _dialogue_busy or (_dialogue and _dialogue.has_method("is_open") and _dialogue.is_open()):
 		return
-	if chapter < 2:
-		_toast("an old clock cabinet. stopped at 4:47. of course it is.")
-		return
-	if phase == Phase.CH2_WAKE or phase == Phase.CH2_MET_PETR:
-		_run_master_clock(prop as Node3D)
+	if chapter < 2 or phase < Phase.CH2_CLOCK_FOUND:
+		_toast("an old clock cabinet. ARBES 1931. stopped at 4:47.")
 		return
 	if phase != Phase.CH2_CLOCK_FOUND:
 		_toast("4:48. it's holding.")
 		return
-	var n := _quests.done_count() if _quests else 0
-	if n >= QuestLog.SIDE_TOTAL:
-		_run_clock_hold(prop as Node3D, true)
-	elif _dialogue:
-		_force_prompt_open = true
-		_set_player_locked(true)
-		_dialogue.show_confirm("you",
-			"it won't hold. not while anyone's still stuck. (%d/%d)\nforce it anyway?" % [n, QuestLog.SIDE_TOTAL],
-			"force_clock", "force it", "not yet")
-
-
-func _run_master_clock(prop: Node3D) -> void:
-	_scene_lock = true
-	_set_player_locked(true)
-	if prop:
-		_cinematic_look(prop.global_position + Vector3(0, 1.6, 0), 0.6)
-	_dialogue_busy = true
-	if _dialogue:
-		_dialogue.show_line("you", "...there you are.")
-		await _dialogue.line_finished
-		_dialogue.show_line("you", "the plate says ARBES 1931. every clock in the building hangs off this thing.")
-		await _dialogue.line_finished
-		_dialogue.close()
-	# Pull the lever: the minute hand jumps to 4:48... and snaps back.
-	var ga := get_node_or_null("/root/GameAudio")
-	if ga:
-		ga.call("play", "latch", prop, -2.0, 0.8)
-	if _mclock_hands.size() == 2:
-		var mp := _mclock_hands[1] as Node3D
-		var tw := create_tween()
-		tw.tween_property(mp, "rotation:z", -deg_to_rad(MINUTE_DEG + 6.0), 0.25).set_trans(Tween.TRANS_BACK)
-		await tw.finished
-		await get_tree().create_timer(0.9).timeout
-		if ga:
-			ga.call("play", "metal", prop, -4.0, 0.7)
-		var back := create_tween()
-		back.tween_property(mp, "rotation:z", -deg_to_rad(MINUTE_DEG), 0.07)
-		await back.finished
-	if _player and _player.has_method("add_trauma"):
-		_player.add_trauma(0.2)
-	if _player and _player.has_method("hitch_flashlight"):
-		_player.hitch_flashlight(0.5)
-	await get_tree().create_timer(0.5).timeout
-	if _dialogue:
-		_dialogue.show_line("you", "it won't hold.")
-		await _dialogue.line_finished
-		_dialogue.show_line("you", "like something's pulling it back. like this whole place is stuck on one minute.")
-		await _dialogue.line_finished
-		_dialogue.show_line("you", "...and so is everyone in it.")
-		await _dialogue.line_finished
-		_dialogue.close()
-	_dialogue_busy = false
-	_scene_lock = false
-	phase = Phase.CH2_CLOCK_FOUND
-	if _quests:
-		for q in SIDE_QUESTS:
-			_quests.start(str(q[0]), str(q[1]), str(q[2]), str(q[3]), true)
-		_quests.update("vacuum", "he vacuums at 2. it's not where it lives. %s." % _vac_where())
-	_set_player_locked(false)
-	_toast("four of them. it's all in the journal (J).")
-	_set_brief("nobody can stay stuck — journal (J)")
-	_checkpoint()
+	_run_clock_hold(prop as Node3D, true)
 
 
 # --- Side quests (chapter 2) -------------------------------------------------------
@@ -3028,9 +2971,9 @@ func _side_done(id: String) -> void:
 
 func _all_unstuck() -> void:
 	await get_tree().create_timer(2.2).timeout
-	_toast("...that's everyone. nobody's stuck anymore. except the clock.")
-	_set_brief("the master clock — basement. try the lever again")
-	_mark(-1, CellarDressing.CLOCK_ROOM)
+	_toast("that's petr's whole list. back to him.")
+	_set_brief("tell petr — 2nd floor, sablík do senátu")
+	_mark(2, "room_6b")
 	_checkpoint()
 
 
@@ -3053,19 +2996,31 @@ func _say(lines: Array) -> void:
 func _side_advice() -> Array:
 	var st := func (id: String) -> String: return _quests.state(id) if _quests else ""
 	if st.call("internet") == "active" and not bool(_side.get("net_fixed", false)):
-		return ["my net. the cable runs down to the basement, some box down there. look for a red light.", [-1, _net_room]]
+		return ["my net. the line runs down to the basement, some box down there. look for a red light.", [-1, _net_room]]
 	if st.call("vacuum") == "active" and not bool(_side.get("vac_taken", false)):
-		return ["my vacuum. i heard it bumping around on %s. by itself. don't ask." % FLOOR_WORDS.get(int(_vac_spot[0]), "some floor"),
+		return ["the vacuum. somebody heard it bumping around on %s. don't ask me why." % FLOOR_WORDS.get(int(_vac_spot[0]), "some floor"),
 			[int(_vac_spot[0]), str(_vac_spot[1])]]
-	if st.call("startup") == "active":
-		return ["the startup. 1st floor, west end. keypad. their codes are always something dumb.", [1, "room_9"]]
+	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
+		return ["GRINDSET. 1st floor, west end. keypad. their codes are always something dumb.", [1, "room_9"]]
 	if st.call("patrik") == "active":
-		return ["patrik. room five, next door. if anything wakes him it's their energy drinks.", [2, "room_5"]]
-	return ["that's... everyone? then go pull that lever again.", [-1, CellarDressing.CLOCK_ROOM]]
+		if _inv and _inv.has_item("energy"):
+			return ["you've got a can? crack it right under his nose.", [2, "room_5"]]
+		return ["patrik. room five, next door. good luck waking him.", [2, "room_5"]]
+	return ["that's everything i needed. thanks.", []]
+
+
+func _give_quest(id: String) -> void:
+	if _quests == null:
+		return
+	for q in SIDE_QUESTS:
+		if str(q[0]) == id:
+			_quests.start(id, str(q[1]), str(q[2]), str(q[3]))
+			if id == "vacuum":
+				_quests.update("vacuum", "the building's vacuum walked off. %s." % _vac_where())
 
 
 func _vac_where() -> String:
-	return "something's bumping around on %s" % FLOOR_WORDS.get(int(_vac_spot[0]), "some floor")
+	return "someone heard it bumping around on %s" % FLOOR_WORDS.get(int(_vac_spot[0]), "some floor")
 
 
 # Internet: Petr's uplink in a cellar compartment, cable pulled out by hand.
@@ -3162,17 +3117,12 @@ func _spawn_vacuum() -> void:
 	_level.add_child(p)
 	p.global_position = at + Vector3(0.3, 0.0, -0.2)
 	p.rotation.y = 0.7
-	var red := _clock_mat("vac_red", Color(0.6, 0.12, 0.1), 0.4, 0.5)
-	var dark := _clock_mat("vac_dark", Color(0.08, 0.08, 0.09), 0.6, 0.3)
-	var chrome := _clock_mat("vac_chrome", Color(0.65, 0.66, 0.7), 0.25, 0.8)
-	_box_mesh(p, Vector3(0.3, 0.24, 0.42), Vector3(0, 0.16, 0), red)
-	_box_mesh(p, Vector3(0.32, 0.06, 0.44), Vector3(0, 0.04, 0), dark)
-	var hose := _box_mesh(p, Vector3(0.04, 0.04, 0.5), Vector3(0, 0.22, 0.42), dark)
-	hose.rotation.x = 0.35
-	var wand := _box_mesh(p, Vector3(0.03, 0.9, 0.03), Vector3(0, 0.48, 0.68), chrome)
-	wand.rotation.x = -0.18
-	_box_mesh(p, Vector3(0.28, 0.04, 0.08), Vector3(0, 0.03, 0.76), dark)
-	p.call("setup", "vacuum", "petr's vacuum. what are you doing all the way out here.", false)
+	# Same model as the hotbar icon, at real size (~0.5 m canister).
+	var model := ItemModels.build("vacuum", "world", false)
+	model.scale = Vector3.ONE * 3.0
+	model.position = Vector3(0, 0.22, 0)
+	p.add_child(model)
+	p.call("setup", "vacuum", "the building's vacuum. what's it doing all the way out here.", false)
 	_vac_pickup = p
 
 
@@ -3243,8 +3193,8 @@ func _handle_startup_door(door: Door) -> bool:
 	if chapter < 2:
 		_toast("GRINDSET s.r.o. keypad. not my business.")
 		return true
-	if phase < Phase.CH2_CLOCK_FOUND:
-		_toast("a keypad. four digits. no idea.")
+	if _quests == null or _quests.state("startup") != "active":
+		_toast("GRINDSET s.r.o. keypad. four digits. not my business.")
 		return true
 	_open_startup(door)
 	return true
@@ -3302,6 +3252,13 @@ func _petr_hand_in() -> bool:
 	if _quests.state("vacuum") == "active" and _inv and _inv.has_item("vacuum"):
 		_petr_vacuum_done()
 		return true
+	if _quests.state("patrik") == "active" and _quests.state("startup") == "" \
+			and bool(_side.get("patrik_tried", false)):
+		_petr_energy_tip()
+		return true
+	if phase == Phase.CH2_MET_PETR and _quests.done_count() >= QuestLog.SIDE_TOTAL:
+		_petr_clock_tip()
+		return true
 	return false
 
 
@@ -3310,8 +3267,7 @@ func _petr_net_done() -> void:
 		{"s": "you", "t": "your net."},
 		{"s": "Petr", "t": "...it's back. huh. what was it?"},
 		{"s": "you", "t": "someone pulled the cable. by hand."},
-		{"s": "Petr", "t": "nobody goes down there."},
-		{"s": "you", "t": "i know."},
+		{"s": "Petr", "t": "down there? probably the cleaning lady. she unplugs things to plug the vacuum in."},
 	])
 	_side_done("internet")
 
@@ -3321,14 +3277,41 @@ func _petr_vacuum_done() -> void:
 		_inv.remove_item("vacuum")
 	_side["vac_given"] = true
 	await _say([
-		{"s": "you", "t": "found your vacuum. %s." % FLOOR_WORDS.get(int(_vac_spot[0]), "somewhere")},
-		{"s": "Petr", "t": "i never take it there."},
-		{"s": "you", "t": "it was warm."},
-		{"s": "Petr", "t": "...i'll vacuum at two. like always. it's almost two, right?"},
-		{"s": "you", "t": "it's 4:47, petr."},
-		{"s": "Petr", "t": "right. right."},
+		{"s": "you", "t": "found the vacuum. %s." % FLOOR_WORDS.get(int(_vac_spot[0]), "somewhere")},
+		{"s": "Petr", "t": "the building one? finally. someone always walks off with it."},
+		{"s": "Petr", "t": "floors at two, like always. ...it's still 4:47, isn't it."},
+		{"s": "you", "t": "it is."},
+		{"s": "Petr", "t": "timeservers. i'm telling you."},
 	])
 	_side_done("vacuum")
+
+
+func _petr_energy_tip() -> void:
+	await _say([
+		{"s": "you", "t": "patrik won't wake up."},
+		{"s": "Petr", "t": "never does. the only thing that works is those energy drinks."},
+		{"s": "Petr", "t": "GRINDSET downstairs keeps a fridge full. 1st floor, west end. keypad on the door."},
+		{"s": "Petr", "t": "their codes are always something dumb."},
+	])
+	_give_quest("startup")
+	_mark(1, "room_9")
+
+
+func _petr_clock_tip() -> void:
+	await _say([
+		{"s": "you", "t": "done. your net, the vacuum, patrik's up."},
+		{"s": "Petr", "t": "huh. thanks. net's back... and every clock still says 4:47. so it's not the timeservers."},
+		{"s": "Petr", "t": "everything in here hangs off the old master clock. basement, far end, under durgo aqua. it's from like 1931."},
+		{"s": "Petr", "t": "probably just needs a kick. there's a lever."},
+	])
+	phase = Phase.CH2_CLOCK_FOUND
+	if _quests:
+		_quests.clear_marks()
+	_set_brief("the master clock — basement, far end")
+	_mark(0, "staircase_upper")
+	_mark(-1, CellarDressing.CLOCK_ROOM)
+	_toast("the basement. at night. great.")
+	_checkpoint()
 
 
 func _patrik_chapter_two() -> void:
@@ -3343,9 +3326,10 @@ func _patrik_chapter_two() -> void:
 		_toast("select the can, then E")
 		return
 	if _quests and _quests.state("patrik") == "active":
-		_toast("out cold. something cold might do it. something loud.")
+		_side["patrik_tried"] = true
+		_toast("out cold. doesn't even twitch. petr might know what wakes him.")
 	else:
-		_toast("out cold. he doesn't even twitch. last time he woke right up.")
+		_toast("out cold. doesn't even twitch.")
 
 
 func _wake_patrik() -> void:
@@ -3361,10 +3345,11 @@ func _wake_patrik() -> void:
 	await _say([
 		{"s": "Patrik", "t": "—huh. HUH. what—"},
 		{"s": "you", "t": "morning."},
-		{"s": "Patrik", "t": "is it? i had the dream again. same minute. over and over."},
+		{"s": "Patrik", "t": "is it? what time is it?"},
 		{"s": "you", "t": "4:47."},
-		{"s": "Patrik", "t": "...how do you know that."},
-		{"s": "you", "t": "lucky guess. drink it."},
+		{"s": "Patrik", "t": "still? it's been quarter to five for an unhealthy amount of time."},
+		{"s": "Patrik", "t": "...is this GRINDSET's? they're gonna kill me."},
+		{"s": "you", "t": "drink it."},
 	])
 	_side_done("patrik")
 
@@ -3427,6 +3412,10 @@ func _run_clock_hold(prop: Node3D, held: bool) -> void:
 	_set_player_locked(true)
 	if prop:
 		_cinematic_look(prop.global_position + Vector3(0, 1.6, 0), 0.6)
+	if _dialogue:
+		for t in ["...there you are.", "the plate says ARBES 1931. every clock in the building hangs off this thing.", "a lever. okay."]:
+			_dialogue.show_line("you", t)
+			await _dialogue.line_finished
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
 		ga.call("play", "latch", prop, -2.0, 0.8)
@@ -3499,33 +3488,59 @@ func _escape_lines() -> PackedStringArray:
 			"",
 			"escape from arbes — good ending",
 		])
-	if str(_side.get("clock", "")) == "held":
+	if not _ran_past and str(_side.get("clock", "")) == "held":
 		return PackedStringArray([
 			"you walk out onto arbesovo náměstí.",
 			"the clock at the tram stop says 4:48.",
 			"then 4:49.",
 			"petr finishes the site and goes home. first time in weeks.",
 			"at two the next night, he vacuums.",
-			"patrik never mentions the dream. he switches to tea.",
+			"patrik makes his deadline. then switches to tea.",
 			"GRINDSET s.r.o. reports one energy drink missing.",
 			"mr. t writes a report about you. nobody reads it.",
 			"",
 			"escape from arbes — true ending",
 		])
-	var lines := PackedStringArray([
-		"you walk out onto the street. cold air.",
-		"the clock at the tram stop says 4:47.",
-		"behind you, something in the basement clicks back into place.",
+	return PackedStringArray([
+		"you shove past him and out the door.",
+		"the clock at the tram stop says 4:48. morning. finally.",
+		"behind you, mr. t is already writing.",
+		"at nine, an email: \"incident report — night shift\".",
+		"the basement. the startup. the fridge. you.",
+		"by friday your card doesn't open the front door anymore.",
+		"you got out. just not the way you wanted.",
+		"",
+		"escape from arbes — good ending",
+		"(you could've stood your ground.)",
 	])
-	if _quests:
-		if _quests.state("internet") != "done":
-			lines.append("petr's net is still down.")
-		if _quests.state("vacuum") != "done":
-			lines.append("petr is still waiting for two o'clock.")
-		if _quests.state("patrik") != "done":
-			lines.append("patrik is still asleep in durgo aqua.")
-	lines.append("you got out. they didn't.")
-	lines.append("")
-	lines.append("escape from arbes — good ending")
-	lines.append("(somebody's still stuck. not the true ending.)")
-	return lines
+
+
+# --- Good ending: no fight, just run ----------------------------------------------
+
+var _ran_past := false
+
+
+func _run_past_mr_t() -> void:
+	_ran_past = true
+	phase = Phase.ENDING
+	_clear_brief()
+	_scene_lock = true
+	_dialogue_busy = true
+	if _dialogue:
+		_dialogue.show_line("you", "...")
+		await _dialogue.line_finished
+		_dialogue.show_line("Mr. T", "hey — HEY. i know your name. i know which office.")
+		await _dialogue.line_finished
+		_dialogue.close()
+	_dialogue_busy = false
+	_scene_lock = false
+	if _player and _player.has_method("add_trauma"):
+		_player.add_trauma(0.45)
+	if _main_door == null:
+		_main_door = _find_entrance_door()
+	if _main_door:
+		_main_door.set_locked_state(false)
+		_main_door.force_open()
+		_begin_escape_whiteout(_main_door)
+	else:
+		_play_good_ending()

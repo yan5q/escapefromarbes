@@ -45,7 +45,7 @@ func start(id: String, title: String, giver: String, step: String, quiet := fals
 	_order += 1
 	quests[id] = {"title": title, "giver": giver, "step": step, "state": "active", "order": _order}
 	if not quiet:
-		_toast("New side quest: " + title)
+		_toast("New quest: " + title)
 	_changed()
 
 
@@ -60,7 +60,7 @@ func complete(id: String) -> void:
 	if not quests.has(id) or quests[id]["state"] == "done":
 		return
 	quests[id]["state"] = "done"
-	_toast("Side quest done: " + str(quests[id]["title"]))
+	_toast("Quest done: " + str(quests[id]["title"]))
 	_changed()
 
 
@@ -226,7 +226,7 @@ func _refresh() -> void:
 	_marker_row(_sentence(main_step) if main_step != "" else "Get home", PixelUI.C_TEXT, PixelUI.C_ACCENT)
 	_gap(36)
 
-	_line("Side quests   %d / %d" % [done_count(), SIDE_TOTAL], 2, PixelUI.C_DIM)
+	_line("Quests   %d / %d" % [done_count(), SIDE_TOTAL], 2, PixelUI.C_DIM)
 	_gap(8)
 	if quests.is_empty():
 		_line("Nothing yet. Somebody in this building always needs something.", 2, C_DONE)

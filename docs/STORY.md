@@ -50,7 +50,18 @@ Následuje konfrontace jako teď: omluva (bad ending) nebo boss fight a útěk.
 V kapitolách 1 a 2 Mr. T není. Finále kapitoly 1 (reset ve 4:47) se
 obejde bez něj: šroubovák, klíče a k hlavním dveřím, kde se noc přetočí.
 
-## Side questy (všechny 4 = true ending)
+## Questy kapitoly 2 (povinné, ústředna až na konec)
+
+Změna (rozhodnutí): 4 questy jsou povinné, zadávají je postavy v rozhovoru
+(Petr dá internet, vysavač a Patrika; startup řekne, až zkusíš Patrika
+vzbudit). Ústředna je poslední krok: Petr o ní řekne, až je vše hotové,
+a páka pak udrží 4:48. Postavy o smyčce nevědí (Petr: „timeservery
+nejedou“, Patrik: „čtvrt na pět už nezdravě dlouho“), Mr. T taky ne.
+Vysavač je žlutý komunitní vysavač baráku. Good ending = v ranní konfrontaci
+utečeš kolem Mr. T bez boje; zapíše si tě a do pátku tě z budovy vyhodí.
+True ending = boss fight vyhraný a odchod hlavními dveřmi.
+
+## Side questy (původní návrh)
 
 | # | Quest | Kdo | Co se dělá | Odsekne |
 |---|-------|-----|-----------|---------|

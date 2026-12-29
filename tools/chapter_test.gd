@@ -110,19 +110,14 @@ func _run() -> void:
 	story.on_npc_interact("petr", story._petr, story._player)
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.CH2_MET_PETR)
 	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "Petr → CH2_MET_PETR")
-	_check(story._quests.marks.has("-1:room_5"), "cellar clock marked on the map")
+	_check(story._quests.quests.size() == 3, "petr handed out three quests")
+	_check(story._quests.state("startup") == "", "startup comes later")
 	await _frames(10)
-
-	# --- The master clock -----------------------------------------------------
 	_check(story._master_clock != null, "master clock built")
-	var room5 = story._get_room_node(-1, "room_5")
-	_check(room5 != null, "cellar room_5 exists")
 	story.on_prop_interact("master_clock", story._master_clock)
-	await _advance_until(story, func(): return int(story.phase) == story.Phase.CH2_CLOCK_FOUND)
-	_check(int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "clock → CH2_CLOCK_FOUND")
-	_check(story._quests.quests.size() == 4, "four side quests started")
-	_check(str(sg.read().get("label", "")) == "The master clock", "checkpoint 'The master clock'")
-	_check(not story._player_locked, "player unlocked")
+	await _frames(5)
+	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "clock is just a cabinet until petr mentions it")
+	_check(str(sg.read().get("label", "")) == "Sablík do senátu", "checkpoint after petr")
 
 	# --- Restore the chapter 2 save -------------------------------------------
 	sg.pending = sg.read()
@@ -130,8 +125,8 @@ func _run() -> void:
 	await _frames(60)
 	story = _story()
 	_check(story != null and int(story.chapter) == 2, "restored chapter 2")
-	_check(int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "restored phase")
-	_check(story._quests.quests.size() == 4, "restored quests")
+	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "restored phase")
+	_check(story._quests.quests.size() == 3, "restored quests")
 	_check(not story._office_handle_broken, "restored office door not sealed")
 
 	if backup.is_empty():

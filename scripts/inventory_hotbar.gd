@@ -35,7 +35,7 @@ const ITEM_DEFS := {
 		"icon": "res://assets/ui/inventory/item_energy.png",
 	},
 	"vacuum": {
-		"name": "PETR'S VACUUM",
+		"name": "VACUUM",
 		"icon": "res://assets/ui/inventory/item_vacuum.png",
 	},
 	"keys": {
