@@ -36,13 +36,16 @@ CHARACTERS = {
     },
     "patrik": {
         "photo": "patrik_front.png",
-        "eyes": [(215, 248), (277, 256)],
-        "chin_y": 333,
-        "hair": (112, 78, 46),
+        "eyes": [(424, 475), (735, 490)],
+        "chin_y": 1040,
+        "brightness": 0.92,
+        "jaw": (-0.07, 0.56, 0.8),   # centre x, half width, depth: beyond it is hair and shadow
+        "wb": (0.97, 0.97, 1.05),   # warm stage light
+        "color": 0.95,
+        "hair": (112, 80, 46),
         "hair_side_y": -0.25,
         "hair_back_y": -1.0,
         "neck_from": -1.08,
-        "brightness": 1.22,
     },
     "mario": {
         "photo": "mario_front.png",
@@ -119,6 +122,10 @@ def front_from_photo(cfg):
             if y < cfg["neck_from"]:
                 t = min(1.0, (cfg["neck_from"] - y) / 0.15)
                 px[qx, py] = mix(px[qx, py], shade(skin, 0.9), t)
+            if "jaw" in cfg and y < 0.1:
+                cx, rx, ry = cfg["jaw"]
+                r = math.hypot((x - cx) / rx, min(0.0, y + 0.2) / ry)
+                px[qx, py] = mix(px[qx, py], shade(skin, 0.9), max(0.0, min(1.0, (r - 0.95) / 0.12)))
             # The neck ring's UVs run past the bottom edge and wrap to the top
             # rows; those sit under the hair anyway, so make them neck-coloured.
             if y > 0.9:
@@ -127,53 +134,56 @@ def front_from_photo(cfg):
 
 
 def paint_mr_t(cfg):
-    skin = cfg["skin"]
-    hair = cfg["hair"]
-    beard = (52, 42, 38)
+    """An invented face, painted from soft blobs of light and shadow (no photo)."""
+    skin, hair, beard = cfg["skin"], cfg["hair"], cfg["side_beard"]
     rnd = random.Random(7)
     face = Image.new("RGB", (N, N), skin)
     px = face.load()
+
+    def blob(x, y, cx, cy, rx, ry):
+        return math.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2)
+
     for py in range(N):
         for qx in range(N):
             x, y = unit_of_px(qx, py)
             ax = abs(x)
-            c = shade(skin, 1.0 - 0.3 * max(0.0, ax - 0.3))
-            # Hair: forehead hairline, a little grey at the temples.
-            hairline = 0.64 + 0.1 * min(1.0, ax / 0.5)
-            if y > hairline or (ax > 0.56 and y > 0.18):
-                c = shade(hair, 0.9 + 0.2 * rnd.random())
-                if 0.56 < ax < 0.7 and 0.18 < y < 0.45 and rnd.random() < 0.3:
-                    c = (118, 114, 110)
-            # Eyebrows: thick, slight outward slope.
-            if 0.1 < ax < 0.46 and 0.15 + 0.06 * (ax - 0.1) < y < 0.25 + 0.04 * (ax - 0.1):
-                c = (32, 26, 24)
-            # Eye socket shadow, eyes (dark iris, a sliver of white).
-            if 0.12 < ax < 0.42 and -0.13 < y < 0.1:
-                c = shade(c, 0.88)
-            if 0.16 < ax < 0.38 and -0.05 < y < 0.05:
-                c = (214, 206, 196)
-                if 0.21 < ax < 0.31:
-                    c = (46, 30, 24)
-            # Nose: shadow on one side, nostrils, tip highlight.
-            if 0.04 < x < 0.12 and -0.5 < y < -0.06:
-                c = shade(c, 0.84)
-            if -0.06 < x < 0.04 and -0.42 < y < -0.3:
-                c = shade(skin, 1.06)
-            if 0.05 < ax < 0.14 and -0.55 < y < -0.49:
-                c = shade(skin, 0.6)
-            # Stubble on the cheeks, groomed beard along the jaw + moustache.
-            jaw = -0.62 + 0.55 * max(0.0, ax - 0.35)
-            if y < -0.2 and ax > 0.36 and ax < 0.66:
-                c = mix(c, beard, 0.35)
-            if (y < jaw and ax < 0.64) or (0.17 < ax < 0.66 and y < -0.35 and y < jaw + 0.25):
-                c = mix(beard, shade(beard, 1.4), rnd.random() * 0.4)
-            if ax < 0.3 and -0.64 < y < -0.55:
-                c = mix(beard, shade(beard, 1.3), rnd.random() * 0.3)
-            # Mouth.
-            if ax < 0.17 and -0.73 < y < -0.66:
-                c = (120, 70, 64)
-            if y < -1.15:
-                c = shade(skin, 0.9)
+            k = 1.0 - 0.35 * max(0.0, ax - 0.35)
+            k += 0.10 * blob(x, y, 0, 0.42, 0.35, 0.16) + 0.12 * blob(ax, y, 0.42, -0.24, 0.13, 0.09)
+            k += 0.14 * blob(x, y, -0.02, -0.25, 0.05, 0.24)          # ridge of the nose
+            k -= 0.34 * blob(ax, y, 0.27, 0.07, 0.17, 0.09)            # eye sockets
+            k -= 0.16 * blob(ax, y, 0.27, -0.15, 0.13, 0.04)           # bags
+            k -= 0.22 * blob(x, y, 0.13, -0.3, 0.05, 0.22)             # shadow side of the nose
+            k -= 0.30 * blob(x, y, 0, -0.51, 0.16, 0.035)
+            k -= 0.18 * blob(x, y, 0, 0.2, 0.025, 0.08)                # frown line
+            c = shade(skin, k + rnd.uniform(-0.03, 0.03))
+            # Beard: solid on the jaw, thinning out over the cheeks.
+            edge = -0.66 + 0.75 * max(0.0, ax - 0.22)
+            full = max(0.0, min(1.0, (edge - y) / 0.16 + 0.5))
+            full = max(full, min(1.0, 1.5 * blob(ax, y, 0.12, -0.6, 0.17, 0.05)))
+            c = mix(c, shade(beard, rnd.uniform(0.8, 1.25)), 0.92 * full)
+            # Mouth: dark line, lower lip.
+            if ax < 0.2:
+                c = mix(c, (146, 88, 76), min(1.0, 1.2 * blob(x, y, 0, -0.755, 0.15, 0.04)))
+                if abs(y + 0.705 + 0.05 * ax) < 0.014:
+                    c = (52, 28, 26)
+            # Eyes: heavy lid, off-white, dark iris with a glint.
+            lid = 0.055 - 1.6 * (ax - 0.27) ** 2
+            if 0.16 < ax < 0.39 and -0.04 + 1.2 * (ax - 0.27) ** 2 < y < lid:
+                c = (190, 180, 168)
+                if abs(ax - 0.27) < 0.05:
+                    c = (36, 24, 20)
+                if abs(x - (0.255 if x > 0 else -0.285)) < 0.012 and y > 0.012:
+                    c = (222, 218, 210)
+            elif 0.15 < ax < 0.4 and lid <= y < lid + 0.022:
+                c = (44, 28, 24)
+            # Heavy, low brows.
+            by = 0.17 + 0.14 * (ax - 0.1) - 0.5 * max(0.0, ax - 0.34)
+            if 0.09 < ax < 0.47 and abs(y - by) < 0.045 - 0.05 * max(0.0, ax - 0.3):
+                c = shade((34, 27, 25), rnd.uniform(0.8, 1.3))
+            if y > 0.66 or (ax > 0.58 and y > 0.1):
+                c = shade(hair, rnd.uniform(0.8, 1.2))
+            if y < -1.12:
+                c = shade(skin, 0.8)
             px[qx, py] = c
     return face, skin
 

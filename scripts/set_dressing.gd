@@ -166,6 +166,14 @@ func _dress_room(room: Node3D) -> void:
 	var floor_y: float = room.get_meta("floor_y")
 	var ceil_y: float = float(room.get_meta("ceiling_y")) - 0.24
 	var openings: Dictionary = room.get_meta("openings", {})
+	var floor_index := int(room.get_meta("floor_index", 0))
+	var main_hall := floor_index >= 0 and str(room.name) in ["main_corridor", "ground_lvl_corridor"]
+	if main_hall:
+		# The end wall has a window in it: a painted-on one (night outside), but listed
+		# as an opening so the radiator goes under it and nothing else in front.
+		openings = openings.duplicate(true)
+		var mid := rect.get_center().y
+		(openings["east"] as Array).append({"type": "window", "along0": mid - 0.6, "along1": mid + 0.6})
 	var layer := _room_layer(mat_id)
 	var rng := RandomNumberGenerator.new()
 	var key := "%s/%s" % [room.get_meta("floor_index", 0), room.name]
@@ -203,7 +211,7 @@ func _dress_room(room: Node3D) -> void:
 		for i in rng.randi_range(2, 4):
 			_floor_decal(ctx, "snow_%d" % rng.randi_range(0, 1), rng.randf_range(2.5, 4.5), 1.0)
 		if rng.randf() < 0.7:
-			_wheelie_bin(ctx)
+			_wheelie_bin(ctx, _wall_spot(ctx, 0.5), true)
 		FloorClutter.scatter(ctx, room)
 		return
 
@@ -215,6 +223,8 @@ func _dress_room(room: Node3D) -> void:
 		_wall_decal(ctx, "scuffs", Vector2(rng.randf_range(1.0, 1.8), 0.4), floor_y + 0.2, 0.35)
 
 	_radiators(ctx)
+	if main_hall:
+		_hall_dressing(ctx, floor_index)
 	# Real furniture first (shelves, kitchen run, bathroom fixtures...), so the
 	# smaller dressing below and the floor clutter avoid it via its colliders.
 	RoomFurnish.furnish(ctx, room)
@@ -234,7 +244,8 @@ func _dress_room(room: Node3D) -> void:
 			pass
 		"corridor":
 			if area > 12.0:
-				_extinguisher(ctx)
+				if not main_hall:
+					_extinguisher(ctx)
 				_smoke_detector(ctx)
 			for i in rng.randi_range(2, 3 + int(area / 15.0)):
 				_floor_paper(ctx)
@@ -604,8 +615,147 @@ func _radiators(ctx: Dictionary) -> void:
 			node.add_child(valve)
 
 
-func _extinguisher(ctx: Dictionary) -> void:
-	var spot := _wall_spot(ctx, 0.4)
+## The real hallway's end wall and clutter: window, extinguisher, bin, notices by the
+## doors, a doormat, and on some floors cardboard and shelf boards nobody took out.
+func _hall_dressing(ctx: Dictionary, floor_index: int) -> void:
+	var rect: Rect2 = ctx["rect"]
+	var root: Node3D = ctx["root"]
+	var fy: float = ctx["floor_y"]
+	var layer: int = ctx["layer"]
+	var openings: Dictionary = ctx["openings"]
+	var mid := rect.get_center().y
+	# Own dice, so the rest of the room keeps the layout its seed gave it.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("hall%d" % floor_index)
+
+	var paint := _mat_color("hall_paint", Color(0.8, 0.79, 0.73), 0.45, 0.35)
+	var night := _mat_color("hall_night", Color(0.012, 0.016, 0.026), 0.12, 0.6)
+	var vine := _mat_color("hall_vine", Color(0.07, 0.085, 0.11), 0.35, 0.5)
+	var win := Node3D.new()
+	win.position = _spot_on(rect, "east", mid)["pos"] + Vector3(-0.045, fy + 1.0, 0)   # outer walls carry an extra plaster skin
+	win.rotation.y = -PI * 0.5
+	root.add_child(win)
+	_child_box(win, Vector3(1.1, 2.0, 0.02), Vector3(0, 1.0, 0.01), night, layer)
+	for x in [-0.55, 0.0, 0.55]:
+		_child_box(win, Vector3(0.09, 2.08, 0.07), Vector3(x, 1.0, 0.035), paint, layer)
+	for y in [0.0, 1.32, 2.0]:
+		_child_box(win, Vector3(1.19, 0.09, 0.075), Vector3(0, y, 0.037), paint, layer)
+	_child_box(win, Vector3(1.32, 0.05, 0.16), Vector3(0, -0.06, 0.06), paint, layer)
+	_child_box(win, Vector3(1.36, 0.07, 0.11), Vector3(0, 2.09, 0.05), paint, layer)
+	# Etched curls in the upper panes.
+	for side in [-1.0, 1.0]:
+		for i in 7:
+			var t := float(i) / 6.0
+			var leaf := _child_box(win, Vector3(0.02, 0.13, 0.004),
+				Vector3(side * (0.28 + 0.14 * sin(t * 5.0)), 1.42 + t * 0.46, 0.022), vine, layer)
+			leaf.rotation.z = side * cos(t * 5.0) * 1.1
+
+	_extinguisher(ctx, _spot_on(rect, "east", mid + 1.0))
+	_wheelie_bin(ctx, _spot_on(rect, "east", mid - 1.0), false)
+
+	# Doors: a notice beside each; a doormat in front of one.
+	var paper := _mat_color("hall_paper", Color(0.78, 0.77, 0.72), 0.8, 0.1)
+	var ink := _mat_color("hall_ink", Color(0.3, 0.3, 0.32), 0.8, 0.1)
+	var doors: Array = []
+	for side in ["north", "south"]:
+		for op in openings[side]:
+			if str(op.get("type", "")) == "door":
+				doors.append([side, (float(op["along0"]) + float(op["along1"])) * 0.5])
+	for d in doors:
+		var spot := _spot_on(rect, d[0], float(d[1]) - 1.12)
+		if _blocked(openings, d[0], float(d[1]) - 1.12, -DOOR_CLEAR, false) and rng.randf() < 0.25:
+			continue
+		var note := Node3D.new()
+		note.position = spot["pos"] + Vector3(0, fy + 1.55, 0)
+		note.rotation.y = _yaw_facing(spot["normal"])
+		root.add_child(note)
+		_child_box(note, Vector3(0.21, 0.3, 0.008), Vector3(0, 0, 0.004), paper, layer)
+		for i in 5:
+			_child_box(note, Vector3(0.15 - 0.03 * (i % 2), 0.008, 0.002), Vector3(0, 0.09 - 0.04 * i, 0.009), ink, layer)
+	if not doors.is_empty():
+		var d: Array = doors[rng.randi_range(0, doors.size() - 1)]
+		var spot := _spot_on(rect, d[0], d[1])
+		var mat := Node3D.new()
+		mat.name = "Doormat"
+		mat.position = spot["pos"] + (spot["normal"] as Vector3) * 0.3 + Vector3(0, fy, 0)
+		mat.rotation.y = _yaw_facing(spot["normal"])
+		root.add_child(mat)
+		_half_disc(mat, 0.46, 0.066, _mat_color("mat_rubber", Color(0.035, 0.035, 0.04), 0.7, 0.3), layer)
+		_half_disc(mat, 0.34, 0.071, _mat_color("mat_coir", Color(0.42, 0.31, 0.17), 0.95, 0.05), layer)
+
+	if floor_index % 2 == 1:
+		var at := _wall_spot(ctx, 0.7, true)
+		if not at.is_empty():
+			_cardboard(root, at, fy, layer)
+		at = _wall_spot(ctx, 0.6, true)
+		if not at.is_empty():
+			var white := _mat_color("hall_board", Color(0.82, 0.82, 0.8), 0.4, 0.4)
+			var pile := Node3D.new()
+			pile.name = "ShelfBoards"
+			pile.position = at["pos"] + (at["normal"] as Vector3) * 0.32 + Vector3(0, fy + 0.03, 0)
+			pile.rotation.y = _yaw_facing(at["normal"])
+			root.add_child(pile)
+			for i in 3:
+				_child_box(pile, Vector3(0.8, 0.022, 0.42), Vector3(0.03 * i, 0.03 + 0.04 * i, 0.02 * (i % 2)), white, layer).rotation.y = 0.06 * i
+			_prop_collider(pile, Vector3(0.85, 0.14, 0.45), Vector3(0, 0.07, 0))
+
+
+## Flattened furniture boxes, torn at the bottom, leaning on the wall.
+func _cardboard(root: Node3D, spot: Dictionary, fy: float, layer: int) -> void:
+	var node := Node3D.new()
+	node.name = "Cardboard"
+	node.position = spot["pos"] + Vector3(0, fy + 0.03, 0)
+	node.rotation.y = _yaw_facing(spot["normal"])
+	root.add_child(node)
+	var face := _mat_color("card_a", Color(0.5, 0.39, 0.27), 0.92, 0.08)
+	var dark := _mat_color("card_b", Color(0.38, 0.29, 0.2), 0.95, 0.05)
+	for c in [[-0.2, 1.75, 0.5, 0.3, face], [0.24, 1.65, 0.34, 0.2, dark], [0.05, 0.75, 0.42, 0.42, face]]:
+		var h: float = c[1]
+		var out: float = c[3]
+		# Foot stands `out` from the wall, top edge rests on it.
+		var lean := asin(out / h)
+		var sheet := _child_box(node, Vector3(c[2], h, 0.07),
+			Vector3(c[0], cos(lean) * h * 0.5, out * 0.5 + 0.05), c[4], layer)
+		sheet.rotation.x = -lean
+		for i in 3:
+			var flap := _child_box(sheet, Vector3(float(c[2]) * 0.3, 0.16, 0.012),
+				Vector3((i - 1) * float(c[2]) * 0.33, -h * 0.5 + 0.09, 0.045), dark if c[4] == face else face, layer)
+			if i == 0 and c[4] == dark:
+				_child_box(sheet, Vector3(0.1, 0.24, 0.004), Vector3(0.08, 0.25, 0.037),
+					_mat_color("hall_paper", Color(0.78, 0.77, 0.72), 0.8, 0.1), layer)   # shipping label
+			flap.rotation = Vector3(-0.35 - 0.1 * i, 0, 0.25 * (i - 1))
+	_prop_collider(node, Vector3(0.95, 1.7, 0.36), Vector3(0, 0.85, 0.2))
+
+
+func _prop_collider(parent: Node3D, size: Vector3, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = pos
+	body.add_child(shape)
+	parent.add_child(body)
+
+
+## Flat half circle at height y, straight edge on local z = 0, round side to +z.
+func _half_disc(parent: Node3D, r: float, y: float, mat: Material, layer: int) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in 10:
+		for a in [-1.0, PI * i / 10.0, PI * (i + 1) / 10.0]:
+			st.add_vertex(Vector3(0, y, 0) if a < 0.0 else Vector3(cos(a) * r, y, sin(a) * r))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.layers = layer
+	parent.add_child(mi)
+
+
+func _extinguisher(ctx: Dictionary, spot: Dictionary = {}) -> void:
+	if spot.is_empty():
+		spot = _wall_spot(ctx, 0.4)
 	if spot.is_empty():
 		return
 	var n: Vector3 = spot["normal"]
@@ -713,8 +863,7 @@ func _mailboxes(ctx: Dictionary) -> void:
 				_child_box(node, Vector3(0.1, 0.035, 0.01), p + Vector3(0, -0.05, 0.072), label, ctx["layer"])
 
 
-func _wheelie_bin(ctx: Dictionary) -> void:
-	var spot := _wall_spot(ctx, 0.5)
+func _wheelie_bin(ctx: Dictionary, spot: Dictionary, outside: bool) -> void:
 	if spot.is_empty():
 		return
 	var rng: RandomNumberGenerator = ctx["rng"]
@@ -723,13 +872,14 @@ func _wheelie_bin(ctx: Dictionary) -> void:
 	node.position = (spot["pos"] as Vector3) + n * 0.42 + Vector3(0, float(ctx["floor_y"]), 0)
 	node.rotation.y = _yaw_facing(n) + rng.randf_range(-0.2, 0.2)
 	(ctx["root"] as Node3D).add_child(node)
-	var col: Color = [Color(0.1, 0.25, 0.14), Color(0.08, 0.08, 0.09), Color(0.12, 0.2, 0.42)][rng.randi_range(0, 2)]
+	var col: Color = [Color(0.1, 0.25, 0.14), Color(0.08, 0.08, 0.09), Color(0.12, 0.2, 0.42)][rng.randi_range(0, 2) if outside else 1]
 	var m := _mat_color("wbin_%s" % col.to_html(), col, 0.5, 0.35)
 	_child_box(node, Vector3(0.58, 0.95, 0.7), Vector3(0, 0.52, 0), m, ctx["layer"])
 	_child_box(node, Vector3(0.62, 0.05, 0.76), Vector3(0, 1.02, 0.01), m, ctx["layer"])
-	# Snow cap on the lid.
-	_child_box(node, Vector3(0.56, 0.04, 0.68), Vector3(0, 1.065, 0.01),
-		_mat_color("snow", Color(0.86, 0.9, 0.96), 0.7, 0.3), ctx["layer"])
+	if outside:
+		# Snow cap on the lid.
+		_child_box(node, Vector3(0.56, 0.04, 0.68), Vector3(0, 1.065, 0.01),
+			_mat_color("snow", Color(0.86, 0.9, 0.96), 0.7, 0.3), ctx["layer"])
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var bs := BoxShape3D.new()

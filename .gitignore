@@ -24,3 +24,7 @@ assets/ui/intro/arbes_productions*
 
 # local screenshot output
 .shots/
+
+# Made from the "Characters PSX" pack: fine inside the built game, but its license
+# forbids re-uploading the models, even modified. Bake with tools/make_bodies.gd.
+assets/characters/looks/*_pack.*

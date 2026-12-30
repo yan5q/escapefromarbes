@@ -1,5 +1,12 @@
 # Co je nového
 
+## 30. 12. 2026: Postavy a chodby
+
+- **Postavy v PSX stylu:** Petr, Patrik, Mario a Mr. T mají nová těla, oblečení a vlasy. Petr má duhovou čepici s vrtulí kšiltem dopředu, Patrik nový obličej.
+- Modely z balíčku „Characters PSX“ licence nedovoluje dávat do repa. Bez nich hra použije naše vlastní těla; postup je v `assets/characters/ATTRIBUTION.md`.
+- **Užší chodby:** hlavní 3 m místo 4,3 m, východní 2,9 m místo 5,2 m. Pokoje do ulice jsou o to hlubší, pokoj 5 je menší.
+- **Chodba podle fotky:** okno s radiátorem na konci, popelnice, hasicí přístroj, cedule u dveří, rohožka, kartony a hlubší rámy dveří.
+
 ## 30. 12. 2026: Rozhovory a questy
 
 - **Rozhovory:** kamera se otočí na toho, kdo mluví, a přiblíží mu obličej. Okno vyskočí a text se pomalu píše s hlasem postavy.
