@@ -40,8 +40,9 @@ var _party_lights: Array[OmniLight3D] = []
 ## House music from the speaker: loud in the office, muffled at its door, gone
 ## further off (tools/gen_party_music.py).
 var _music: AudioStreamPlayer3D
-const MUSIC_DB := -9.0
-const MUSIC_NEAR := 2.5     # metres past the office walls where it still leaks out
+var _headless := DisplayServer.get_name() == "headless"
+const MUSIC_DB := -5.0
+const MUSIC_NEAR := 10.0    # metres past the office walls where it still leaks out
 var _party_t := 0.0
 var _following := false
 var _trail: Array[Vector3] = []
@@ -71,12 +72,18 @@ func _music_tick(delta: float, player: Node3D) -> void:
 	elif story._player_floor() == OFFICE_FLOOR:
 		var gap := _office_gap(player.global_position)
 		if gap < MUSIC_NEAR:
-			target = MUSIC_DB - 12.0 - 14.0 * gap / MUSIC_NEAR
-			cutoff = 700.0
+			# Through the door and the walls: the kick and the bass carry.
+			target = MUSIC_DB - 8.0 - 22.0 * gap / MUSIC_NEAR
+			cutoff = 1400.0
 	_music.volume_db = move_toward(_music.volume_db, target, delta * 40.0)
 	_music.attenuation_filter_cutoff_hz = cutoff
 	_music.attenuation_filter_db = -24.0 if cutoff < 20000.0 else 0.0
 	_music.stream_paused = _music.volume_db <= -79.0
+	# play() from _dress_office can be dropped (the loading screen holds the
+	# scene disabled while the level is built): start it whenever it should
+	# be heard and isn't.
+	if not _music.stream_paused and not _music.playing and not _headless:
+		_music.play()
 
 
 ## How far the point is from the office's floor rectangle (0 inside).
@@ -120,12 +127,12 @@ func _dress_office() -> void:
 		_music.stream = wav
 	_music.bus = "SFX"
 	_music.position = c + Vector3(-1.9, 0.6, 3.5)
-	_music.unit_size = 4.0
-	_music.max_distance = 14.0
+	_music.unit_size = 6.0
+	_music.max_distance = 0.0   # no hard cut-off: _music_tick sets the level
 	_music.volume_db = -80.0
 	_music.attenuation_filter_db = 0.0
 	root.add_child(_music)
-	if wav and not DisplayServer.get_name() == "headless":
+	if wav and not _headless:
 		_music.play()
 	# Coloured party lights that slowly cycle; they're the room's only light.
 	for i in 3:

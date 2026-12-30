@@ -72,7 +72,7 @@ func _run() -> void:
 		"mario in room_9, 2nd floor " + str(mq.npc.global_position))
 	_check(mq._deck != Vector3.ZERO, "deck found " + str(mq._deck))
 
-	# Party music: only in the office, muffled just outside, silent elsewhere.
+	# Party music: loud in the office, muffled down the corridor, silent elsewhere.
 	var pl: CharacterBody3D = story._player
 	pl.set_physics_process(false)
 	var oc: Vector3 = story._room_center(2, "room_9")
@@ -81,7 +81,10 @@ func _run() -> void:
 	_check(mq._music.volume_db > -12.0, "music loud in the office %.1f dB" % mq._music.volume_db)
 	pl.global_position = Vector3(13.6, 9.65, 30.0)
 	await create_timer(2.5).timeout
-	_check(mq._music.volume_db <= -79.0, "music silent down the corridor %.1f dB" % mq._music.volume_db)
+	_check(mq._music.volume_db < -20.0 and mq._music.volume_db > -79.0, "music faint down the corridor %.1f dB" % mq._music.volume_db)
+	pl.global_position = Vector3(oc.x, 9.65, 20.0)
+	await create_timer(2.5).timeout
+	_check(mq._music.volume_db <= -79.0, "music silent at the far end %.1f dB" % mq._music.volume_db)
 	pl.global_position = Vector3(oc.x, 0.05, oc.z)
 	await create_timer(2.5).timeout
 	_check(mq._music.volume_db <= -79.0, "music silent on the ground floor %.1f dB" % mq._music.volume_db)

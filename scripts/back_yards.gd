@@ -29,6 +29,7 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 	var y := foot_y + SchoolCourt.LEVEL
 	var h := ArbesStreets.EAVES - SchoolCourt.LEVEL
 	var st := SurfaceTool.new()
+	var atlas := ArbesStreets.Atlas.new()
 	# Backs of the row, then the two wings standing out from it, faces left to right.
 	for f in [
 		[Vector2(-11.6, 19.0), Vector2(-15.0, 19.0), 1], [Vector2(-15.1, 19.0), Vector2(-17.0, 19.0), 1],
@@ -37,7 +38,8 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 		[Vector2(-2.4, 19.0), Vector2(-2.4, 8.5), 3], [Vector2(-2.4, 8.5), Vector2(-11.6, 8.5), 3], [Vector2(-11.6, 8.5), Vector2(-11.6, 19.0), 3],
 		[Vector2(-17.0, 19.0), Vector2(-17.0, 13.0), 1], [Vector2(-17.0, 13.0), Vector2(-20.4, 13.0), 1], [Vector2(-20.4, 13.0), Vector2(-20.4, 19.0), 1],
 	]:
-		st.append_from(_back((f[0] as Vector2).distance_to(f[1]), h, f[2]), 0, ArbesStreets._frame(f[0], f[1], y))
+		atlas.xf = ArbesStreets._frame(f[0], f[1], y)
+		st.append_from(_back((f[0] as Vector2).distance_to(f[1]), h, f[2], atlas), 0, atlas.xf)
 	var p := ArbesStreets.Paint.new()
 	_hip(p, Rect2(-11.6, 8.5, 9.2, 10.5), y + h, 3.4)
 	_hip(p, Rect2(-20.4, 13.0, 3.4, 6.0), y + h, 2.2)
@@ -45,10 +47,13 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 	_lift(p, Rect2(-17.0, 14.6, 1.6, 2.2), y, h - 2.0)
 	_shed(p, y)
 	var sprites: Array = []
-	_gardens(p, y, foot_y + 1.795, sprites)
+	var cut := ArbesStreets.Cutout.new()
+	_gardens(p, y, foot_y + 1.795, sprites, cut)
 	_annex_roof(p)
 	st.append_from(p.st.commit(), 0, Transform3D.IDENTITY)
 	ArbesStreets._place(root, "BackYards", st.commit(), foot_y, 0.05, layers)
+	ArbesStreets._place(root, "BackYardsAtlas", atlas.st.commit(), foot_y, 0.05, layers)
+	cut.place(root, "GardenRails", layers)
 	OsmCity.plant_sprites(root, sprites, layers)
 	_garden_body(root, foot_y + 1.795)
 	# The one bulb of the courtyard, over the stairwell door.
@@ -75,30 +80,20 @@ static func _garden_body(root: Node3D, high: float) -> void:
 
 
 ## Plain rear wall: patched plaster, small windows, bars on the lowest ones.
-static func _back(len: float, h: float, bays: int) -> ArrayMesh:
+static func _back(len: float, h: float, bays: int, atlas: ArbesStreets.Atlas) -> ArrayMesh:
 	var p := ArbesStreets.Paint.new()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(len * 977.0) + bays
 	p.rect(PLASTER, 0.0, len, 0.0, h, -0.1, 0.14)
 	p.rect(PLASTER.darkened(0.35), 0.0, len, 0.0, 0.8, 0.14, 0.18)
-	for i in int(len * 1.6):
-		var x := rng.randf_range(0.0, maxf(len - 1.6, 0.1))
-		var y := rng.randf_range(0.8, h - 2.0)
-		p.rect(PLASTER.darkened(rng.randf_range(0.03, 0.14)), x, minf(x + rng.randf_range(0.5, 1.6), len), y, y + rng.randf_range(0.3, 1.8), 0.14, 0.143 + i * 0.0003)
 	p.rect(TRIM, 0.0, len, h - 0.25, h, 0.14, 0.4)
 	p.rect(STEEL.darkened(0.3), len - 0.28, len - 0.16, 0.2, h, 0.14, 0.27)
 	var bay := len / bays
 	for i in bays:
-		var cx := bay * (i + 0.5)
-		var w := minf(1.1, bay * 0.55)
 		var f := 0
 		while f * 3.7 + 3.2 < h:
-			var y := f * 3.7 + 1.15
-			ArbesStreets._window(p, cx, y, w, 1.75, 0.14, false, rng.randf() < 0.14, TRIM)
-			if f == 0:
-				for k in 6:
-					var bx := cx - w * 0.5 + w * k / 5.0
-					p.rect(Color(0.08, 0.08, 0.08), bx - 0.015, bx + 0.015, y, y + 1.75, 0.3, 0.33)
+			# Window, sill and the bars on the lowest ones: the facade atlas.
+			atlas.quad("back_bars" if f == 0 else "back", bay * i, bay * (i + 1), f * 3.7, f * 3.7 + 3.7, 0.145, rng.randf() < 0.14)
 			f += 1
 	return p.st.commit()
 
@@ -143,7 +138,7 @@ static func _shed(p: ArbesStreets.Paint, y: float) -> void:
 	p.rect(ArbesStreets.GLASS, -9.3, -8.3, y + 1.0, y + 1.9, 3.7, 3.8, true)
 
 
-static func _gardens(p: ArbesStreets.Paint, low: float, high: float, sprites: Array) -> void:
+static func _gardens(p: ArbesStreets.Paint, low: float, high: float, sprites: Array, cut: ArbesStreets.Cutout) -> void:
 	# Trodden snow and rubble dust on the low ground round the school's court.
 	ArbesPark._flat(p, Color(0.4, 0.4, 0.42), [Vector2(-33.0, 12.0), Vector2(-30.0, 27.0), Vector2(6.4, 27.0), Vector2(STRIP_X, 18.6), Vector2(STRIP_X, STRIP_Z), Vector2(32.0, STRIP_Z), Vector2(32.0, -46.0), Vector2(-16.0, -46.0)], low + 0.002)
 	# The neat strip beside the annex, up on the yard's level.
@@ -178,16 +173,10 @@ static func _gardens(p: ArbesStreets.Paint, low: float, high: float, sprites: Ar
 	# Low green rails across the strip.
 	var iron := Color(0.07, 0.14, 0.09)
 	for z in RAILS_Z:
-		for k in 15:
-			var x := STRIP_X + 0.3 + k * 0.29
-			if x > GATE.x - 0.05 and x < GATE.y + 0.05:
-				continue
-			ArbesPark._block(p, high, Vector2(x, z), 0.0, Vector3(0.03, 0.8, 0.03), iron, 0.0)
 		for x in [GATE.x, GATE.y]:     # gate posts
 			ArbesPark._block(p, high, Vector2(x, z), 0.0, Vector3(0.07, 0.95, 0.07), iron, 0.0)
-		for h in [0.25, 0.75]:
-			for run in [Vector2(STRIP_X + 0.2, GATE.x), Vector2(GATE.y, 9.1)]:
-				ArbesPark._block(p, high, Vector2((run.x + run.y) * 0.5, z), 0.0, Vector3(run.y - run.x, 0.04, 0.04), iron, h)
+		for run in [Vector2(STRIP_X + 0.2, GATE.x), Vector2(GATE.y, 9.1)]:
+			cut.run(ArbesStreets.Cutout.GARDEN, Vector3(run.x, high, z), Vector3(run.y, high, z), 0.8)
 	_plants(p, high, sprites)
 	# Bare bushes and rubbish under the walls.
 	for i in 14:

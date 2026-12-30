@@ -153,8 +153,8 @@ static func _arch_band(kit: Kit, mat: Material, cx: float, spring: float, r: flo
 
 static func _disc(cx: float, cy: float, r: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	for i in 20:
-		out.append(Vector2(cx, cy) + Vector2.from_angle(TAU * i / 20.0) * r)
+	for i in 8:
+		out.append(Vector2(cx, cy) + Vector2.from_angle(TAU * i / 8.0) * r)
 	return out
 
 

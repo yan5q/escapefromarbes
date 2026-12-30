@@ -55,11 +55,13 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 	holder.add_child(body)
 	var st := SurfaceTool.new()
 	_carriageway(st, holder, body)
-	_back_walls(st)
+	var atlas := ArbesStreets.Atlas.new()
+	_back_walls(st, atlas)
 	_ground(st)
 	_garden(st, holder, body, layers)
 	_things(st, holder, body, layers)
 	ArbesStreets._place(holder, "Court", st.commit(), foot_y, 0.08, layers)
+	ArbesStreets._place(holder, "CourtAtlas", atlas.st.commit(), foot_y, 0.08, layers)
 	# Floor of the court, stopping at the back wall.
 	ArbesStreets._shape(body, Vector3(56.0, 0.3, 36.5), Transform3D(Basis(), Vector3(38.0, LEVEL - 0.15, BACK_Z - 18.25)))
 	for i in EDGE.size() - 1:
@@ -123,14 +125,15 @@ static func _carriageway(st: SurfaceTool, holder: Node3D, body: StaticBody3D) ->
 
 ## The court side is plainer than the street: cream walls, five even rows of
 ## white windows between flat pilasters, a tiled roof straight on the eaves.
-static func _back_walls(st: SurfaceTool) -> void:
+static func _back_walls(st: SurfaceTool, atlas: ArbesStreets.Atlas) -> void:
 	for w in [
 		[Vector2(64.6, -20.45), Vector2(21.0, -21.4), 15, Vector2(0.4, 4.3)],
 		[Vector2(21.0, -21.4), Vector2(20.5, -23.6), 0, Vector2.ZERO], [Vector2(20.5, -23.6), Vector2(17.0, -22.9), 1, Vector2.ZERO],
 		[Vector2(17.0, -22.9), Vector2(11.7, -49.9), 10, Vector2.ZERO], [Vector2(11.7, -49.9), Vector2(19.6, -51.5), 3, Vector2.ZERO],
 		[Vector2(19.6, -51.5), Vector2(32.4, -83.0), 12, Vector2.ZERO],
 	]:
-		st.append_from(_court_wall((w[0] as Vector2).distance_to(w[1]), w[2], w[3]), 0, ArbesStreets._frame(w[0], w[1], LEVEL))
+		atlas.xf = ArbesStreets._frame(w[0], w[1], LEVEL)
+		st.append_from(_court_wall((w[0] as Vector2).distance_to(w[1]), w[2], w[3], atlas), 0, atlas.xf)
 	# Roof of the street wing on this side, its brick chimneys and aerials.
 	var p := ArbesStreets.Paint.new()
 	var eave := ArbesStreets.EAVES
@@ -147,7 +150,7 @@ static func _back_walls(st: SurfaceTool) -> void:
 
 
 ## `gap` is an opening at the foot of the wall, 3.3 m high (the carriageway).
-static func _court_wall(len: float, bays: int, gap: Vector2) -> ArrayMesh:
+static func _court_wall(len: float, bays: int, gap: Vector2, atlas: ArbesStreets.Atlas) -> ArrayMesh:
 	var p := ArbesStreets.Paint.new()
 	var h := ArbesStreets.EAVES - LEVEL
 	var row := h / 5.0
@@ -159,10 +162,6 @@ static func _court_wall(len: float, bays: int, gap: Vector2) -> ArrayMesh:
 	for run in ([[0.0, gap.x], [gap.y, len]] if gap.y > 0.0 else [[0.0, len]]):
 		p.rect(wall, run[0], run[1], 0.0, 3.3, -0.2, z)
 		p.rect(wall.darkened(0.3), run[0], run[1], 0.0, 0.7, z, z + 0.07)
-		var y := 0.8
-		while y < 3.2:      # ashlar joints on the ground floor
-			p.rect(light.darkened(0.04), run[0], run[1], y, y + 0.44, z, z + 0.03)
-			y += 0.5
 	p.rect(wall, 0.0, len, 3.3, h, -0.2, z)
 	if gap.y > 0.0:
 		p.rect(light, gap.x - 0.25, gap.y + 0.25, 3.3, 3.62, z, z + 0.14)
@@ -172,19 +171,14 @@ static func _court_wall(len: float, bays: int, gap: Vector2) -> ArrayMesh:
 		p.rect(light, 0.0, len, f * row - 0.32, f * row - 0.04, z, z + 0.26)
 	p.rect(light, 0.0, len, h - 0.4, h, z, z + 0.36)
 	if bays > 0:
+		# Pilasters, windows and sills are painted in the facade atlas.
 		var bay := len / bays
-		for i in bays + 1:      # pilasters through the middle floors
-			var x := clampf(i * bay, 0.24, len - 0.24)
-			p.rect(light, x - 0.24, x + 0.24, row, h - 0.4, z, z + 0.1)
 		for i in bays:
 			var cx := bay * (i + 0.5)
 			for f in 5:
 				if f == 0 and (cx < gap.y + 0.9 or i == DOOR_BAY and gap.y > 0.0):
 					continue
-				var lit := rng.randf() < 0.05
-				ArbesStreets._window(p, cx, f * row + 1.2, minf(1.3, bay * 0.5), 2.15 if f < 4 else 1.95, z, false, lit, light)
-				if f == 1 or f == 2:   # sunk panel under the sill
-					p.rect(wall.darkened(0.07), cx - 0.6, cx + 0.6, f * row + 0.15, f * row + 0.85, z, z + 0.02)
+				atlas.quad("court", bay * i, bay * (i + 1), f * row + (0.7 if f == 0 else 0.0), (f + 1) * row - (0.4 if f == 4 else 0.0), z + 0.005, rng.randf() < 0.05)
 	p.rect(Color(0.66, 0.52, 0.4), len - 0.3, len - 0.17, 0.2, h, z, z + 0.24)
 	return p.st.commit()
 
@@ -275,16 +269,13 @@ static func _garden(st: SurfaceTool, holder: Node3D, body: StaticBody3D, layers:
 		_solid(body, t, Vector3(0.6, 3.0, 0.6))
 	# Grey picket fence all round (a gap on the school's side), a tall hedge
 	# inside it towards the parked cars.
-	var picket := Color(0.42, 0.43, 0.44)
+	var cut := ArbesStreets.Cutout.new()
 	for e in [[Vector2(x0, z0), Vector2(x1, z0)], [Vector2(x0, z0), Vector2(x0, z1)], [Vector2(x1, z0), Vector2(x1, z1)],
 			[Vector2(x0, z1), Vector2(42.6, z1)], [Vector2(45.2, z1), Vector2(x1, z1)]]:
 		var a: Vector2 = e[0]
 		var b: Vector2 = e[1]
 		var d := (b - a).normalized()
-		for h in [0.25, 0.8]:
-			ArbesPark._block(p, LEVEL, (a + b) * 0.5, d.angle(), Vector3(a.distance_to(b), 0.07, 0.04), picket.darkened(0.2), h)
-		for i in int(a.distance_to(b) / 0.24):
-			ArbesPark._block(p, LEVEL, a + d * (0.12 + i * 0.24), d.angle(), Vector3(0.11, 1.05, 0.03), picket, 0.0)
+		cut.run(ArbesStreets.Cutout.PICKET, Vector3(a.x, LEVEL, a.y), Vector3(b.x, LEVEL, b.y), 1.05)
 		_solid(body, (a + b) * 0.5, Vector3(a.distance_to(b), 1.2, 0.2), d.angle())
 	for h in [[Vector2(40.0, z0 + 0.8), 19.0, 0.0], [Vector2(x0 + 0.8, -38.0), 15.0, PI * 0.5]]:
 		ArbesPark._block(p, LEVEL, h[0], h[2], Vector3(h[1], 1.95, 1.0), Color(0.12, 0.2, 0.1), 0.0)
@@ -297,6 +288,7 @@ static func _garden(st: SurfaceTool, holder: Node3D, body: StaticBody3D, layers:
 		ArbesPark._lamp(p, holder, LEVEL, q, layers)
 		_solid(body, q, Vector3(0.2, 3.5, 0.2))
 	st.append_from(p.st.commit(), 0, Transform3D.IDENTITY)
+	cut.place(holder, "CourtFence", layers)
 
 
 static func _things(st: SurfaceTool, holder: Node3D, body: StaticBody3D, layers: int) -> void:
