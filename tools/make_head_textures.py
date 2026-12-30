@@ -72,6 +72,20 @@ CHARACTERS = {
         "hair_back_y": -0.55,
         "neck_from": -1.1,
     },
+    "honza": {
+        "photo": "honza_front.png",
+        "eyes": [(510, 652), (915, 594)],
+        "chin_y": 1425,
+        "head_oval": (0.6, 1.2, -0.1),
+        "jaw": (-0.12, 0.47, 0.82),
+        "skin": (198, 138, 116),   # the cheeks are half rim light
+        "wb": (0.9, 1.02, 1.02),
+        "color": 0.95,
+        "hair": (104, 80, 48),
+        "hair_side_y": 0.05,
+        "hair_back_y": -0.7,
+        "neck_from": -1.06,
+    },
 }
 
 
@@ -129,7 +143,7 @@ def front_from_photo(cfg):
             v = int((FRONT_TOP - sy) / (FRONT_TOP - FRONT_BOTTOM) * N)
             samples.append(px[u, v])
     # 2nd-brightest sample: skips the shadow side and the specular hotspot.
-    skin = sorted(samples, key=lambda c: sum(c))[-2]
+    skin = cfg.get("skin") or sorted(samples, key=lambda c: sum(c))[-2]
     for qx, py in backdrop:
         _, y = unit_of_px(qx, py)
         px[qx, py] = shade(cfg["hair"], 1.0) if y > cfg["hair_side_y"] - 0.15 else shade(skin, 0.82)

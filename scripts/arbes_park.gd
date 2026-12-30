@@ -26,7 +26,11 @@ const STONE := Color(0.72, 0.69, 0.62)
 
 ## Trees from the map data that don't stand on a path, the lawn or the statue,
 ## plus the thick belt round the edge.
+static var _trees: Array = []
+
 static func trees() -> Array:
+	if not _trees.is_empty():
+		return _trees
 	var out: Array = []
 	var all: Array = OsmCity.data().get("square_trees", []).duplicate()
 	for q in [[2.0, 70.5], [19.0, 67.8], [35.0, 68.3], [63.0, 68.2], [71.0, 77.5], [79.0, 72.5], [81.5, 84.0], [60.0, 95.0],
@@ -41,6 +45,23 @@ static func trees() -> Array:
 					ok = false
 		if ok:
 			out.append(q)
+	# Between them, wherever the lawn still has 3.6 m of room.
+	var lawn := PackedVector2Array(EDGE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1840
+	for i in 500:
+		if out.size() >= 85:
+			break
+		var p := Vector2(rng.randf_range(-20.0, 88.0), rng.randf_range(65.0, 122.0))
+		if not Geometry2D.is_point_in_polygon(p, lawn) or p.distance_to(CENTRE) < RING_R + 3.5 or p.distance_to(STATUE) < 6.0:
+			continue
+		var free := out.all(func(q): return p.distance_to(Vector2(q[0], q[1])) > 3.6)
+		for path in PATHS:
+			for k in (path as Array).size() - 1:
+				free = free and Geometry2D.get_closest_point_to_segment(p, path[k], path[k + 1]).distance_to(p) > 2.8
+		if free:
+			out.append([p.x, p.y])
+	_trees = out
 	return out
 
 

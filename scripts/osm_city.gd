@@ -455,6 +455,10 @@ static func plant_sprites(parent: Node3D, items: Array, layers: int = 1) -> Mesh
 	return mi
 
 
+## Columns of tree_sprites.png (tools/gen_tree_sprite.py): [share in %, height from, to].
+const TREES := [[17, 10.0, 13.5], [15, 9.0, 12.5], [10, 13.0, 17.0], [15, 9.0, 12.5], [15, 6.0, 12.0], [10, 9.0, 12.5], [8, 8.0, 10.5], [10, 4.0, 5.5]]
+
+
 static func sprite_trees(parent: Node3D, foot_y: float, pts: Array, layers: int = 1) -> MeshInstance3D:
 	if pts.is_empty():
 		return null
@@ -464,15 +468,22 @@ static func sprite_trees(parent: Node3D, foot_y: float, pts: Array, layers: int 
 	rng.seed = 4711
 	for p in pts:
 		var c := Vector3(float(p[0]), foot_y, float(p[1]))
-		var h := rng.randf_range(10.0, 13.5)
+		# The same spot always grows the same tree, whoever asks.
+		var roll := absi(hash(Vector2i(roundi(c.x * 10.0), roundi(c.z * 10.0)))) % 100
+		var kind := 0
+		while roll >= int(TREES[kind][0]):
+			roll -= int(TREES[kind][0])
+			kind += 1
+		var h := rng.randf_range(TREES[kind][1], TREES[kind][2])
 		var w := h * 0.5
-		var u0 := 0.0 if rng.randf() < 0.5 else 0.5
+		var u0 := kind / float(TREES.size())
+		var u1 := (kind + 1) / float(TREES.size())
 		var rot := rng.randf() * PI
 		for k in 3:
 			var a := rot + float(k) * PI / 3.0
 			var d := Vector3(cos(a), 0.0, sin(a)) * (w * 0.5)
 			var v := [c - d, c + d, c + d + Vector3(0, h, 0), c - d + Vector3(0, h, 0)]
-			var uv := [Vector2(u0, 1.0), Vector2(u0 + 0.5, 1.0), Vector2(u0 + 0.5, 0.0), Vector2(u0, 0.0)]
+			var uv := [Vector2(u0, 1.0), Vector2(u1, 1.0), Vector2(u1, 0.0), Vector2(u0, 0.0)]
 			for i in [0, 1, 2, 0, 2, 3]:
 				st.set_normal(Vector3.UP)
 				st.set_uv(uv[i])

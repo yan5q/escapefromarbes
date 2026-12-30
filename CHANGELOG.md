@@ -2,7 +2,17 @@
 
 ## 30. 12. 2026: Opravy
 
-- **Šroubovák:** Patrik jde oslovit, ať míříš na kteroukoli část těla, a i bez zastávky v ThinkHome ti řekne, ve kterém šuplíku šroubovák je. Na dveře kanceláře ho stačí mít u sebe, nemusí být vybraný.
+- **Útěk ze sklepa:** jakmile přehodíš páku hodin, něco vyjde ze tmy a jde přesně tvojí cestou až do 3. patra. Bezpečno je ve tvojí kanceláři. Když tě chytí, stojíš znovu u hodin (`scripts/cellar_dread.gd`, `tools/chase_test.gd`).
+- **Honíčka naplno:** netvor zařve (skutečné nahrávky, CC0), rozběhne se s rukama napřaženýma po tobě, na obrazovce je RUN, do kanceláře vede červené světlo, lampy za ním praskají, duní bubny, buší ti srdce a obraz rudne. Ve druhé kapitole je roztrhaný: maso, střeva, kosti, oko na nervu, krev za ním (`tools/gen_gore_texture.py`).
+- **Honza:** první noc, když jdeš nahoru se šroubovákem, tě na schodech předběhne bosý, v kraťasech a s ručníkem kolem krku, strčí do tebe, zasměje se a zamkne se ve sprše (`scripts/honza.gd`, `tools/honza_test.gd`).
+- **Sklep:** kroky za zády, šepot beze slov, pavouk a postava na konci světla mnohem častěji než nahoře. První lekačka je nová: baterka zhasne, něco k tobě ve tmě doběhne a pak ho máš před obličejem.
+- **Patrik** leží na zemi jako tělo: ruka za hlavou, koleno do strany, dech se mu na dlouho zastaví. Když se nedíváš, otočí hlavu k tobě (`scripts/sleep_pose.gd`).
+- **Kuchyňka** v každém patře je opravdu kuchyňka: linka, lednice, mikrovlnka, stůl.
+- **Zpráva v mobilu** ukáže vpravo nahoře P a po otevření rovnou nejnovější zprávu.
+- **Petr** tě pro šroubovák pošle rovnou za Patrikem do Durgo Aqua.
+- **Stromy:** v parku je jich dvakrát víc a osm druhů, od topolu po zasněžený smrk (`tools/gen_tree_sprite.py`).
+- **Opravené chyby:** průhled ven uprostřed sklepní chodby, baterka nesvítící pod střechou, smetí visící ve vzduchu nad schody, rám dveří trčící z podesty, Mariovy nohy v schodech, přeplněné malé kanceláře.
+- **Šroubovák:** Patrik jde oslovit, ať míříš na kteroukoli část těla, a řekne ti, ve kterém šuplíku šroubovák je. Na dveře kanceláře ho stačí mít u sebe, nemusí být vybraný.
 - **Práce rukama:** místo pouhého E si věci uděláš sám, zblízka: rozřízneš pásku na krabici s plechovkami, zapojíš kabel do blikajícího portu, vyťukáš kód na dveřích GRINDSETu, prohrabeš Patrikův šuplík, namotáš šňůru vysavače a zapáčíš šroubovák do dveří. Myš nebo WASD, stisk LMB nebo E, Q odejde (`scripts/hand_game.gd`).
 - **Věci z questů** leží tam, kde dávají smysl: klíče na stolku u gauče, šroubovák v šuplíku, nůž na stole, vysavač u zdi v rozsvícené místnosti. To, co zrovna potřebuješ, jemně svítí, u zaměřovače stojí, co udělá E.
 - **Míň textu na obrazovce:** nahoře už není nic, ani úkol, ani ovládání. Co a kde máš dělat, o kolik pater výš nebo níž to je, i ovládání najdeš v notesu (J), mapa cíl zakroužkuje. Hlášky chodí po jedné, ne tři nad sebou.

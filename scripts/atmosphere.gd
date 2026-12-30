@@ -12,6 +12,7 @@ const LAYER_APARTMENT := 4
 const LAYER_ENTRANCE := 8
 const LAYER_STAIRS := 16
 const LAYER_EXTERIOR := 32
+const LAYER_LID := 1 << 11     # shadow-only lid under the roof: for the moon, never for a torch
 
 func _ready() -> void:
 	_build_environment()
@@ -131,7 +132,7 @@ func _build_lights() -> void:
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # redrawn every frame: one pass, not two
 	# The outer shell alone keeps it out of the rooms: thousands of indoor props
 	# would otherwise be redrawn into its shadow map every frame.
-	moon.shadow_caster_mask = LAYER_EXTERIOR | LAYER_WORLD
+	moon.shadow_caster_mask = LAYER_EXTERIOR | LAYER_WORLD | LAYER_LID
 	moon.light_specular = 0.06
 	# With shadows on, moonlight only reaches interiors through the windows.
 	moon.light_cull_mask = 0xFFFFF

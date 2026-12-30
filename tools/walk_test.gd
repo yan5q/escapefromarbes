@@ -98,6 +98,17 @@ func _run() -> void:
 		print("courtyard -> jump the garden fence: ", p)
 		_check(p.z > 17.0 and p.x > 6.3 and p.y > -1.2, "the garden fence can't be jumped")
 
+	# Nothing from outside hangs in the cellar corridors, and there is somewhere to eat.
+	for g in root.find_children("Vnitroblok", "MeshInstance3D", true, false):
+		var inside := 0
+		for v: Vector3 in g.mesh.get_faces():
+			if v.y < -1.1 and v.x > 16.5 and v.x < 25.5 and v.z > 0.5 and v.z < 46.0:
+				inside += 1
+		_check(inside == 0, "the yard's edge stays out of the cellar")
+	for f in ["Floor_1", "Floor_2", "Floor_3"]:
+		var lit := root.find_children("KitchenLight", "OmniLight3D", true, false).filter(func(l): return str(l.get_path()).contains(f))
+		_check(lit.size() == 1, "%s has a kitchen" % f)
+
 	var pl = get_first_node_in_group("player")
 	_check(InputMap.has_action("sprint") and pl.sprint_speed > pl.walk_speed and pl.sprint_speed < 5.2, "sprint: faster than walking, slower than it was")
 	print("DONE fails=%d" % _fails)

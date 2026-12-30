@@ -123,9 +123,9 @@ const HINTS := {
 		"petr's always on the 2nd floor at night. sablík do senátu. it's on the map.",
 		[2, "room_6b"]],
 	Phase.MET_PETR: [
-		"petr said thinkhome. somebody left tools there.",
-		"thinkhome is on the ground floor, north end of the east hall.",
-		[0, "thinkhome"]],
+		"patrik has a screwdriver. durgo aqua, petr said.",
+		"patrik. 2nd floor, room 5, durgo aqua. asleep on the floor.",
+		[2, "room_5"]],
 	Phase.THINKHOME_DONE: [
 		"no screwdriver here. patrik always has stuff. or ask petr again.",
 		"patrik. 2nd floor, room 5, durgo aqua. asleep on the floor. his grey drawers are by the desk.",
@@ -147,7 +147,7 @@ const HINTS := {
 		"petr. 2nd floor, sablík do senátu. same couch as last time.",
 		[2, "room_6b"]],
 	Phase.CH2_MET_PETR: [
-		"petr's list. it's all in the journal (J).",
+		"petr's list. it's all in the notebook (J).",
 		"stuck? ask petr. he knows this building better than anyone.",
 		[2, "room_6b"]],
 	Phase.CH2_CLOCK_FOUND: [
@@ -157,7 +157,7 @@ const HINTS := {
 }
 ## What Petr says when you come back and ask "what now?".
 const PETR_ADVICE := {
-	Phase.MET_PETR: ["thinkhome. ground floor, end of the east hall. people leave tools there.", [0, "thinkhome"]],
+	Phase.MET_PETR: ["patrik. durgo aqua, room five, down the hall. wake him up, he hoards tools.", [2, "room_5"]],
 	Phase.THINKHOME_DONE: ["no screwdriver? patrik. room five, down the hall. out cold, but he hoards tools.", [2, "room_5"]],
 	Phase.HAS_SCREWDRIVER: ["wedge it by the handle and kick. these doors are older than both of us.", [3, "room_1"]],
 	Phase.CH2_WAKE: ["wait, when did you even get here?", []],
@@ -184,7 +184,7 @@ const SAVE_LABELS := {
 	Phase.READY_TO_SMOKE: "Smoke break",
 	Phase.LOCKED_OUT: "Locked out",
 	Phase.MET_PETR: "Sablík do senátu",
-	Phase.THINKHOME_DONE: "Thinkhome",
+	Phase.THINKHOME_DONE: "Durgo Aqua",
 	Phase.HAS_SCREWDRIVER: "Screwdriver",
 	Phase.HAS_KEYS: "Keys",
 	Phase.CH2_WAKE: "Again",
@@ -266,13 +266,17 @@ func _boot() -> void:
 	_setup_hit_dim()
 	_setup_clocks()
 	_setup_side_quests()
-	_creature = Creature.build(chapter == 1)
+	_creature = Creature.build(chapter == 1, chapter >= 2)
 	_creature.position = CREATURE_PARKED
 	_level.add_child(_creature)
 	_unease = Unease.new()
 	_unease.name = "Unease"
 	_unease.story = self
 	add_child(_unease)
+	_dread = CellarDread.new()
+	_dread.name = "CellarDread"
+	_dread.story = self
+	add_child(_dread)
 	_phone = Phone.new()
 	_phone.name = "Phone"
 	_phone.story = self
@@ -1066,6 +1070,8 @@ func _begin_smoke() -> void:
 
 
 func _update_mr_t_pressure() -> void:
+	if _dread.chasing:
+		return
 	_ensure_mr_t_at_entrance()
 	if not _mr_t_door_toast:
 		_mr_t_door_toast = true
@@ -1922,9 +1928,9 @@ func _run_petr_dialogue(npc: Node) -> void:
 		{"s": "you", "t": "the keys."},
 		{"s": "Petr", "t": "mine? no. i'm not leaving before this deploys. what happened to yours?"},
 		{"s": "you", "t": "mine are locked in. third floor. office."},
-		{"s": "Petr", "t": "screwdriver opens that. try thinkhome. someone left tools."},
+		{"s": "Petr", "t": "screwdriver opens that. patrik has one. durgo aqua, room five, down the hall."},
 		{"s": "you", "t": "...okay."},
-		{"s": "Petr", "t": "screwdriver opens that. try thinkhome. someone left tools."},
+		{"s": "Petr", "t": "screwdriver opens that. patrik has one. durgo aqua, room five, down the hall."},
 		{"s": "you", "t": "...you just said that."},
 		{"s": "Petr", "t": "did i."},
 	])
@@ -2000,9 +2006,9 @@ func _pump_dialogue() -> void:
 		if _petr and _petr.has_method("set_interactable"):
 			_petr.call("set_interactable", true)
 		_set_player_locked(false)
-		_toast("thinkhome... screwdriver... okay")
-		_set_brief("look for a screwdriver — thinkhome, end of the east hall")
-		_mark(0, "thinkhome")
+		_toast("patrik... durgo aqua... screwdriver. okay.")
+		_set_brief("ask patrik for a screwdriver — durgo aqua, 2nd floor, room 5")
+		_mark(2, "room_5")
 		_checkpoint()
 		_pump_dialogue()
 		return
@@ -2338,6 +2344,10 @@ func _spawn_npcs() -> void:
 	_mario.name = "MarioQuest"
 	add_child(_mario)
 	_mario.call("setup", self)
+	var honza := Honza.new()
+	honza.name = "Honza"
+	honza.story = self
+	add_child(honza)
 
 
 func _seat_petr_on_couch() -> void:
@@ -2733,7 +2743,7 @@ func _sync_guidance(delta: float) -> void:
 ## [floor, room] of the current step, or [] when there is nowhere to send you.
 func _guide_target() -> Array:
 	if phase == Phase.MR_T_PRESSURE or phase == Phase.ENDING:
-		return [0, "entrance"]
+		return [3, "room_1"] if _dread.chasing else [0, "entrance"]
 	if phase == Phase.CH2_MET_PETR:
 		return _side_step()[1]
 	return (HINTS[phase][2] as Array) if HINTS.has(phase) else []
@@ -2901,7 +2911,7 @@ func _run_petr_chapter_two(npc: Node) -> void:
 	_queue_lines([
 		{"s": "you", "t": "petr."},
 		{"s": "Petr", "t": "oh hey. what are you doing here? when did you even come in?"},
-		{"s": "you", "t": "...we talked an hour ago. you sent me to thinkhome for a screwdriver."},
+		{"s": "you", "t": "...we talked an hour ago. you sent me to patrik for a screwdriver."},
 		{"s": "Petr", "t": "did i? man, i've been glued to this couch all night. must've been half asleep."},
 		{"s": "you", "t": "what time is it?"},
 		{"s": "Petr", "t": "4:47. says the laptop, says the wall, says everything. timeservers must be down."},
@@ -3152,6 +3162,8 @@ func _side_step() -> Array:
 		Phase.CH2_CLOCK_FOUND:
 			return ["the master clock — basement, far end", [-1, CellarDressing.CLOCK_ROOM]]
 		Phase.MR_T_PRESSURE:
+			if _dread.chasing:
+				return ["RUN. my office, 3rd floor", [3, "room_1"]]
 			return ["4:48 — get out. main door, ground floor", [0, "entrance"]]
 	if phase == Phase.CH2_MET_PETR and _quests and _quests.done_count() >= QuestLog.SIDE_TOTAL:
 		return ["the clocks — ask mario, room 9", [2, "room_9"]]
@@ -3951,6 +3963,10 @@ func _apply_morning(announce: bool) -> void:
 		_toast("4:48. upstairs, every clock ticks over at once.")
 		await get_tree().create_timer(3.0).timeout
 		_toast("...and the street door just opened. someone's in.")
+		await get_tree().create_timer(1.0).timeout
+	else:      # a save from the clock: the player is put there after this
+		await get_tree().create_timer(3.0).timeout
+	_dread.start_chase()
 
 
 func _escape_lines() -> PackedStringArray:
@@ -4061,6 +4077,7 @@ const YARD_WINDOWS := [Vector3(8.71, 0.0, 23.92), Vector3(18.46, 0.0, 23.92)]   
 const CREATURE_PARKED := Vector3(13.0, -60.0, 20.0)
 var _creature: Node3D
 var _unease: Unease
+var _dread: CellarDread
 var _phone: Phone
 
 
@@ -4139,7 +4156,7 @@ func _tape_glitch(duration: float) -> void:
 
 
 func _update_cellar_scares() -> void:
-	if _player == null or _player_floor() != -1 or _scene_lock:
+	if _player == null or _player_floor() != -1 or _scene_lock or _cellar_ghost != null:
 		return
 	if not _scared.has("ghost") and _player_in_room(-1, "west_corridor_south") \
 			and _player.global_position.z < 30.0:
@@ -4151,56 +4168,75 @@ func _update_cellar_scares() -> void:
 		_clock_room_slam()
 
 
-## Basement, heading north to the clock: the flashlight dies for two seconds;
-## when it comes back someone stands at the far end of the corridor. Put the
-## light on them, or wait a moment, and they're gone.
+## Basement, heading north to the clock: someone at the far end, the torch dies,
+## steps run at you in the dark, a breath of silence, and it is in your face.
 func _cellar_ghost_scare() -> void:
 	_torch_cd = 9.0   # no random flicker over the reveal
-	var torch = _player.get("flashlight")
-	var was_on: bool = _player.has_method("is_flashlight_on") and _player.is_flashlight_on()
+	_cellar_ghost = _creature
+	var torch: Node3D = _player.flashlight
+	var was_on: bool = _player.is_flashlight_on()
 	var ga := get_node_or_null("/root/GameAudio")
+	var floor_y := _floor_y_at(-1)
+	_creature.rotation = Vector3.ZERO     # facing south, at you
+	_creature.global_position = Vector3(22.2, floor_y, maxf(_player.global_position.z - 8.0, 9.6))
+	if ga:
+		ga.call("play", "creak", _creature.global_position, 6.0, 0.6)
+	await get_tree().create_timer(1.1).timeout
+	torch.visible = false
+	_creature.position = CREATURE_PARKED
 	if ga:
 		ga.call("play", "switch", _player.global_position, 0.0, 0.7)
-	if torch:
-		torch.visible = false
-	var ghost := _creature
-	ghost.rotation = Vector3.ZERO     # facing south, at you
-	ghost.global_position = Vector3(22.2, _floor_y_at(-1), maxf(_player.global_position.z - 6.5, 9.6))
-	_cellar_ghost = ghost
-	await get_tree().create_timer(2.0).timeout
-	if torch and was_on:
+	await get_tree().create_timer(0.55).timeout
+	for i in 8:
+		if ga:
+			ga.call("play", "step", _player.global_position + Vector3(0, 0, -lerpf(8.0, 0.9, i / 7.0)), 3.0 + i * 1.5, 0.6)
+		await get_tree().create_timer(0.27 - i * 0.022).timeout
+	_dread.whisper(_player.global_position + Vector3(0, 1.6, 0) + _player.global_transform.basis.z * 0.5, 4.0)
+	await get_tree().create_timer(0.7).timeout
+	if not _player_locked and _player_floor() == -1:
+		await _cellar_face(floor_y)
+	_creature.position = CREATURE_PARKED
+	_creature.rotation = Vector3.ZERO
+	await get_tree().create_timer(0.5).timeout
+	if was_on:
 		torch.visible = true
 		_player.hitch_flashlight(0.35)
-	if ga:
-		ga.call("play", "creak", ghost.global_position, 4.0, 0.6)
-	# Stand there until lit up (looked at from within the beam) or 4 s pass.
-	var t := 0.0
-	var lit := 0.0
-	while t < 4.0 and is_instance_valid(ghost):
-		await get_tree().process_frame
-		t += get_process_delta_time()
-		var cam: Camera3D = _player.get_viewport().get_camera_3d()
-		if cam == null:
-			continue
-		var to: Vector3 = (ghost.global_position + Vector3(0, 1.4, 0)) - cam.global_position
-		if (-cam.global_transform.basis.z).dot(to.normalized()) > 0.97:
-			lit += get_process_delta_time()
-		if t > 1.0 and lit > 0.7:
-			if ga and ga.has_method("scare"):
-				ga.call("scare", -2.0)
-			if _player.has_method("add_trauma"):
-				_player.add_trauma(0.6)
-			_tape_glitch(0.7)
-			# It comes at you, and the torch gives out before it arrives.
-			var rush := create_tween()
-			rush.tween_property(ghost, "global_position:z", _player.global_position.z - 1.6, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-			await rush.finished
-			break
-	ghost.position = CREATURE_PARKED
 	_cellar_ghost = null
-	_player.hitch_flashlight(0.25)
 	await get_tree().create_timer(0.6).timeout
 	_toast("...no. no no. there was something there.")
+
+
+## A third of a second of it, lit from under the chin, leaning into the camera.
+func _cellar_face(floor_y: float, it: Node3D = _creature) -> void:
+	var dir := -_player.global_transform.basis.z
+	if _dread._reach(dir, 3.0) < 2.2:
+		dir = -dir      # a wall in front of you: then it is behind you
+	var at := _player.global_position + dir * 1.9
+	it.global_position = Vector3(at.x, floor_y - 0.38, at.z)      # crouching: the skull comes in at eye level
+	it.rotation = Vector3(0.3, atan2(-dir.x, -dir.z), 0)
+	var face := Vector3(_player.global_position.x, floor_y + 1.66, _player.global_position.z) + dir * 0.9
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.86, 0.7)
+	lamp.light_energy = 2.6
+	lamp.omni_range = 3.0
+	lamp.light_cull_mask = Creature.LAYER
+	_level.add_child(lamp)
+	lamp.global_position = face + Vector3(0, -0.5, 0) - dir * 0.4
+	_set_player_locked(true)
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("scare", 4.0)
+	_player.look_toward(face, 0.06)
+	_player.add_trauma(1.0)
+	_tape_glitch(0.4)
+	var tw := create_tween()
+	tw.tween_property(it, "global_position", it.global_position - dir * 0.22, 0.12).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lamp, "light_energy", 0.4, 0.04)
+	tw.tween_property(lamp, "light_energy", 3.0, 0.04)
+	tw.tween_interval(0.14)
+	await tw.finished
+	lamp.queue_free()
+	_set_player_locked(false)
 
 
 func _floor_y_at(floor_i: int) -> float:

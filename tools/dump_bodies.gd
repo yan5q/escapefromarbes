@@ -8,7 +8,7 @@ extends SceneTree
 func _init() -> void:
 	var looks := CharacterLook._looks()
 	for id in looks:
-		var kit := "casual" if id in ["petr", "mario"] else "suit"
+		var kit := "casual" if id in ["petr", "mario", "honza"] else "suit"
 		var scene := (load("res://assets/characters/models/%s.glb" % kit) as PackedScene).instantiate()
 		var head := scene.find_children("*_Head", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var xf := CharacterLook._xform_to(CharacterLook._find_skeleton(scene), scene)

@@ -158,6 +158,7 @@ func set_idle_mode(mode: String) -> void:
 	_reset_pose_offsets()
 	# Sleeping / typing NPCs keep their heads down.
 	set_head_look(mode != "sleep" and mode != "type")
+	_set_asleep(mode == "sleep")
 	match mode:
 		"sit", "type":
 			_apply_sit_pose()
@@ -733,20 +734,22 @@ func _start_party_idle() -> void:
 	)
 
 
-func _start_sleep_idle() -> void:
-	_idle_tween = create_tween()
-	_idle_tween.set_loops()
-	_idle_tween.tween_interval(2.8)
-	_idle_tween.tween_callback(func ():
-		if _crumpled or _visual == null:
-			return
-		# Tiny restless shift while sprawled.
-		if _rng.randf() < 0.25:
-			var tw := create_tween()
-			var yaw0 := _visual.rotation_degrees.y
-			tw.tween_property(_visual, "rotation_degrees:y", yaw0 + _rng.randf_range(-3.0, 3.0), 0.55)
-			tw.tween_property(_visual, "rotation_degrees:y", yaw0, 0.7)
-	)
+## Eyes shut for as long as he sleeps.
+func _set_asleep(on: bool) -> void:
+	if _skeleton == null:
+		return
+	var pose := _skeleton.get_node_or_null("SleepPose") as SleepPose
+	if on and pose == null:
+		pose = SleepPose.new()
+		pose.name = "SleepPose"
+		pose.body = self
+		_skeleton.add_child(pose)
+	elif not on and pose:
+		pose.queue_free()
+	var lids := _skeleton.find_child("Blinker", true, false)
+	if lids and lids.get("material"):
+		lids.set_process(not on)
+		lids.get("material").set_shader_parameter("albedo_texture", lids.get("closed_tex") if on else lids.get("open_tex"))
 
 
 func _reset_pose_offsets() -> void:
@@ -777,18 +780,17 @@ func _apply_sit_pose() -> void:
 
 
 func _apply_sleep_pose() -> void:
-	## Quaternius has no lie clip — tip Idle onto its back on the floor.
+	## Quaternius has no lie clip: tip Idle onto its back, SleepPose does the rest.
 	_clear_sit_bone_overrides()
-	_play_clip_group(ANIM_IDLE, true)
+	hold_clip(ANIM_IDLE, 0.0)
 	if _visual:
 		_visual.rotation_degrees.x = SLEEP_PITCH
 		_visual.position.y = SLEEP_Y_LIFT
-		_visual.rotation_degrees.y = _rng.randf_range(-18.0, 18.0)
+		_visual.rotation_degrees.y = 0.0
 	_set_lower_body_visible(true)
 	_set_feet_visible(true)
 	# On the back the body stretches from the feet (origin) towards -Z.
 	_reshape_collision(Vector3(0.9, 0.5, sprite_height + 0.1), 0.25, -sprite_height * 0.5)
-	_start_sleep_idle()
 
 
 func _hook_sit_bones() -> void:

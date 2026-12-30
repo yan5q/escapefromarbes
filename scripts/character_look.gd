@@ -74,6 +74,13 @@ static func _looks() -> Dictionary:
 			"hair_color": Color8(26, 21, 20),
 			"head_scale": 0.93,
 		},
+		# On his way to the shower: grey tee, red shorts, a towel round the neck, bare feet.
+		"honza": {
+			"outfit": {"sleeve": 0.31, "leg": 0.51, "hem": 0.86, "width": 1.1, "baggy": 1.06, "collar": "towel", "watch": false},
+			"hair": "curly_top",
+			"hair_color": Color8(122, 88, 48),
+			"head_scale": 0.88,
+		},
 	}
 
 

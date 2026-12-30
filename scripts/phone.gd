@@ -1,7 +1,8 @@
 extends Node
 class_name Phone
 
-## The player's phone: it only chimes, the Signal chats wait in the pause menu (P).
+## The player's phone: it chimes and shows a P for a moment, the Signal chats wait
+## in the pause menu (P).
 ## Mum and Petr make it an ordinary night; the unknown number is a person who
 ## can see you. Never say who: the finale does.
 
@@ -27,6 +28,9 @@ var unread: Array = []         # those of them not looked at yet
 var _phase := -1
 var _wait := 0.0
 var _chime: AudioStreamPlayer
+var _cue: HBoxContainer
+var _cue_left := 0.0
+const CUE_SECONDS := 9.0
 
 
 func _ready() -> void:
@@ -35,11 +39,36 @@ func _ready() -> void:
 	_chime.stream = _make_chime()
 	_chime.volume_db = -16.0
 	add_child(_chime)
+	var layer := CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	_cue = HBoxContainer.new()
+	_cue.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_cue.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_cue.offset_left = -28.0
+	_cue.offset_right = -28.0
+	_cue.offset_top = 24.0
+	_cue.add_theme_constant_override("separation", 10)
+	_cue.visible = false
+	layer.add_child(_cue)
+	var key := PanelContainer.new()
+	var cap := _round(Color(0.08, 0.08, 0.09, 0.85), 5)
+	cap.border_color = PixelUI.C_TEXT
+	cap.set_border_width_all(2)
+	cap.content_margin_left = 9
+	cap.content_margin_right = 9
+	key.add_theme_stylebox_override("panel", cap)
+	key.add_child(_text("P", 2, PixelUI.C_TEXT))
+	_cue.add_child(key)
+	_cue.add_child(_text("new message", 2, PixelUI.C_TEXT))
 
 
 func _process(delta: float) -> void:
 	if story == null:
 		return
+	_cue_left = _cue_left - delta if not unread.is_empty() else 0.0
+	_cue.visible = _cue_left > 0.0 and not story._player_locked
+	_cue.modulate.a = clampf(_cue_left, 0.0, 1.0)
 	if story.phase != _phase:
 		_phase = story.phase
 		_wait = 0.0 if inbox.has(_name()) else float(TEXTS.get(_name(), [0.0])[0])
@@ -51,8 +80,7 @@ func _process(delta: float) -> void:
 		inbox.append(_name())
 		unread.append(_name())
 		_chime.play()
-		if inbox.size() == 1:
-			story._toast("my phone. (P)")
+		_cue_left = CUE_SECONDS
 
 
 func _name() -> String:
@@ -93,6 +121,7 @@ func render_into(screen: VBoxContainer, chat := "") -> void:
 		c.queue_free()
 	var all := chats()
 	_open_chat = chat if chat != "" else (all[0] if not all.is_empty() else "")
+	var fresh := unread.duplicate()
 	unread = unread.filter(func(k): return TEXTS[k][1] != _open_chat)
 	screen.add_child(_text("Signal", 3, PixelUI.C_TEXT))
 	if all.is_empty():
@@ -125,6 +154,9 @@ func render_into(screen: VBoxContainer, chat := "") -> void:
 		var bubble := PanelContainer.new()
 		var st := _round(C_BUBBLE, 12)
 		st.set_content_margin_all(9)
+		if fresh.has(k):
+			st.border_color = C_SIGNAL
+			st.set_border_width_all(2)
 		bubble.add_theme_stylebox_override("panel", st)
 		bubble.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var rows := VBoxContainer.new()
@@ -138,6 +170,16 @@ func render_into(screen: VBoxContainer, chat := "") -> void:
 		when.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		rows.add_child(when)
 		screen.add_child(bubble)
+	_scroll_down(screen)
+
+
+## The newest text is the last one: show that end, once the bubbles have their size.
+func _scroll_down(screen: Control) -> void:
+	for i in 2:
+		await get_tree().process_frame
+	var scroll := screen.get_parent() as ScrollContainer
+	if scroll:
+		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 
 
 static func _text(s: String, scale: int, col: Color) -> Label:

@@ -53,7 +53,7 @@ func _calm() -> bool:
 	return story._player != null and not story._player_locked and not story._scene_lock and not story._smoking \
 		and not ph in [story.Phase.INTRO, story.Phase.IN_OFFICE_WORK, story.Phase.SMOKING, story.Phase.MR_T_PRESSURE,
 			story.Phase.CONFRONTATION, story.Phase.BOSS, story.Phase.ENDING, story.Phase.LOOP_RESET] \
-		and story._cellar_ghost == null
+		and story._cellar_ghost == null and story._player_floor() != -1      # down there: CellarDread
 
 
 ## Returns false when the moment isn't right for it.

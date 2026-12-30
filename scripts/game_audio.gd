@@ -24,6 +24,7 @@ const SETS := {
 	"cloth": ["cloth1", "cloth2", "cloth3", "cloth4"],
 	"creak": ["creak1", "creak2", "creak3"],
 	"thud": ["dropLeather"],
+	"flesh": ["chop", "knifeSlice", "knifeSlice2"],
 	"metal": ["metalPot1", "metalPot2", "metalPot3"],
 }
 

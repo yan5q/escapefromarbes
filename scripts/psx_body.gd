@@ -58,6 +58,8 @@ func _build(skin: Skin, to_model: Transform3D, o: Dictionary) -> ArrayMesh:
 			_hood()
 		"shirt":
 			_shirt_collar()
+		"towel":
+			_towel()
 	if bool(o["watch"]):
 		_tube([_x_ring(1.0, 0.525, 0.044), _x_ring(1.0, 0.552, 0.044)], HEX, R_WATCH, false)
 	_st.generate_normals()
@@ -233,6 +235,19 @@ func _hood() -> void:
 		rings.append({"c": Vector3(0, 1.462 + 0.03 * k, 0.045) + Vector3(dir.x * 0.105, 0, dir.z * 0.09),
 			"u": dir * r, "v": Vector3(0, r * 1.1, 0), "w": {"Chest": 1.0}, "t": i / 8.0})
 	_tube(rings, HEX, R_COLLAR, true)
+
+
+## A towel round the neck, both ends hanging down the chest.
+func _towel() -> void:
+	var rings := []
+	var spine := [[0.115, 1.12, 0.178], [0.112, 1.24, 0.182], [0.108, 1.36, 0.176], [0.1, 1.45, 0.135], [0.092, 1.49, 0.06], [0.06, 1.5, -0.03]]
+	for i in 12:
+		var left := i < 6
+		var s: Array = spine[i if left else 11 - i]
+		var flat := smoothstep(1.4, 1.49, float(s[1]))      # over the shoulder it lies down
+		rings.append({"c": Vector3(float(s[0]) * (1.0 if left else -1.0), s[1], s[2]), "u": Vector3(0.05, 0, 0),
+			"v": Vector3(0, 0.014 * flat, 0.012 * (1.0 - flat)), "w": {"Chest": 1.0} if float(s[1]) > 1.3 else {"Torso": 1.0}, "t": i / 11.0})
+	_tube(rings, BOXY, R_COLLAR, true, true)
 
 
 ## Two flared points around the neck, open at the front.

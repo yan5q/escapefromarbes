@@ -38,6 +38,7 @@ func _ready() -> void:
 	light_volumetric_fog_energy = 2.2
 	# Hit every interior visual layer (apartment/corridor/etc.).
 	light_cull_mask = 0xFFFFF
+	shadow_caster_mask = 0xFFFFF & ~Atmosphere.LAYER_LID
 
 
 func hitch(duration: float = 0.25) -> void:

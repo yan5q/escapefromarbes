@@ -280,8 +280,8 @@
       ],
       "type": "closed_door",
       "width": 2.45,
-      "height": 2.65,
-      "note": "stairwell landing double door (white panel texture)"
+      "height": 2.1,
+      "note": "stairwell landing double door (white panel texture); has to fit under the mid-landing"
     },
     {
       "rooms": [

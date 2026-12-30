@@ -22,6 +22,7 @@ const CLIMB_TOP := Vector3(-0.32, 2.62, 0.0)    # up on the onion
 ## Following: he walks your trail (breadcrumbs), this far behind you.
 const FOLLOW_GAP := 1.9
 const CRUMB := 0.4
+const STEP := 0.2      # every flight in the house rises by this
 const MODEL := "res://assets/characters/models/casual.glb"
 ## Steps a save can come back to; anything in between restarts from "roof".
 const SAFE_STEPS := ["", "roof", "down", "done"]
@@ -47,6 +48,7 @@ var _party_t := 0.0
 var _following := false
 var _pace := 0.0   # m/s, eased
 var _trail: Array[Vector3] = []
+var _lift := 0.0      # up onto the step: the trail runs along the smooth ramp under them
 
 
 func setup(director: Node) -> void:
@@ -607,6 +609,7 @@ func _show_shot(layer: CanvasLayer, img: Image) -> void:
 func _start_following(player: Node3D) -> void:
 	_following = true
 	_pace = 0.0
+	_lift = 0.0
 	_trail.clear()
 	_trail.append(player.global_position)
 	npc.call("set_idle_mode", "none")
@@ -625,7 +628,7 @@ func _follow_tick(delta: float, player: Node3D) -> void:
 	var pp := player.global_position
 	if pp.distance_to(_trail[_trail.size() - 1]) > CRUMB:
 		_trail.append(pp)
-	var pos := npc.global_position
+	var pos := npc.global_position - Vector3.UP * _lift
 	# Once he stops he waits for a real gap, so he doesn't stutter at your heels.
 	var gap := FOLLOW_GAP + (0.7 if _pace == 0.0 else 0.0)
 	var close := pos.distance_to(pp) < gap and absf(pos.y - pp.y) < 1.2
@@ -654,8 +657,10 @@ func _follow_tick(delta: float, player: Node3D) -> void:
 		else:
 			pos += to / d * step_len
 			step_len = 0.0
-	var dir := pos - npc.global_position
-	npc.global_position = pos
+	var dir := pos + Vector3.UP * _lift - npc.global_position
+	var on_stairs := absf(dir.y) > 0.25 * Vector2(dir.x, dir.z).length()
+	_lift = move_toward(_lift, ceilf((pos.y - 0.04) / STEP) * STEP - pos.y if on_stairs else 0.0, 1.4 * delta)
+	npc.global_position = pos + Vector3.UP * _lift
 	npc.call("play_locomotion", speed)
 	npc.call("steer", dir, delta)
 

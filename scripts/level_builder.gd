@@ -753,9 +753,6 @@ func _build_room_furniture(parent: Node3D, room: Dictionary, openings: Dictionar
 	var d: float = room["depth"]
 	var h := _room_hash(room_id)
 	var kind := _room_view_kind(room, openings)
-	# Kitchens face the yard but stay desks-only — no convertible sofas.
-	if mat_id == "kitchen":
-		kind = "other"
 	var door_side := _opening_side_of_type(openings, "door")
 	var window_side := _opening_side_of_type(openings, "window")
 	if door_side == "":
@@ -776,6 +773,8 @@ func _build_room_furniture(parent: Node3D, room: Dictionary, openings: Dictionar
 	furn.name = "Furniture"
 	parent.add_child(furn)
 	_cur_room_center = Vector3(x + w * 0.5, floor_y, z + d * 0.5)
+	if mat_id == "kitchen":
+		return      # RoomFurnish: counters, fridge, table
 
 	# Thinkhome: staged office — giant filthy blue L-sofa, big desks, whiteboard, cutter.
 	if room_id == "thinkhome":
@@ -803,8 +802,8 @@ func _build_room_furniture(parent: Node3D, room: Dictionary, openings: Dictionar
 			_place_desk_pair_at_window(furn, x, z, w, d, floor_y, window_side, desk_mat_id,
 				door_clears)
 	else:
-		# Secondary rooms (filamentor / mmj / thinkhome wing) + kitchens: desks only.
-		var n_desks := 2 + (h % 2)
+		# Secondary rooms (filamentor / mmj / thinkhome wing): desks only, one if it is tiny.
+		var n_desks := 2 + (h % 2) if minf(w, d) > 3.5 else 1
 		_place_desks_scattered(furn, x, z, w, d, floor_y, n_desks, desk_mat_id, h, door_clears,
 			door_side)
 
@@ -2401,7 +2400,7 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 			_add_box(room_node,
 				Vector3(x + w / 2.0, floor_y - 0.05, z + floor_d / 2.0),
 				Vector3(w, 0.1, floor_d), mat_landing, true, "stairs")
-		elif mat_id == "corridor":
+		elif mat_id == "corridor" or mat_id == "kitchen":
 			_build_corridor_floor(room_node, x, z, w, d, floor_y)
 		elif _is_apartment_room(mat_id):
 			# Top-face only — a full box paints carpet onto the underside and
@@ -4364,9 +4363,16 @@ func _build_surrounding_city() -> void:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(Vector3(ring[t].x, deck_top, ring[t].y))
 		# Skirt down to the street slab so the edge isn't a floating sheet.
+		# Not under the house: there it would hang in the cellar like a sheet.
+		var edges: Array[PackedVector2Array] = []
+		var h := hole.grow(-0.5)
+		var house := PackedVector2Array([h.position, Vector2(h.end.x, h.position.y), h.end, Vector2(h.position.x, h.end.y)])
 		for k in ring.size():
-			var a := ring[k]
-			var b := ring[(k + 1) % ring.size()]
+			var edge := PackedVector2Array([ring[k], ring[(k + 1) % ring.size()]])
+			edges.append_array(Geometry2D.clip_polyline_with_polygon(edge, house) if hole.has_area() else [edge])
+		for e in edges:
+			var a := e[0]
+			var b := e[1]
 			for v in [Vector3(a.x, deck_top, a.y), Vector3(b.x, deck_top, b.y), Vector3(b.x, foot_y, b.y),
 					Vector3(a.x, deck_top, a.y), Vector3(b.x, foot_y, b.y), Vector3(a.x, foot_y, a.y)]:
 				st.set_normal(Vector3.UP)
@@ -4406,6 +4412,8 @@ func _build_surrounding_city() -> void:
 
 	_tag_exterior_lit = false
 	_apply_visual_layer(parent, LAYER_EXTERIOR)
+	for lid in parent.find_children("MoonLid*", "MeshInstance3D", false, false):
+		(lid as MeshInstance3D).layers = Atmosphere.LAYER_LID
 
 
 func _build_front_steps(parent: Node3D, street_y: float) -> void:

@@ -44,6 +44,9 @@ static func scatter(ctx: Dictionary, room: Node3D) -> int:
 	if not KITS.has(mat_id):
 		return 0
 	var rect: Rect2 = ctx["rect"]
+	if mat_id == "stairs":      # only the landing has a floor: anywhere else it would hang in the well
+		var deep := minf(1.35, rect.size.y * 0.22)
+		rect = Rect2(rect.position.x, rect.end.y - deep, rect.size.x, deep)
 	var rng: RandomNumberGenerator = ctx["rng"]
 	var dens: Array = DENSITY[mat_id]
 	var inner := rect.grow(-(WALL_IN + 0.06))

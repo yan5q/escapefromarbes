@@ -89,7 +89,7 @@ class Body:
         self.x, self.y, self.z = np.moveaxis(p, -1, 0)
         self.ax = np.abs(self.x)
         self.on = {}
-        self.end = {"petr": 0.565, "patrik": 0.37, "mario": 0.31, "mr_t": 0.55}[cid]    # sleeve length
+        self.end = {"petr": 0.565, "patrik": 0.37, "mario": 0.31, "mr_t": 0.55, "honza": 0.31}[cid]    # sleeve length
         for name, (x, y, w, h) in RECTS.items():
             m = np.zeros((N, N), bool)
             m[y * 2:(y + h) * 2, x * 2:(x + w) * 2] = True
@@ -384,6 +384,67 @@ def mr_t(b):
     return 0.83
 
 
+def honza(b):
+    front = b.on["front"]
+    p = np.stack([b.x, b.y, b.z], -1)
+    # Skin: blotches, freckles, darker hair on shins and forearms, red knees and elbows.
+    skin = b.on["skin"] | b.on["hand"] | b.on["shoe"]
+    tone = 1 + 0.13 * noise3(p, (14, 14, 14), 5) + 0.07 * noise3(p, (60, 60, 60), 6) + 0.05 * b.light
+    b.rgb = np.where(skin[..., None], b.skin * tone[..., None], b.rgb)
+    b.dim(skin & (noise3(p, (190, 190, 190), 7) > 0.52), 0.8)
+    hair = noise3(p, (260, 45, 260), 8) > 0.3
+    b.dim(b.on["skin"] & hair & (b.y < 0.47) & (b.y > 0.1), 0.7)
+    b.dim(b.on["skin"] & (noise3(p, (45, 260, 260), 9) > 0.42) & (b.ax > 0.36) & (b.y > 1.0), 0.8)
+    red = np.maximum(bump(b.y, 0.5, 0.035) * (b.y < 0.7), bump(b.ax, 0.34, 0.03) * (b.y > 1.0))
+    b.rgb = np.where(skin[..., None], b.rgb * (1 + red[..., None] * np.array([0.05, -0.16, -0.16])), b.rgb)
+    # Old band tee: heather grey, faded print, sweat, a coffee stain, ribbed neck.
+    tee = b.torso | b.on["sleeve"]
+    b.cloth(tee, (92, 98, 104), 0.5, 10, 0.16)
+    b.dim(tee & ((b.y * 330).astype(int) % 2 == 0), 0.94)                             # knit
+    b.dim(tee & (noise3(p, (120, 120, 120), 10) > 0.35), 0.9)
+    neck = np.hypot(b.ax / 0.078, (1.5 - b.y) / np.where(front, 0.058, 0.022))
+    b.cloth(b.torso & (neck < 1.2), (38, 42, 50), 0.2)
+    b.rgb = np.where((b.torso & (neck < 1))[..., None], b.skin * 0.9, b.rgb)
+    b.dim(b.on["back"] & (np.hypot(b.x / 0.07, (b.y - 1.3) / 0.12) + 0.2 * noise3(p, (30, 30, 30), 11) < 1), 0.78)
+    b.dim(tee & (np.hypot((b.ax - 0.17) / 0.05, (b.y - 1.33) / 0.09) < 1), 0.76)
+    stain = np.hypot((b.x + 0.06) / 0.03, (b.y - 1.03) / 0.04) + 0.25 * noise3(p, (50, 50, 50), 12)
+    b.rgb = np.where((front & (stain < 1))[..., None], b.rgb * np.array([0.9, 0.72, 0.52]), b.rgb)
+    b.dim(front & (np.abs(stain - 1) < 0.08), 0.8)
+    art = Image.new("RGBA", (46, 40))
+    d = ImageDraw.Draw(art)
+    text(d, 8, 0, "HOT WATER", (222, 206, 160, 255))
+    d.rectangle([14, 11, 31, 14], fill=(206, 208, 206, 255))                         # a shower head
+    d.rectangle([21, 7, 24, 11], fill=(206, 208, 206, 255))
+    for i in range(5):
+        for k in range(3):
+            d.line([(14 + i * 4, 18 + k * 5 + i % 2), (14 + i * 4, 20 + k * 5 + i % 2)], fill=(104, 176, 204, 255))
+    text(d, 8, 34, "OR DEATH", (196, 66, 54, 255))
+    b.stamp(art, -0.105, 1.36, 0.21, 0.19, front & (noise3(p, (90, 90, 90), 13) < 0.66))   # cracked print
+    for y in (0.872, 0.88):
+        b.dim(b.torso & (np.abs(b.y - y) < 0.0015), 0.6)
+    b.dim(b.on["sleeve"] & (np.abs(b.ax - b.end + 0.013) < 0.002), 0.6)
+    # Swimming shorts: red, white hearts, side stripe, drawstring.
+    b.cloth(b.legs, (138, 26, 34), 0.5, 18, 0.12)
+    row = np.floor(b.y / 0.06)
+    u = ((b.x + 0.03 * (row % 2)) % 0.06 - 0.03) / 0.015
+    v = (b.y % 0.06 - 0.028) / 0.015
+    b.flat(b.legs & (u ** 2 + (v - 0.7 * np.sqrt(np.abs(u))) ** 2 < 1), (206, 192, 180))
+    b.cloth(b.legs & (np.abs(b.z - 0.05) < 0.014) & (b.ax > 0.1), (206, 192, 180), 0.4)
+    b.seams()
+    b.dim(b.legs & (np.abs(b.y - 0.525) < 0.002), 0.5)
+    b.dim(b.on["shoe"] & (b.z > 0.215) & (np.abs((b.ax - 0.121 + 0.0055) % 0.011 - 0.0055) < 0.0015), 0.55)   # toes
+    b.flat(b.on["shoe"] & (b.z > 0.262) & (b.y > 0.012), (214, 176, 160))
+    b.dim(b.on["shoe"] & (b.y < 0.02), 0.5)                                         # dirty soles
+    # Terry towel: loops, stripes, a wet patch.
+    towel = b.on["collar"]
+    b.cloth(towel, (46, 104, 116), 0.45, 12, 0.3)
+    b.dim(towel & (((b.y * 260).astype(int) + (b.x * 260).astype(int)) % 2 == 0), 0.8)
+    for y in (1.16, 1.18, 1.215):
+        b.flat(towel & (np.abs(b.y - y) < 0.005), (208, 200, 178))
+    b.dim(towel & (noise3(p, (16, 16, 16), 14) > 0.3), 0.75)
+    return 0.86
+
+
 PACK = {   # source texture, height of the top's hem
     "petr": ("Character_Male_37", 0.85), "patrik": ("Character_Male_45", 0.9),
     "mario": ("Character_Male_54", 0.87), "mr_t": ("Character_Male_40", 0.8),
@@ -402,8 +463,8 @@ def hair_strands():
 
 
 def main():
-    for i, paint in enumerate((petr, patrik, mario, mr_t)):
-        for pack in [None] + sys.argv[2:3]:
+    for i, paint in enumerate((petr, patrik, mario, mr_t, honza)):
+        for pack in [None] + (sys.argv[2:3] if paint.__name__ in PACK else []):
             b = Body(paint.__name__, 40 + i * 10, sys.argv[1], pack)
             b.bare()
             b.occlusion(paint(b))

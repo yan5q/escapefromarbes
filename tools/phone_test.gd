@@ -46,6 +46,9 @@ func _run() -> void:
 	ph._process(60.0)
 	ph._process(60.0)
 	_check(ph.inbox == ["MET_PETR"] and ph.unread == ["MET_PETR"], "then it arrives, once")
+	ph._cue_left = Phone.CUE_SECONDS      # the test jumped a minute ahead
+	ph._process(0.1)
+	_check(ph._cue.visible, "a P on the screen")
 	var pm = get_first_node_in_group("pause_menu")
 	for down in [true, false]:
 		var e := InputEventKey.new()
@@ -59,6 +62,20 @@ func _run() -> void:
 	var shows := func(what: String) -> bool:
 		return pm._phone_screen.find_children("*", "Label", true, false).any(func(l): return l.text.contains(what))
 	_check(shows.call("knock") and ph.unread.is_empty(), "with the text on it")
+	ph._process(0.1)
+	_check(not ph._cue.visible, "read: the P is gone")
+	var all: Array = ph.inbox
+	ph.inbox = Phone.TEXTS.keys().filter(func(k): return Phone.TEXTS[k][1] == Phone.NOBODY)
+	for i in 3:
+		ph.inbox.append_array(ph.inbox.duplicate())
+	ph.unread = [ph.inbox[-1]]
+	ph.render_into(pm._phone_screen)
+	for i in 4:
+		await process_frame
+	var sc = pm._phone_screen.get_parent()
+	_check(sc.scroll_vertical > 0 and sc.scroll_vertical + sc.size.y >= pm._phone_screen.size.y - 1.0, "a long chat opens at its end")
+	ph.inbox = all
+	ph.render_into(pm._phone_screen)
 	ph.inbox = ["READY_TO_SMOKE", "MET_PETR"]
 	ph.switch_chat(pm._phone_screen, 1)
 	_check(shows.call("love you") and not shows.call("knock"), "down switches to the other chat")

@@ -26,7 +26,7 @@ Stejný začátek jako teď: loading cesta od tramvaje, kancl ve 3. patře,
 ticket, cígo na dvoře, klika se rozbije a klíče zůstanou v kanclu.
 
 - Drobné divnosti: všechny hodiny ukazují 4:47, Petr řekne stejnou větu dvakrát.
-- Petr (Sablík do senátu, 2. p.) pošle do Thinkhome pro šroubovák.
+- Petr (Sablík do senátu, 2. p.) pošle za Patrikem do Durgo Aqua (2. p., pokoj 5) pro šroubovák.
 - Vykopnout dveře, vzít klíče, jít k hlavním dveřím.
 - **Ve 4:47 se noc resetuje.** Probudíš se na gauči v kanclu, ticket znovu.
 - „Fuck it ending“ (odejít na náměstí) jde jen v kapitole 1. Ending card

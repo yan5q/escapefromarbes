@@ -92,7 +92,7 @@ static func _living(st: Dictionary) -> void:
 		var tall := rng.randf() < 0.6
 		var row := 1 + (rng.randi() % 3)
 		_filing_row(st, tall, row, steel)
-	if rng.randf() < 0.7:
+	if rng.randf() < 0.7 and area > 16.0:      # a tiny office has no room for a wardrobe
 		_wall_item(st, "bookcaseClosedDoors", {"wood": steel if rng.randf() < 0.5 else _wood(rng),
 			"metal": _m("handle", Color(0.15, 0.15, 0.16), "", 0.4, 0.5)}, 1.0)
 	if rng.randf() < 0.55:
@@ -113,40 +113,31 @@ static func _kitchen(st: Dictionary) -> void:
 	var front := _m("kitchen_front", Color(0.78, 0.76, 0.7), "", 0.55)
 	var top := _m("kitchen_top", Color(0.2, 0.19, 0.18), "", 0.35)
 	var mats := {"wood": front, "fabric": top, "metal": _m("steel", Color(0.55, 0.56, 0.57), "", 0.3, 0.6)}
-	# Counter run on the longest wall with a free stretch.
+	# Counter run on the first wall with a free stretch (the west one has no door or window).
 	var run := ["kitchenFridgeLarge", "kitchenCabinet", "kitchenSink", "kitchenCabinetDrawer",
 		"kitchenStove", "kitchenCabinet"]
+	var lens := run.map(func(n): return (ITEMS[n][0] as Vector3).x)
+	var total: float = lens.reduce(func(x, y): return x + y, 0.0)
 	var placed := false
-	for attempt in 12:
-		var side: String = ["north", "south", "east", "west"][rng.randi() % 4]
-		var lens := []
-		var total := 0.0
-		for n in run:
-			lens.append((ITEMS[n][0] as Vector3).x)
-			total += (ITEMS[n][0] as Vector3).x
-		var wall_len := _wall_len(st, side)
-		if wall_len < total + 0.4:
-			continue
-		var start := rng.randf_range(0.2, wall_len - total - 0.2)
-		var ok := true
-		for i in run.size():
-			var a: float = float(lens.slice(0, i).reduce(func(x, y): return x + y, 0.0)) + start + float(lens[i]) * 0.5
-			if not _free(st, run[i], side, a):
-				ok = false
-				break
-		if not ok:
-			continue
-		var acc := start
-		for i in run.size():
-			var a := acc + float(lens[i]) * 0.5
-			var n2: String = run[i]
-			var m2 := mats.duplicate()
-			if n2 == "kitchenFridgeLarge":
-				m2["wood"] = _m("fridge", Color(0.86, 0.86, 0.84), "", 0.3, 0.5)
-			_place_on_wall(st, n2, side, a, m2)
-			acc += float(lens[i])
-		placed = true
-		break
+	for side: String in ["west", "east", "south", "north"]:
+		var start := 0.2
+		while not placed and start + total + 0.2 < _wall_len(st, side):
+			var mids := []
+			var acc := start
+			for l: float in lens:
+				mids.append(acc + l * 0.5)
+				acc += l
+			if range(run.size()).all(func(i): return _free(st, run[i], side, mids[i])):
+				for i in run.size():
+					var m2 := mats.duplicate()
+					if i == 0:
+						m2["wood"] = _m("fridge", Color(0.86, 0.86, 0.84), "", 0.3, 0.5)
+					_place_on_wall(st, run[i], side, mids[i], m2)
+				_kitchen_top(st, side, mids, front)
+				placed = true
+			start += 0.15
+		if placed:
+			break
 	if not placed:
 		_wall_item(st, "kitchenFridgeLarge", {"wood": _m("fridge", Color(0.86, 0.86, 0.84), "", 0.3, 0.5)}, 1.0)
 	# Small table with chairs in the open middle.
@@ -161,6 +152,38 @@ static func _kitchen(st: Dictionary) -> void:
 					_try_at(st, "chair", c + Vector3(dx, 0, dz), Vector3(0.42, 0.9, 0.42),
 						yaw + rng.randf_range(-0.3, 0.3), {"wood": wood}, false, true)
 	_wall_item(st, "trashcan", {}, 0.9)
+
+
+## Above the counters: wall cupboards with a warm strip light under them, a
+## microwave, a kettle, mugs nobody washed.
+static func _kitchen_top(st: Dictionary, side: String, mids: Array, front: Material) -> void:
+	var f := _wall_frame(st, "kitchenCabinet", side, (float(mids[1]) + float(mids[-1])) * 0.5)
+	var node := Node3D.new()
+	node.position = f[0]
+	node.rotation.y = f[1]
+	(st["ctx"]["root"] as Node3D).add_child(node)
+	var dark := _m("printer_dark", Color(0.12, 0.12, 0.13), "", 0.5, 0.3)
+	var steel := _m("steel", Color(0.55, 0.56, 0.57), "", 0.3, 0.6)
+	for i in 5:
+		var x := (i - 2) * 0.6
+		_part(node, Vector3(x, 1.8, -0.14), Vector3(0.59, 0.62, 0.32), front)
+		_part(node, Vector3(x + 0.2, 1.58, 0.03), Vector3(0.02, 0.12, 0.02), dark)
+	_part(node, Vector3(0, 1.475, -0.08), Vector3(1.6, 0.02, 0.06), _m("strip_light", Color(1.0, 0.86, 0.62), "", 0.9, 0.0, 1.6))
+	_part(node, Vector3(1.2, 1.05, -0.1), Vector3(0.48, 0.28, 0.34), dark)
+	_part(node, Vector3(1.14, 1.05, 0.075), Vector3(0.3, 0.2, 0.01), steel)
+	_part(node, Vector3(-1.25, 1.0, -0.08), Vector3(0.15, 0.2, 0.15), steel)
+	for i in 3:
+		_part(node, Vector3(-0.95 + i * 0.13, 0.945, 0.05 * (i % 2)), Vector3(0.075, 0.09, 0.075),
+			_m("mug_%d" % i, [Color(0.6, 0.2, 0.15), Color(0.8, 0.78, 0.7), Color(0.2, 0.3, 0.4)][i], "", 0.4, 0.4))
+	_layer(node, st)
+	var l := OmniLight3D.new()
+	l.name = "KitchenLight"
+	l.position = Vector3(0, 1.4, 0.25)
+	l.light_color = Color(1.0, 0.78, 0.5)
+	l.light_energy = 0.7
+	l.omni_range = 3.4
+	l.light_cull_mask = int(st["ctx"]["layer"])
+	node.add_child(l)
 
 
 static func _bathroom(st: Dictionary) -> void:
