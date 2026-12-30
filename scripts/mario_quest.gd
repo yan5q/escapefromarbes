@@ -190,7 +190,12 @@ func interact() -> void:
 		"down":
 			await _finish()
 		"done":
-			story._toast("Mario: you're in the post bro. both slides.")
+			if story.wants_clock_tip():
+				_busy = true
+				await story._mario_clock_tip()
+				_busy = false
+			else:
+				story._toast("Mario: you're in the post bro. both slides.")
 
 
 func grab() -> void:
@@ -247,7 +252,8 @@ func _save() -> void:
 func _offer() -> void:
 	_busy = true
 	await story._say([
-		{"s": "Mario", "t": "AYYY. you. yes you. you're awake, right?"},
+		{"s": "you", "t": "mario. petr says turn it down."},
+		{"s": "Mario", "t": "AYYY. petr says that every night. you're awake, right?"},
 		{"s": "you", "t": "unfortunately."},
 		{"s": "Mario", "t": "perfect. i need content. the roof. sunrise is like... any minute now."},
 		{"s": "you", "t": "it's been 4:47 for a while."},

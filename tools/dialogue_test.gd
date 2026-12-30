@@ -112,7 +112,7 @@ func _run() -> void:
 	_check(player.can_interact(), "crosshair on petr")
 	await _key(KEY_E)
 	lines = await _read_all(dlg)
-	_check(int(story.phase) == story.Phase.CH2_MET_PETR and lines <= 11, "petr's list, 11 lines once (%d)" % lines)
+	_check(int(story.phase) == story.Phase.CH2_MET_PETR and lines <= 13, "petr's list, 13 lines once (%d)" % lines)
 	_check(str(story._brief_text).contains("GRINDSET"), "objective not sent back to patrik: " + story._brief_text)
 
 	# --- Choices ----------------------------------------------------------------

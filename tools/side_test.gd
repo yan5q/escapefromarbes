@@ -55,7 +55,7 @@ func _run() -> void:
 		"brief": "nobody can stay stuck — journal (J)",
 		"inventory": ["keys", "", "", ""], "selected": 0,
 		"player": {"pos": [3.0, 4.85, 34.5], "yaw": 0.0},
-		"flags": {}, "quests": {"quests": qs, "marks": [], "order": order},
+		"flags": {"side": {"mario": "done"}}, "quests": {"quests": qs, "marks": [], "order": order},
 	}
 	change_scene_to_file("res://scenes/Main.tscn")
 	await _frames(60)
@@ -108,12 +108,13 @@ func _run() -> void:
 	_check(story._quests.state("patrik") == "done" and not story._inv.has_item("energy"), "patrik awake")
 	_check(story._quests.done_count() == 5, "5/5")
 	await create_timer(2.8).timeout
-	_check(str(story._brief_text).contains("petr"), "brief: " + str(story._brief_text))
+	_check(str(story._brief_text).contains("mario"), "brief: " + str(story._brief_text))
 	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "clock not yet")
 	_check(str(sg.read().get("label", "")) == "Petr's list 5/5", "save label " + str(sg.read().get("label", "")))
-	story.on_npc_interact("petr", story._petr, story._player)
+	_check(not story._petr_hand_in() and str(story._side_advice()[0]).contains("ask mario"), "petr sends you to mario about the clocks")
+	story.on_npc_interact("mario", story._mario.npc, story._player)
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.CH2_CLOCK_FOUND)
-	_check(int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "petr: the master clock is last")
+	_check(int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "mario: the master clock is last")
 	_check(story._quests.marks.has("-1:room_5"), "clock marked on the map")
 	await _frames(5)
 	_check(not story._player_locked, "player free")
