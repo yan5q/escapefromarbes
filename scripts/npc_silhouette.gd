@@ -303,6 +303,25 @@ func face_toward(world_pos: Vector3) -> void:
 	face_direction(world_pos - global_position)
 
 
+## Dialogue: whoever stands turns to face you (sitting / lying ones only look).
+func turn_toward(world_pos: Vector3) -> void:
+	if not _idle_mode in ["none", "party", "stalk"]:
+		return
+	var dir := world_pos - global_position
+	var yaw := rotation.y + angle_difference(rotation.y, atan2(dir.x, dir.z))
+	create_tween().tween_property(self, "rotation:y", yaw, 0.4).set_trans(Tween.TRANS_SINE)
+
+
+## Middle of the face, whatever the pose.
+func head_position() -> Vector3:
+	var bone := _skeleton.find_bone("Head") if _skeleton else -1
+	if bone < 0:
+		return global_position + Vector3.UP * sprite_height * 0.9
+	# The bone sits at the neck. The rigs are imported at ~100x, hence normalized().
+	var head := _skeleton.global_transform * _skeleton.get_bone_global_pose(bone)
+	return head.origin + head.basis.y.normalized() * 0.1
+
+
 func pulse_objective() -> void:
 	if _visual == null or _crumpled:
 		return

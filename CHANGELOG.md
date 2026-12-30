@@ -1,5 +1,14 @@
 # Co je nového
 
+## 30. 12. 2026: Rozhovory a questy
+
+- **Rozhovory:** kamera se otočí na toho, kdo mluví, a přiblíží mu obličej. Okno vyskočí a text se pomalu píše s hlasem postavy.
+- **Ovládání při rozhovoru:** E přeskočí psaní / pokračuje, volby myší nebo šipkami a Enterem, T baterka. Nic jiného nefunguje a hráč stojí.
+- E už během rozhovoru neosloví postavu znovu, takže se rozhovory nespouštějí dvakrát.
+- „There's no taking it back“ se ptá jen u Mr. T, ne u každé otázky na Petra.
+- **Aktuální úkol** v kapitole 2 se počítá ze stavu questů, takže sedí i po načtení a v jakémkoli pořadí (Patrik nebo Mario před Petrem).
+- Nový test `tools/dialogue_test.gd` mačká skutečné klávesy.
+
 ## 30. 12. 2026: Ven z baráku
 
 Poprvé se dá vyjít ven. Náměstí, park, Preslova i dvůr školy jsou postavené podle fotek skutečných míst.

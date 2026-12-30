@@ -1,8 +1,11 @@
 extends CanvasLayer
 class_name DialogueBox
 
-## Atmospheric dialogue + choice UI. Typewriter text, live 3D bust portraits,
-## slide/fade motion. Blocks player input while open.
+## Dialogue + choice UI. The camera turns to whoever is talking and zooms in,
+## then the panel pops up and the line is typed out with their voice.
+## While it's open it owns the input: E skips / continues, choices take the
+## mouse or up / down + Enter, T still works the flashlight, everything else is
+## swallowed.
 
 signal line_finished
 signal choice_made(choice_id: String)
@@ -12,44 +15,14 @@ const FONT_PIXEL := "res://assets/fonts/GeistPixel-Square.ttf"
 const FONT_ELITE := "res://assets/fonts/SpecialElite-Regular.ttf"
 const GRAIN_SHADER := "res://shaders/menu_grain.gdshader"
 
-const PORTRAIT_MODELS := {
-	"Petr": "res://assets/characters/models/casual.glb",
-	"Patrik": "res://assets/characters/models/suit.glb",
-	"Mr. T": "res://assets/characters/models/suit.glb",
-}
-
-const PORTRAIT_LOOKS := {
-	"Petr": "petr",
-	"Patrik": "patrik",
-	"Mr. T": "mr_t",
-}
-
-const PORTRAIT_TINTS := {
-	"Petr": Color(0.92, 0.86, 0.7, 1.0),
-	"Patrik": Color(0.82, 0.82, 0.8, 1.0),
-	"Mr. T": Color(0.95, 0.62, 0.55, 1.0),
-}
-
-const CHAR_DELAY := 0.028
-const PUNCT_DELAY := 0.12
-const PANEL_SLIDE := 28.0
-const CHAR_SHADER := "res://shaders/character_ps1.gdshader"
-const HIDE_NAME_HINTS := [
-	"knife", "crossbow", "throwable", "spellbook", "wand", "staff",
-	"axe", "shield", "mug", "cape", "hat", "hood", "quiver", "sword",
-]
+const CHAR_DELAY := 0.042
+const PUNCT_DELAY := 0.2
+const POP_TIME := 0.45
 
 var _root: Control
 var _dim: ColorRect
 var _grain: ColorRect
 var _panel: PanelContainer
-var _portrait_wrap: Control
-var _portrait_viewport: SubViewport
-var _portrait_container: SubViewportContainer
-var _portrait_world: Node3D
-var _portrait_model: Node3D
-var _portrait_cam: Camera3D
-var _portrait_light: OmniLight3D
 var _speaker: Label
 var _body: Label
 var _hint: Label
@@ -61,6 +34,7 @@ var _open: bool = false
 var _awaiting_advance: bool = false
 var _choice_mode: bool = false
 var _confirm_mode: bool = false
+var _final: bool = false
 var _pending_choice: String = ""
 var _choices: Array[Dictionary] = []
 
@@ -72,9 +46,8 @@ var _hint_blink: float = 0.0
 var _panel_rest_top: float = -210.0
 var _panel_rest_bottom: float = -36.0
 var _ui_tween: Tween
-var _portrait_tween: Tween
 var _current_speaker: String = ""
-var _current_portrait_speaker: String = ""
+var _focused: Node3D   # the NPC the camera is on
 
 
 func _ready() -> void:
@@ -93,8 +66,12 @@ func _process(delta: float) -> void:
 		return
 	if _typing:
 		_advance_typewriter(delta)
+	# Coming back from the pause menu captures the mouse again.
+	if not get_tree().paused and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _hint.visible and _awaiting_advance and not _typing:
 		_hint_blink += delta
+		_hint.text = "E  continue"
 		_hint.modulate.a = 0.35 + 0.65 * (0.5 + 0.5 * sin(_hint_blink * 4.2))
 	elif _hint.visible:
 		_hint.modulate.a = 0.55
@@ -110,25 +87,44 @@ func show_line(speaker: String, text: String) -> void:
 	_pending_choice = ""
 	_choice_row.visible = false
 	_hint.visible = true
-	_hint.text = "E  continue"
+	_hint.text = "E  skip"
 	_hint.modulate.a = 0.55
 	_set_speaker(speaker)
 	_start_typewriter(text)
-	_set_portrait(speaker)
+	focus(speaker)
+	if _focused and _focused.display_name == speaker:
+		_focused.react("talk")
 	_open_ui(false)
 
 
-func show_choices(speaker: String, text: String, choices: Array) -> void:
+## Turn the camera to `speaker`. Anyone who isn't an NPC in the level ("you",
+## the couch) leaves it where it is.
+func focus(speaker: String) -> void:
+	for n in get_tree().get_nodes_in_group("story_npc"):
+		if n.display_name != speaker or not n.is_visible_in_tree() or n == _focused:
+			continue
+		var player := get_tree().get_first_node_in_group("player") as PlayerController
+		if player == null:
+			return
+		_focused = n
+		n.turn_toward(player.global_position)
+		player.focus_on(n.head_position())
+		return
+
+
+## `final`: picking one asks "there's no taking it back" first.
+func show_choices(speaker: String, text: String, choices: Array, final := false) -> void:
 	_choices.clear()
 	for c in choices:
 		_choices.append(c)
 	_choice_mode = true
 	_confirm_mode = false
+	_final = final
 	_pending_choice = ""
 	_set_speaker(speaker)
 	_start_typewriter(text)
 	_hint.visible = false
-	_set_portrait(speaker)
+	focus(speaker)
 	_rebuild_choices(true)
 	_choice_row.visible = true
 	_open_ui(false)
@@ -143,7 +139,6 @@ func show_confirm(title: String, body: String, choice_id: String,
 	_set_speaker(title)
 	_start_typewriter(body)
 	_hint.visible = false
-	_set_portrait("")
 	_choices = [
 		{"id": "confirm_%s" % choice_id, "label": yes_label},
 		{"id": "cancel", "label": no_label},
@@ -169,18 +164,18 @@ func close() -> void:
 			(c as Button).disabled = true
 			(c as Button).release_focus()
 	_kill_ui_tween()
-	if _portrait_tween:
-		_portrait_tween.kill()
-		_portrait_tween = null
+	if _focused:
+		_focused = null
+		var player := get_tree().get_first_node_in_group("player") as PlayerController
+		if player:
+			player.focus_release()
 	_ui_tween = create_tween()
 	_ui_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_ui_tween.set_parallel(true)
 	_ui_tween.tween_property(_dim, "modulate:a", 0.0, 0.22)
 	_ui_tween.tween_property(_grain, "modulate:a", 0.0, 0.22)
 	_ui_tween.tween_property(_panel, "modulate:a", 0.0, 0.22)
-	_ui_tween.tween_property(_panel, "offset_top", _panel_rest_top + PANEL_SLIDE, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_ui_tween.tween_property(_panel, "offset_bottom", _panel_rest_bottom + PANEL_SLIDE, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_ui_tween.tween_property(_portrait_wrap, "modulate:a", 0.0, 0.18)
+	_ui_tween.tween_property(_panel, "scale", Vector2(0.92, 0.92), 0.22)
 	_ui_tween.chain().tween_callback(_finish_close)
 
 
@@ -189,29 +184,30 @@ func _finish_close() -> void:
 	if _open:
 		return
 	_root.visible = false
-	_clear_portrait_model()
-	_portrait_wrap.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not _open:
+## _input, not _unhandled_input: the player lives in a SubViewport that gets the
+## keys before any _unhandled_input here, so E would talk to the NPC again.
+func _input(event: InputEvent) -> void:
+	if not _open or get_tree().paused or event is InputEventMouseMotion:
 		return
-	if _choice_mode:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		return
-	if event.is_action_pressed("interact") or (
-		event is InputEventKey and event.pressed and not event.echo
-		and event.physical_keycode == KEY_SPACE
-	):
-		if _typing:
-			_complete_typewriter()
-			get_viewport().set_input_as_handled()
-			return
-		if _awaiting_advance:
-			_awaiting_advance = false
-			line_finished.emit()
-			get_viewport().set_input_as_handled()
+	if event.is_action("toggle_flashlight"):
+		return
+	if _choice_mode and event is InputEventKey \
+			and event.physical_keycode in [KEY_UP, KEY_DOWN, KEY_ENTER, KEY_KP_ENTER]:
+		return
+	get_viewport().set_input_as_handled()
+	if not event.is_action_pressed("interact"):
+		return
+	if _typing:
+		_complete_typewriter()
+	elif _awaiting_advance and not _choice_mode:
+		_awaiting_advance = false
+		line_finished.emit()
 
 
 func _open_ui(force_reopen: bool) -> void:
@@ -221,13 +217,14 @@ func _open_ui(force_reopen: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# Cancel any in-flight close so the next line isn't wiped by _finish_close.
 	_kill_ui_tween()
+	_panel.offset_top = _panel_rest_top
+	_panel.offset_bottom = _panel_rest_bottom
 	if was_open and not force_reopen:
 		# Soft punch when swapping lines without full reopen.
 		_panel.modulate.a = 1.0
 		_dim.modulate.a = 1.0
 		_grain.modulate.a = 1.0
-		_panel.offset_top = _panel_rest_top
-		_panel.offset_bottom = _panel_rest_bottom
+		_panel.scale = Vector2.ONE
 		_ui_tween = create_tween()
 		_ui_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 		_panel.modulate = Color(1.08, 1.05, 0.98, 1.0)
@@ -236,16 +233,17 @@ func _open_ui(force_reopen: bool) -> void:
 	_dim.modulate.a = 0.0
 	_grain.modulate.a = 0.0
 	_panel.modulate.a = 0.0
-	_panel.offset_top = _panel_rest_top + PANEL_SLIDE
-	_panel.offset_bottom = _panel_rest_bottom + PANEL_SLIDE
+	# Pops up from its bottom edge; the typing waits until it's there.
+	_panel.pivot_offset = Vector2(_panel.size.x * 0.5, _panel.size.y)
+	_panel.scale = Vector2(0.7, 0.7)
+	_type_accum = -POP_TIME
 	_ui_tween = create_tween()
 	_ui_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_ui_tween.set_parallel(true)
 	_ui_tween.tween_property(_dim, "modulate:a", 1.0, 0.28)
 	_ui_tween.tween_property(_grain, "modulate:a", 1.0, 0.35)
 	_ui_tween.tween_property(_panel, "modulate:a", 1.0, 0.28)
-	_ui_tween.tween_property(_panel, "offset_top", _panel_rest_top, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_ui_tween.tween_property(_panel, "offset_bottom", _panel_rest_bottom, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_ui_tween.tween_property(_panel, "scale", Vector2.ONE, POP_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _set_speaker(speaker: String) -> void:
@@ -268,184 +266,12 @@ func _set_speaker(speaker: String) -> void:
 	_speaker.add_theme_color_override("font_color", color)
 
 
-func _set_portrait(speaker: String) -> void:
-	var path: String = str(PORTRAIT_MODELS.get(speaker, ""))
-	if path == "" or not ResourceLoader.exists(path):
-		_hide_portrait()
-		return
-	_ensure_portrait_world()
-	if speaker != _current_portrait_speaker:
-		_spawn_portrait_model(path, speaker)
-	else:
-		_tint_portrait_model(speaker)
-	_portrait_wrap.visible = true
-	_portrait_wrap.modulate.a = 0.0
-	_portrait_wrap.scale = Vector2(0.92, 0.92)
-	if _portrait_tween:
-		_portrait_tween.kill()
-	_portrait_tween = create_tween()
-	_portrait_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_portrait_tween.set_parallel(true)
-	_portrait_tween.tween_property(_portrait_wrap, "modulate:a", 1.0, 0.35)
-	_portrait_tween.tween_property(_portrait_wrap, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_portrait_tween.chain().tween_callback(_start_portrait_breath)
-
-
-func _hide_portrait() -> void:
-	if _portrait_tween:
-		_portrait_tween.kill()
-		_portrait_tween = null
-	_portrait_wrap.visible = false
-	_clear_portrait_model()
-
-
-func _ensure_portrait_world() -> void:
-	if _portrait_viewport != null:
-		return
-	_portrait_container = SubViewportContainer.new()
-	_portrait_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_portrait_container.stretch = true
-	_portrait_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_portrait_wrap.add_child(_portrait_container)
-
-	_portrait_viewport = SubViewport.new()
-	_portrait_viewport.transparent_bg = true
-	_portrait_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_portrait_viewport.size = Vector2i(280, 360)
-	_portrait_viewport.own_world_3d = true
-	_portrait_container.add_child(_portrait_viewport)
-
-	_portrait_world = Node3D.new()
-	_portrait_world.name = "PortraitWorld"
-	_portrait_viewport.add_child(_portrait_world)
-
-	_portrait_cam = Camera3D.new()
-	_portrait_cam.fov = 28.0
-	_portrait_cam.current = true
-	_portrait_cam.position = Vector3(0.0, 1.45, 2.15)
-	_portrait_world.add_child(_portrait_cam)
-	_portrait_cam.look_at(Vector3(0.0, 1.35, 0.0), Vector3.UP)
-
-	var key := DirectionalLight3D.new()
-	key.light_color = Color(1.0, 0.92, 0.82, 1.0)
-	key.light_energy = 1.35
-	key.rotation_degrees = Vector3(-35.0, 40.0, 0.0)
-	_portrait_world.add_child(key)
-
-	_portrait_light = OmniLight3D.new()
-	_portrait_light.light_color = Color(0.85, 0.7, 0.55, 1.0)
-	_portrait_light.light_energy = 1.8
-	_portrait_light.omni_range = 4.0
-	_portrait_light.position = Vector3(-0.6, 1.6, 1.4)
-	_portrait_world.add_child(_portrait_light)
-
-
-func _spawn_portrait_model(path: String, speaker: String) -> void:
-	_clear_portrait_model()
-	_current_portrait_speaker = speaker
-	var packed := load(path)
-	if not (packed is PackedScene):
-		return
-	_portrait_model = (packed as PackedScene).instantiate() as Node3D
-	_portrait_model.name = "PortraitModel"
-	_portrait_model.scale = Vector3.ONE * 0.95
-	_portrait_model.rotation_degrees.y = 18.0
-	_portrait_world.add_child(_portrait_model)
-	_hide_fantasy_props(_portrait_model)
-	_tint_portrait_model(speaker)
-	var anim := _find_anim(_portrait_model)
-	if anim:
-		for clip in ["Idle", "Idle_Neutral", "CharacterArmature|Idle", "Unarmed_Idle"]:
-			if anim.has_animation(clip):
-				var a := anim.get_animation(clip)
-				if a:
-					a.loop_mode = Animation.LOOP_LINEAR
-				anim.play(clip)
-				break
-			# Godot may import as library/clip
-			for existing in anim.get_animation_list():
-				var c := str(existing)
-				if c.ends_with("/Idle") or c.ends_with("|Idle") or c.ends_with("/Idle_Neutral"):
-					var a2 := anim.get_animation(c)
-					if a2:
-						a2.loop_mode = Animation.LOOP_LINEAR
-					anim.play(c)
-					return
-
-
-func _tint_portrait_model(speaker: String) -> void:
-	if _portrait_model == null:
-		return
-	var tint: Color = PORTRAIT_TINTS.get(speaker, Color(0.9, 0.85, 0.75, 1.0))
-	_apply_portrait_materials(_portrait_model, tint)
-
-
-func _apply_portrait_materials(n: Node, tint: Color) -> void:
-	if n == _portrait_model:
-		var look_id: String = str(PORTRAIT_LOOKS.get(_current_portrait_speaker, ""))
-		if CharacterLook.has_look(look_id):
-			CharacterLook.apply(_portrait_model, look_id)
-			return
-	var shader := load(CHAR_SHADER) as Shader
-	if n is MeshInstance3D and shader:
-		var mi := n as MeshInstance3D
-		var count := mi.mesh.get_surface_count() if mi.mesh else 0
-		for si in count:
-			var mat := ShaderMaterial.new()
-			mat.shader = shader
-			mat.set_shader_parameter("albedo_color", Color(0, 0, 0, 1))
-			mat.set_shader_parameter("use_texture", 0.0)
-			mat.set_shader_parameter("tint", Color(1, 1, 1, 1))
-			mi.set_surface_override_material(si, mat)
-	for c in n.get_children():
-		_apply_portrait_materials(c, tint)
-
-
-func _clear_portrait_model() -> void:
-	if _portrait_model and is_instance_valid(_portrait_model):
-		_portrait_model.queue_free()
-	_portrait_model = null
-	_current_portrait_speaker = ""
-
-
-func _hide_fantasy_props(n: Node) -> void:
-	var lname := String(n.name).to_lower()
-	for hint in HIDE_NAME_HINTS:
-		if hint in lname:
-			if n is Node3D:
-				(n as Node3D).visible = false
-			break
-	for c in n.get_children():
-		_hide_fantasy_props(c)
-
-
-func _find_anim(n: Node) -> AnimationPlayer:
-	if n is AnimationPlayer:
-		return n as AnimationPlayer
-	for c in n.get_children():
-		var found := _find_anim(c)
-		if found:
-			return found
-	return null
-
-
-func _start_portrait_breath() -> void:
-	if not _portrait_wrap.visible or not _open:
-		return
-	if _portrait_tween:
-		_portrait_tween.kill()
-	_portrait_tween = create_tween()
-	_portrait_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_portrait_tween.set_loops()
-	_portrait_tween.tween_property(_portrait_wrap, "scale", Vector2(1.015, 1.015), 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_portrait_tween.tween_property(_portrait_wrap, "scale", Vector2.ONE, 1.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-
-
 func _start_typewriter(text: String) -> void:
 	_full_text = text
 	_typed_len = 0
 	_type_accum = 0.0
-	_body.text = ""
+	_body.text = text
+	_body.visible_characters = 0
 	_typing = text != ""
 	_awaiting_advance = text != ""
 	if text == "":
@@ -465,11 +291,11 @@ func _advance_typewriter(delta: float) -> void:
 			break
 		_type_accum -= need
 		_typed_len += 1
-		_body.text = _full_text.substr(0, _typed_len)
+		_body.visible_characters = _typed_len
 		_babble(ch)
 	if _typed_len >= _full_text.length():
 		_typing = false
-		_body.text = _full_text
+		_body.visible_characters = -1
 
 
 var _babble_n := 0
@@ -490,7 +316,7 @@ func _babble(ch: String) -> void:
 func _complete_typewriter() -> void:
 	_typing = false
 	_typed_len = _full_text.length()
-	_body.text = _full_text
+	_body.visible_characters = -1
 	_type_accum = 0.0
 
 
@@ -502,7 +328,7 @@ func _build_ui() -> void:
 
 	_dim = ColorRect.new()
 	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_dim.color = Color(0.015, 0.015, 0.02, 0.55)
+	_dim.color = Color(0.015, 0.015, 0.02, 0.15)
 	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dim.modulate.a = 0.0
 	_root.add_child(_dim)
@@ -522,21 +348,6 @@ func _build_ui() -> void:
 	else:
 		_grain.color = Color(0, 0, 0, 0)
 	_root.add_child(_grain)
-
-	# Portrait sits above the panel, left-aligned (live 3D bust).
-	_portrait_wrap = Control.new()
-	_portrait_wrap.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_portrait_wrap.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_portrait_wrap.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_portrait_wrap.offset_left = -340.0
-	_portrait_wrap.offset_right = -200.0
-	_portrait_wrap.offset_top = -390.0
-	_portrait_wrap.offset_bottom = -210.0
-	_portrait_wrap.pivot_offset = Vector2(70, 180)
-	_portrait_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_portrait_wrap.visible = false
-	_portrait_wrap.clip_contents = true
-	_root.add_child(_portrait_wrap)
 
 	_panel = PanelContainer.new()
 	_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -571,6 +382,7 @@ func _build_ui() -> void:
 	col.add_child(rule)
 
 	_body = Label.new()
+	_body.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body.custom_minimum_size = Vector2(680, 48)
 	_style_label(_body, 17, Color(0.88, 0.84, 0.74, 1.0), false)
@@ -590,7 +402,6 @@ func _build_ui() -> void:
 func _rebuild_choices(animate: bool = false) -> void:
 	for c in _choice_row.get_children():
 		c.queue_free()
-	# Defer focus until buttons exist next frame.
 	var i := 0
 	for entry in _choices:
 		var btn := Button.new()
@@ -600,7 +411,10 @@ func _rebuild_choices(animate: bool = false) -> void:
 		_style_button(btn)
 		var id := str(entry.get("id", ""))
 		btn.pressed.connect(_on_choice_pressed.bind(id))
+		btn.mouse_entered.connect(btn.grab_focus)   # one highlight for mouse and keys
 		_choice_row.add_child(btn)
+		if i == 0:   # not get_child(0): the old buttons are only freed at the end of the frame
+			btn.grab_focus.call_deferred()
 		if animate:
 			btn.modulate.a = 0.0
 			btn.offset_left = -12.0
@@ -609,8 +423,6 @@ func _rebuild_choices(animate: bool = false) -> void:
 			tw.tween_interval(0.08 + i * 0.07)
 			tw.tween_property(btn, "modulate:a", 1.0, 0.22)
 		i += 1
-	if _choice_row.get_child_count() > 0:
-		(_choice_row.get_child(0) as Button).call_deferred("grab_focus")
 
 
 func _on_choice_pressed(choice_id: String) -> void:
@@ -625,7 +437,7 @@ func _on_choice_pressed(choice_id: String) -> void:
 	if _confirm_mode and choice_id.begins_with("confirm_"):
 		choice_made.emit(_pending_choice)
 		return
-	if not _confirm_mode:
+	if _final and not _confirm_mode:
 		show_confirm(
 			"once you choose",
 			"there's no taking it back.",

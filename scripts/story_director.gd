@@ -70,7 +70,6 @@ var _thinkhome_hint_done: bool = false
 var _patrik_thought_done: bool = false
 var _five_am_thought: bool = false
 var _mr_t_search_thought: bool = false
-var _left_courtyard_brief: bool = false
 var _was_in_courtyard_locked: bool = false
 var _floor2_petr_hint: bool = false
 var _cutter_pickup: Node3D
@@ -272,7 +271,9 @@ func _boot() -> void:
 			return
 	if not save.is_empty() and _restore(save):
 		await _wait_for_reveal()
-		if str(save.get("brief", "")) != "":
+		if chapter >= 2:
+			_refresh_side_brief()   # recomputed: the saved text can lag behind the quests
+		elif str(save.get("brief", "")) != "":
 			_set_brief(str(save.get("brief", "")))
 		_toast("...where was i.")
 		set_process(true)
@@ -826,9 +827,9 @@ func _update_petr_hunt_hints() -> void:
 		_was_in_courtyard_locked = true
 		_set_brief("go back inside — your office is locked")
 		return
-	if _was_in_courtyard_locked and not _left_courtyard_brief:
-		_left_courtyard_brief = true
-		_set_brief("find someone still in the building")
+	if _was_in_courtyard_locked:
+		_was_in_courtyard_locked = false
+		_set_brief("SablikDoSenatu — talk to Petr" if _floor2_petr_hint else "find someone still in the building")
 	if not _floor2_petr_hint and _player_floor() == 2:
 		_floor2_petr_hint = true
 		_toast("maybe SablikDoSenatu office?")
@@ -1615,10 +1616,7 @@ func _finish_boss() -> void:
 		key_pos = _player.global_position + (-_player.global_transform.basis.z) * 1.2
 	key_pos.y = (_player.global_position.y if _player else key_pos.y)
 
-	if _dialogue:
-		_dialogue.show_line("you", "...")
-		await _dialogue.line_finished
-		_dialogue.close()
+	await _say([{"s": "you", "t": "..."}])
 
 	if chapter < 2:
 		_spawn_boss_keys(key_pos)
@@ -1929,7 +1927,17 @@ func _run_patrik_dialogue(npc: Node) -> void:
 	_dialogue_queue.append({"s": "__SET_PATRIK__", "t": ""})
 
 
+## Camera on whoever the scene is with, even when "you" speak first.
+func _focus_partner(lines: Array) -> void:
+	for l in lines:
+		if str(l["s"]) != "you":
+			_dialogue.focus(str(l["s"]))
+			return
+
+
 func _queue_lines(lines: Array) -> void:
+	if _dialogue:
+		_focus_partner(lines)
 	for line in lines:
 		_dialogue_queue.append(line)
 	_pump_dialogue()
@@ -1987,7 +1995,7 @@ func _pump_dialogue() -> void:
 		_set_player_locked(false)
 		for qid in ["internet", "vacuum"]:
 			_give_quest(qid)
-		_set_brief("help petr out, check on patrik next door — journal (J)")
+		_refresh_side_brief()
 		_checkpoint()
 		_pump_dialogue()
 		return
@@ -1995,6 +2003,7 @@ func _pump_dialogue() -> void:
 		_dialogue_busy = false
 		_show_confront_choices()
 		return
+	_set_player_locked(true)
 	_dialogue.show_line(speaker, str(line.get("t", "")))
 
 
@@ -2027,7 +2036,7 @@ func _show_confront_choices() -> void:
 		_set_brief("choose — apologize, or attack")
 	else:
 		_set_brief("choose — apologize")
-	_dialogue.show_choices("Mr. T", "so. what now?", choices)
+	_dialogue.show_choices("Mr. T", "so. what now?", choices, true)
 
 
 func _on_choice_made(choice_id: String) -> void:
@@ -2093,16 +2102,11 @@ func _on_choice_made(choice_id: String) -> void:
 
 
 func _run_apologize_ending() -> void:
-	_dialogue_busy = true
-	if _dialogue:
-		_dialogue.show_line("you", "i only needed to finish. then the door... broke.")
-		await _dialogue.line_finished
-		_dialogue.show_line("Mr. T", "a project. at this hour. you know the rules.")
-		await _dialogue.line_finished
-		_dialogue.show_line("Mr. T", "go home. and don't come back.")
-		await _dialogue.line_finished
-		_dialogue.close()
-	_dialogue_busy = false
+	await _say([
+		{"s": "you", "t": "i only needed to finish. then the door... broke."},
+		{"s": "Mr. T", "t": "a project. at this hour. you know the rules."},
+		{"s": "Mr. T", "t": "go home. and don't come back."},
+	])
 	_play_bad_ending()
 
 
@@ -2111,14 +2115,7 @@ func _run_attack_boss() -> void:
 		# Chapter 2: you never picked it up this night... but it's in your pocket.
 		_inv.give_item("cutter", true)
 		_toast("the cutter's in my pocket. it came back with me.")
-	_dialogue_busy = true
-	if _dialogue:
-		_dialogue.show_line("you", "...")
-		await _dialogue.line_finished
-		_dialogue.show_line("you", "no.")
-		await _dialogue.line_finished
-		_dialogue.close()
-	_dialogue_busy = false
+	await _say([{"s": "you", "t": "..."}, {"s": "you", "t": "no."}])
 
 	phase = Phase.BOSS
 	_boss_intro_done = false
@@ -2154,10 +2151,8 @@ func _run_attack_boss() -> void:
 		_player.punch_fov(-8.0, 0.6)
 	await get_tree().create_timer(0.45).timeout
 
-	if _dialogue:
-		_dialogue.show_line("Mr. T", "then we do this the hard way.")
-		await _dialogue.line_finished
-		_dialogue.close()
+	await _say([{"s": "Mr. T", "t": "then we do this the hard way."}])
+	_set_player_locked(true)
 
 	_apply_mr_t_threat_tint(Color(0.85, 0.82, 0.78, 1.0))
 	if _mr_t and _mr_t.has_method("start_idle_breath"):
@@ -2555,7 +2550,6 @@ func _snapshot() -> Dictionary:
 			"thinkhome_hint_done": _thinkhome_hint_done,
 			"patrik_thought_done": _patrik_thought_done,
 			"floor2_petr_hint": _floor2_petr_hint,
-			"left_courtyard_brief": _left_courtyard_brief,
 			"was_in_courtyard_locked": _was_in_courtyard_locked,
 			"side": _side.duplicate(),
 		},
@@ -2580,7 +2574,6 @@ func _restore(data: Dictionary) -> bool:
 	_thinkhome_hint_done = bool(flags.get("thinkhome_hint_done", false)) or ph >= Phase.THINKHOME_DONE
 	_patrik_thought_done = bool(flags.get("patrik_thought_done", false))
 	_floor2_petr_hint = bool(flags.get("floor2_petr_hint", false))
-	_left_courtyard_brief = bool(flags.get("left_courtyard_brief", false))
 	_was_in_courtyard_locked = bool(flags.get("was_in_courtyard_locked", false))
 	if _cutter_taken and is_instance_valid(_cutter_pickup):
 		_cutter_pickup.queue_free()
@@ -2778,7 +2771,7 @@ func _start_chapter_two(_save: Dictionary) -> void:
 	_toast("the ticket's open again. same line. same bug.")
 	await get_tree().create_timer(3.0).timeout
 	_toast("and it's dark again. it was getting light.")
-	_set_brief("something's wrong — find petr")
+	_refresh_side_brief()
 	_checkpoint()
 
 
@@ -2979,7 +2972,7 @@ const VAC_ROOMS := [
 	[2, "room_2"], [2, "room_3"], [2, "room_4"], [2, "room_7"], [2, "room_8"], [2, "room_10"],
 	[3, "room_2"], [3, "room_3"], [3, "room_6"], [3, "room_8"], [3, "room_10"],
 ]   # floors 1–3 only: nobody vacuums the basement
-const FLOOR_WORDS := {-1: "the basement", 0: "the ground floor", 1: "the 1st floor", 2: "this floor", 3: "the 3rd floor"}
+const FLOOR_WORDS := {-1: "the basement", 0: "the ground floor", 1: "the 1st floor", 2: "the 2nd floor", 3: "the 3rd floor"}
 
 var _scene_lock := false
 var _side := {}            # net_fixed, vac_taken, vac_given, startup_open, energy_taken, patrik_awake
@@ -3035,15 +3028,25 @@ func _side_done(id: String) -> void:
 ## The HUD objective while chapter 2's quests are open: always the next real
 ## step, so it moves on as soon as something changes (can taken, Patrik woken,
 ## cable plugged, vacuum found) instead of sticking to whoever spoke last.
+## The only place that decides it, whatever order the player does things in.
 func _side_brief() -> String:
 	var st := func (id: String) -> String: return _quests.state(id) if _quests else ""
 	var has_can: bool = _inv != null and _inv.has_item("energy")
 	if _mario and bool(_mario.call("active")):
 		return str(_mario.call("brief"))
+	match phase:
+		Phase.CH2_CLOCK_FOUND:
+			return "the master clock — basement, far end"
+		Phase.MR_T_PRESSURE:
+			return "4:48 — get out. main door, ground floor"
+	if phase == Phase.CH2_MET_PETR and _quests and _quests.done_count() >= QuestLog.SIDE_TOTAL:
+		return "tell petr — 2nd floor, sablík do senátu"
 	if st.call("patrik") == "active" and has_can:
 		return "wake patrik — 2nd floor, room 5: select the can, E on him"
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
 		return "energy drink — GRINDSET, 1st floor, west end"
+	if phase == Phase.CH2_WAKE:
+		return "something's wrong — find petr"
 	if st.call("internet") == "active":
 		if bool(_side.get("net_fixed", false)):
 			return "tell petr his net's back — 2nd floor, sablík do senátu"
@@ -3062,7 +3065,7 @@ func _side_brief() -> String:
 
 
 func _refresh_side_brief() -> void:
-	if chapter < 2 or _quests == null or _quests.done_count() >= QuestLog.SIDE_TOTAL:
+	if chapter < 2 or _quests == null:
 		return
 	var b := _side_brief()
 	if b != "":
@@ -3071,8 +3074,9 @@ func _refresh_side_brief() -> void:
 
 func _all_unstuck() -> void:
 	await get_tree().create_timer(2.2).timeout
+	if phase != Phase.CH2_MET_PETR or _dialogue_busy:
+		return   # already telling him, or haven't met him yet
 	_toast("that's petr's whole list. back to him.")
-	_set_brief("tell petr — 2nd floor, sablík do senátu")
 	_mark(2, "room_6b")
 	_checkpoint()
 
@@ -3084,6 +3088,7 @@ func _say(lines: Array) -> void:
 	_scene_lock = true
 	_dialogue_busy = true
 	_set_player_locked(true)
+	_focus_partner(lines)
 	for l in lines:
 		_dialogue.show_line(str(l["s"]), str(l["t"]))
 		await _dialogue.line_finished
@@ -3121,7 +3126,9 @@ func _give_quest(id: String) -> void:
 	for q in SIDE_QUESTS:
 		if str(q[0]) == id:
 			_quests.start(id, str(q[1]), str(q[2]), str(q[3]))
-			if id == "vacuum":
+			if id == "vacuum" and bool(_side.get("vac_taken", false)):
+				_quests.update("vacuum", "got it already. bring it to petr (2nd floor, sablík do senátu).")
+			elif id == "vacuum":
 				_quests.update("vacuum", "find the yellow vacuum — %s. bring it to petr (2nd floor)." % _vac_where())
 
 
@@ -3398,7 +3405,7 @@ func _petr_clock_tip() -> void:
 	phase = Phase.CH2_CLOCK_FOUND
 	if _quests:
 		_quests.clear_marks()
-	_set_brief("the master clock — basement, far end")
+	_refresh_side_brief()
 	_mark(0, "staircase_upper")
 	_mark(-1, CellarDressing.CLOCK_ROOM)
 	_toast("the basement. at night. great.")
@@ -3439,11 +3446,12 @@ func _patrik_mumble() -> void:
 	])
 	_give_quest("startup")
 	_give_quest("patrik")
-	_set_brief("energy drink — GRINDSET, 1st floor, west end")
+	_refresh_side_brief()
 	_checkpoint()
 
 
 func _wake_patrik() -> void:
+	_set_player_locked(true)   # no wandering off between the *psst* and the scare
 	if _inv:
 		_inv.remove_item("energy")
 	var ga := get_node_or_null("/root/GameAudio")
@@ -3622,7 +3630,7 @@ func _apply_morning(announce: bool) -> void:
 	if _quests:
 		_quests.clear_marks()
 	_mark(0, "entrance")
-	_set_brief("4:48 — get out. main door, ground floor")
+	_refresh_side_brief()
 	_ensure_mr_t_at_entrance()
 	_mr_t_door_toast = true
 	if announce:
