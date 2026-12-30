@@ -7,7 +7,7 @@ class_name ControlsCopy
 static func lines(include_inventory: bool) -> String:
 	var parts: PackedStringArray = PackedStringArray([
 		"WASD  move",
-		"CTRL  crouch",
+		"SHIFT  sprint    CTRL  crouch",
 		"SPACE  jump",
 		"E  interact",
 		"T  flashlight",

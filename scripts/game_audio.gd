@@ -337,7 +337,7 @@ func play(set_name: String, at: Variant = null, volume_db: float = 0.0, pitch: f
 
 
 ## Footstep on a surface material id (from the floor collider's meta).
-func footstep(surface: String, crouching: bool) -> void:
+func footstep(surface: String, sprinting: bool, crouching: bool) -> void:
 	set_zone_from_surface(surface)
 	var vol := -11.0
 	var pitch := 1.0
@@ -351,6 +351,9 @@ func footstep(surface: String, crouching: bool) -> void:
 		"courtyard_exterior", "courtyard_deck", "exterior", "street":
 			vol = -12.0
 			pitch = 0.72
+	if sprinting:
+		vol += 4.0
+		pitch *= 1.04
 	if crouching:
 		vol -= 8.0
 	# Alternate feet slightly so it doesn't machine-gun.

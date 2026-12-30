@@ -44,6 +44,7 @@ godot --path . --editor # otevře editor
 |---|---|
 | WASD | chůze |
 | myš | rozhlížení |
+| Shift | běh (je slyšet) |
 | Ctrl | přikrčení |
 | E | interakce / použít předmět |
 | T | baterka |

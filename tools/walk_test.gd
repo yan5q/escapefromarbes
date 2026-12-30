@@ -98,5 +98,7 @@ func _run() -> void:
 		print("courtyard -> jump the garden fence: ", p)
 		_check(p.z > 17.0 and p.x > 6.3 and p.y > -1.2, "the garden fence can't be jumped")
 
+	var pl = get_first_node_in_group("player")
+	_check(InputMap.has_action("sprint") and pl.sprint_speed > pl.walk_speed and pl.sprint_speed < 5.2, "sprint: faster than walking, slower than it was")
 	print("DONE fails=%d" % _fails)
 	quit()

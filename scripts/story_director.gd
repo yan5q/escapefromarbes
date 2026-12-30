@@ -198,12 +198,12 @@ const BOSS_HITS_NEEDED := 5
 const BOSS_MR_T_HIT_RANGE := 1.55
 const BOSS_MR_T_HIT_COOLDOWN := 1.75
 const BOSS_PLAYER_MAX_HP := 5
-# The player only walks (2.4 m/s): he is slower, his lunge is what catches you.
-const BOSS_SPEED_P1 := 1.3
-const BOSS_SPEED_P2 := 1.7
-const BOSS_SPEED_P3 := 2.1
-const BOSS_LUNGE_SPEED := 7.0
-const BOSS_WINDUP_P2 := 0.65
+# The player sprints at 3.6 m/s: he is a bit slower, his lunge is what catches you.
+const BOSS_SPEED_P1 := 1.8
+const BOSS_SPEED_P2 := 2.5
+const BOSS_SPEED_P3 := 3.0
+const BOSS_LUNGE_SPEED := 8.0
+const BOSS_WINDUP_P2 := 0.55
 const BOSS_WINDUP_P3 := 0.72
 const BOSS_LUNGE_CD_P2 := 2.4
 const BOSS_LUNGE_CD_P3 := 1.7
