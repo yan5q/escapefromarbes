@@ -92,6 +92,7 @@ func _run() -> void:
 	story.on_prop_interact("startup_fridge", story._fridge)
 	_check(story._inv.has_item("energy"), "energy drink taken")
 	_check(story._quests.state("startup") == "done", "startup done")
+	_check(str(story._brief_text).begins_with("wake patrik"), "brief moved on from GRINDSET: " + str(story._brief_text))
 	await _frames(5)
 
 	# Patrik

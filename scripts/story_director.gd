@@ -574,6 +574,8 @@ func on_item_picked(item_id: String) -> void:
 		if _quests:
 			_quests.update("vacuum", "got it. bring it to petr (2nd floor, sablík do senátu).")
 		_toast("...it's warm. like it's been running all night.")
+		if _quests and _quests.state("vacuum") == "active":
+			_refresh_side_brief.call_deferred()   # the item lands in the inventory after this call
 		if _quests and _quests.state("vacuum") == "":
 			_toast("the building's vacuum. someone'll want this back.")
 		return
@@ -2970,9 +2972,43 @@ func _side_done(id: String) -> void:
 	if _quests == null:
 		return
 	_quests.complete(id)
+	_refresh_side_brief()
 	_checkpoint()
 	if _quests.done_count() >= QuestLog.SIDE_TOTAL:
 		_all_unstuck()
+
+
+## The HUD objective while chapter 2's quests are open: always the next real
+## step, so it moves on as soon as something changes (can taken, Patrik woken,
+## cable plugged, vacuum found) instead of sticking to whoever spoke last.
+func _side_brief() -> String:
+	var st := func (id: String) -> String: return _quests.state(id) if _quests else ""
+	var has_can: bool = _inv != null and _inv.has_item("energy")
+	if st.call("patrik") == "active" and has_can:
+		return "wake patrik — 2nd floor, room 5: select the can, E on him"
+	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
+		return "energy drink — GRINDSET, 1st floor, west end"
+	if st.call("internet") == "active":
+		if bool(_side.get("net_fixed", false)):
+			return "tell petr his net's back — 2nd floor, sablík do senátu"
+		return "petr's internet — basement, look for a red light"
+	if st.call("vacuum") == "active":
+		if _inv != null and _inv.has_item("vacuum"):
+			return "bring the vacuum to petr — 2nd floor, sablík do senátu"
+		return "find the yellow vacuum — %s" % _vac_where()
+	if st.call("patrik") == "":
+		return "check on patrik — 2nd floor, durgo aqua, room 5"
+	if st.call("patrik") == "active":
+		return "wake patrik — he needs an energy drink"
+	return ""
+
+
+func _refresh_side_brief() -> void:
+	if chapter < 2 or _quests == null or _quests.done_count() >= QuestLog.SIDE_TOTAL:
+		return
+	var b := _side_brief()
+	if b != "":
+		_set_brief(b)
 
 
 func _all_unstuck() -> void:
@@ -3417,6 +3453,7 @@ func on_prop_side(prop_id: String) -> bool:
 					ga.call("play", "latch", _net_led, -6.0, 1.5)
 				_toast("pulled out. by hand. ...click. green.")
 				_quests.update("internet", "plugged back in. tell petr (2nd floor, sablík do senátu).")
+				_refresh_side_brief()
 				_checkpoint()
 			else:
 				_toast("a network box. blinking red. someone's offline.")

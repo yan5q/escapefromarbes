@@ -1,6 +1,8 @@
 extends CanvasLayer
-## A pencil sketch of the floor you are standing on: room outlines,
-## door gaps and hand-written names of the offices. Read-only, no interaction.
+## Plan of the floor you are standing on, in the pause menu's style (a GTA IV
+## map, roughly): dark rooms with clean light outlines, lighter corridors,
+## door gaps, names in the pixel font; places the story points to are filled
+## with the HUD accent, you are the white arrow. Read-only, no interaction.
 ## Drawn straight from the floor JSON, so it follows layout edits for free.
 
 const FLOOR_FILES := [
@@ -35,11 +37,12 @@ const KIND_NAMES := {
 	"generic_room": "KANCL",
 }
 
-const C_PAPER := Color(0.87, 0.83, 0.73)
-const C_GRID := Color(0.36, 0.45, 0.6, 0.13)
-const C_PENCIL := Color(0.16, 0.15, 0.17, 0.9)
-const C_SOFT := Color(0.16, 0.15, 0.17, 0.35)
-const C_RED := Color(0.72, 0.16, 0.12)
+const C_PAPER := Color(0.1, 0.105, 0.115)      # room fill (door gaps paint with it)
+const C_HALL := Color(0.19, 0.2, 0.21)         # corridors / halls
+const C_PENCIL := Color(0.74, 0.74, 0.72)      # walls and names
+const C_SOFT := Color(0.5, 0.5, 0.49, 0.7)     # small print, outline of the house
+const C_RED := PixelUI.C_ACCENT                # story marks, special names
+const C_YOU := Color(0.96, 0.96, 0.94)
 
 var _canvas: Control
 var _floors: Array = []   # per floor: {"rooms": [...], "doors": [...]}
@@ -129,19 +132,8 @@ func _draw_map() -> void:
 	var map_size := Vector2(BUILD_D * PX, BUILD_W * PX)
 	_origin = ((vp - map_size) * 0.5).floor() + Vector2(0, 14)
 	var paper := Rect2(_origin - Vector2(48, 62), map_size + Vector2(96, 104))
-
 	if not _embedded:
-		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.6))
-	c.draw_rect(Rect2(paper.position + Vector2(6, 6), paper.size), Color(0, 0, 0, 0.35))
-	c.draw_rect(paper, C_PAPER)
-	var gx := paper.position.x + 6.0
-	while gx < paper.end.x:
-		c.draw_line(Vector2(gx, paper.position.y), Vector2(gx, paper.end.y), C_GRID, 1.0)
-		gx += PX
-	var gy := paper.position.y + 6.0
-	while gy < paper.end.y:
-		c.draw_line(Vector2(paper.position.x, gy), Vector2(paper.end.x, gy), C_GRID, 1.0)
-		gy += PX
+		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.85))
 
 	var player := _player()
 	var fi := _player_floor(player)
@@ -158,16 +150,19 @@ func _draw_map() -> void:
 		var rect := _room_rect(r)
 		var kind := str(r.get("material_id", ""))
 		if kind == "courtyard_exterior":
-			_hatch(rect, Color(0.16, 0.15, 0.17, 0.12), 9.0)
+			_hatch(rect, Color(1, 1, 1, 0.06), 9.0)
 		elif kind == "storage":
-			_hatch(rect, Color(0.16, 0.15, 0.17, 0.3), 5.0)
-		elif kind == "corridor" or kind == "entrance_hall":
-			c.draw_rect(rect, Color(1, 1, 1, 0.16))
+			c.draw_rect(rect, C_PAPER)
+			_hatch(rect, Color(1, 1, 1, 0.12), 5.0)
+		elif kind == "corridor" or kind == "entrance_hall" or kind == "stairs":
+			c.draw_rect(rect, C_HALL)
+		else:
+			c.draw_rect(rect, C_PAPER)
 	for id in rooms:
 		var r: Dictionary = rooms[id]
 		if str(r.get("material_id", "")) == "courtyard_exterior":
 			continue
-		_sketch_rect(_room_rect(r), C_PENCIL, 2.0, id.hash())
+		_sketch_rect(_room_rect(r), C_PENCIL, 1.5, id.hash())
 	for door in fl["doors"]:
 		_door_gap(door, rooms)
 	for id in rooms:
@@ -178,7 +173,7 @@ func _draw_map() -> void:
 	var f := PixelUI.font()
 	var title: String = _floor_title(fi)
 	c.draw_string(f, paper.position + Vector2(18, 38), title,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(2), C_PENCIL)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(3), C_YOU)
 	# Places you've learned about on other floors: say where to go.
 	if not other_floors.is_empty():
 		var names: PackedStringArray = []
@@ -230,46 +225,21 @@ func _draw_marks(fi: int, rooms: Dictionary) -> Array[int]:
 		if not rooms.has(parts[1]):
 			continue
 		var rect := _room_rect(rooms[parts[1]])
-		var ctr := rect.get_center()
-		var rad := rect.size * 0.5 + Vector2(10, 10)
-		var pts := PackedVector2Array()
-		var seed_v := float(str(key).hash() % 997)
-		# A hand-drawn loop: a bit wobbly, overshooting where it closes.
-		for i in 46:
-			var a := -0.4 + TAU * 1.08 * float(i) / 45.0
-			var wob := 1.0 + sin(a * 3.0 + seed_v) * 0.04
-			pts.append(ctr + Vector2(cos(a) * rad.x, sin(a) * rad.y) * wob)
-		_canvas.draw_polyline(pts, C_RED, 2.5)
+		_canvas.draw_rect(rect.grow(-2), Color(C_RED, 0.28))
+		_canvas.draw_rect(rect.grow(-2), C_RED, false, 2.0)
+		# Corner ticks just outside, like a target bracket.
+		var g := rect.grow(6)
+		for corner in [g.position, Vector2(g.end.x, g.position.y), g.end, Vector2(g.position.x, g.end.y)]:
+			var sx := 1.0 if corner.x < g.get_center().x else -1.0
+			var sy := 1.0 if corner.y < g.get_center().y else -1.0
+			_canvas.draw_line(corner, corner + Vector2(10 * sx, 0), C_RED, 2.0)
+			_canvas.draw_line(corner, corner + Vector2(0, 10 * sy), C_RED, 2.0)
 	return others
 
 
-## Hand-drawn rectangle: each edge is a slightly wobbly pencil stroke with a
-## faint second pass, deterministic per room so it does not shimmer.
-func _sketch_rect(rect: Rect2, col: Color, width: float, seed_v: int) -> void:
-	var p := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end,
-			Vector2(rect.position.x, rect.end.y)]
-	for i in 4:
-		_stroke(p[i], p[(i + 1) % 4], col, width, seed_v + i * 31)
-
-
-func _stroke(a: Vector2, b: Vector2, col: Color, width: float, seed_v: int) -> void:
-	var len := a.distance_to(b)
-	if len < 1.0:
-		return
-	var dir := (b - a) / len
-	var nrm := Vector2(-dir.y, dir.x)
-	var steps := maxi(2, int(len / 18.0))
-	var pts := PackedVector2Array()
-	var ghost := PackedVector2Array()
-	for s in steps + 1:
-		var t := float(s) / steps
-		var h := sin(float(seed_v) * 0.37 + t * 9.1) * 0.7 + sin(float(seed_v) * 1.9 + t * 23.0) * 0.35
-		# Pencil overshoots the corners a little.
-		var q := a.lerp(b, t) + dir * (lerpf(-2.0, 2.0, t)) + nrm * h
-		pts.append(q)
-		ghost.append(q + nrm * (1.2 + h * 0.5))
-	_canvas.draw_polyline(ghost, Color(col, col.a * 0.3), 1.0)
-	_canvas.draw_polyline(pts, col, width)
+## Clean outline (seed kept for call compatibility).
+func _sketch_rect(rect: Rect2, col: Color, width: float, _seed_v: int) -> void:
+	_canvas.draw_rect(rect, col, false, width)
 
 
 func _hatch(rect: Rect2, col: Color, gap: float) -> void:
@@ -324,7 +294,7 @@ func _door_gap(door: Dictionary, rooms: Dictionary) -> void:
 		gap = Rect2(m - half, y - 4, half * 2, 8)
 	else:
 		return
-	_canvas.draw_rect(gap, C_PAPER)
+	_canvas.draw_rect(gap, C_HALL)
 	if not open:
 		# little door-leaf tick
 		if gap.size.x > gap.size.y:
@@ -413,7 +383,7 @@ func _you(p: Node3D) -> void:
 	d = d.normalized()
 	var n := Vector2(-d.y, d.x)
 	var tri := PackedVector2Array([pos + d * 9, pos - d * 5 + n * 6, pos - d * 5 - n * 6])
-	_canvas.draw_colored_polygon(tri, C_RED)
+	_canvas.draw_colored_polygon(tri, C_YOU)
 	var f := PixelUI.font()
-	_canvas.draw_string(f, (pos + Vector2(9, -8)).round(), "TY",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_RED)
+	_canvas.draw_string(f, (pos + Vector2(10, -8)).round(), "TY",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_YOU)
