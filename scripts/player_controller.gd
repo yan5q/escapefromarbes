@@ -157,7 +157,7 @@ func look_toward(world_pos: Vector3, duration: float = 0.55, end_pitch: float = 
 	var horiz := Vector2(to.x, to.z).length()
 	var target_pitch := end_pitch
 	if horiz > 0.05 and is_zero_approx(end_pitch):
-		target_pitch = clampf(-atan2(to.y, horiz), -pitch_limit, pitch_limit)
+		target_pitch = clampf(atan2(to.y, horiz), -pitch_limit, pitch_limit)   # +pitch looks up
 	else:
 		target_pitch = clampf(end_pitch, -pitch_limit, pitch_limit)
 

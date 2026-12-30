@@ -9,6 +9,8 @@ class_name QuestLog
 signal changed
 
 const SIDE_TOTAL := 4   # all four break the loop (docs/STORY.md)
+## Quests that don't count toward the four (Mario's roof pics).
+const OPTIONAL := ["mario"]
 const C_DONE := Color(0.5, 0.48, 0.45)
 
 var chapter := 1
@@ -71,7 +73,7 @@ func state(id: String) -> String:
 func done_count() -> int:
 	var n := 0
 	for id in quests:
-		if quests[id]["state"] == "done":
+		if quests[id]["state"] == "done" and not id in OPTIONAL:
 			n += 1
 	return n
 

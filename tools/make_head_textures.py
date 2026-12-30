@@ -44,6 +44,18 @@ CHARACTERS = {
         "neck_from": -1.08,
         "brightness": 1.22,
     },
+    "mario": {
+        "photo": "mario_front.png",
+        "eyes": [(1300, 1695), (1505, 1696)],
+        "chin_y": 2062,
+        "hair": (58, 42, 30),
+        "hair_side_y": 0.05,
+        "hair_back_y": -0.75,
+        "neck_from": -1.1,
+        "brightness": 1.95,
+        "wb": (0.96, 1.1, 1.42),   # backlit night shot under sodium lamps: cool it down
+        "color": 0.8,
+    },
     "mr_t": {
         "photo": None,  # painted
         "skin": (196, 150, 116),
@@ -81,9 +93,15 @@ def front_from_photo(cfg):
     face = im.crop(tuple(int(round(v)) for v in box))
     face = face.filter(ImageFilter.GaussianBlur(face.width / 200))
     face = face.resize((N, N), Image.BOX)
+    if "wb" in cfg:
+        r, g, b = face.split()
+        wr, wg, wb = cfg["wb"]
+        face = Image.merge("RGB", (r.point(lambda v: min(255, int(v * wr))),
+                                   g.point(lambda v: min(255, int(v * wg))),
+                                   b.point(lambda v: min(255, int(v * wb)))))
     face = ImageEnhance.Brightness(face).enhance(cfg.get("brightness", 1.0))
     face = ImageEnhance.Contrast(face).enhance(1.15)
-    face = ImageEnhance.Color(face).enhance(1.1)
+    face = ImageEnhance.Color(face).enhance(cfg.get("color", 1.1))
     # Skin sample: both cheeks, just under the eyes.
     px = face.load()
     samples = []
@@ -101,6 +119,10 @@ def front_from_photo(cfg):
             if y < cfg["neck_from"]:
                 t = min(1.0, (cfg["neck_from"] - y) / 0.15)
                 px[qx, py] = mix(px[qx, py], shade(skin, 0.9), t)
+            # The neck ring's UVs run past the bottom edge and wrap to the top
+            # rows; those sit under the hair anyway, so make them neck-coloured.
+            if y > 0.9:
+                px[qx, py] = shade(skin, 0.9)
     return face, skin
 
 
@@ -228,8 +250,12 @@ def quantize(img, colors=48):
 
 
 def main():
+    import sys
+    only = set(sys.argv[1:])   # e.g. `make_head_textures.py mario` bakes just one
     os.makedirs(OUT, exist_ok=True)
     for cid, cfg in CHARACTERS.items():
+        if only and cid not in only:
+            continue
         if cfg["photo"]:
             front, skin = front_from_photo(cfg)
         else:

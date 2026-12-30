@@ -5,6 +5,9 @@ extends Node3D
 ## the deck on top of the pavilion roof. Mode "down": the hatch lid on the deck;
 ## E climbs back down. The climb is a short scripted move (no ladder physics).
 
+## Emitted once the player is off the ladder ("up": on the deck, "down": in the půda).
+signal climbed(mode: String)
+
 var mode := "up"
 var _top := Vector3.ZERO      # hatch, on the deck
 var _bottom := Vector3.ZERO   # ladder foot, on the půda floor
@@ -84,6 +87,15 @@ func _bar(at: Vector3, size: Vector3, m: Material) -> MeshInstance3D:
 func interact(player: Node = null) -> void:
 	if _busy or player == null or not (player is Node3D):
 		return
+	# The story can hold the player here (someone hanging off the railing...).
+	var story := get_tree().get_first_node_in_group("story_director")
+	if story != null and story.has_method("roof_ladder_blocked"):
+		var why := str(story.call("roof_ladder_blocked", mode))
+		if why != "":
+			var toast := get_tree().get_first_node_in_group("message_toast")
+			if toast != null and toast.has_method("show_message"):
+				toast.call("show_message", why)
+			return
 	_busy = true
 	var p := player as Node3D
 	if p.has_method("set_story_locked"):
@@ -113,7 +125,15 @@ func interact(player: Node = null) -> void:
 			(p as CharacterBody3D).velocity = Vector3.ZERO
 		if p.has_method("set_story_locked"):
 			p.call("set_story_locked", false)
-		_busy = false)
+		_busy = false
+		climbed.emit(mode)
+		if story != null and story.has_method("on_roof_climb"):
+			story.call("on_roof_climb", mode))
+
+
+## Where the deck is (hatch mode): the hatch sits 1.05 m west of its centre.
+func deck_center() -> Vector3:
+	return _top + Vector3(1.05, 0.0, 0.0)
 
 
 func _creak(ga: Node, at: Vector3) -> void:

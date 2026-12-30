@@ -161,6 +161,13 @@ func set_idle_mode(mode: String) -> void:
 			_apply_sleep_pose()
 		"dance":
 			_play_clip_group(ANIM_DANCE, true)
+		"party":
+			_play_clip_group(ANIM_IDLE, true)
+			_start_party_idle()
+		"pose", "hang", "climb":
+			# Frozen on the wave's raised-arm frame: a hand sign for photos,
+			# one hand on the railing, reaching up the turret.
+			hold_clip(ANIM_WAVE, 0.42)
 		"stalk":
 			_play_clip_group(ANIM_IDLE, true)
 			start_idle_breath()
@@ -216,11 +223,11 @@ var _last_cam := Vector3.INF
 func react(kind: String) -> void:
 	if _crumpled or _anim == null:
 		return
-	var standing := _idle_mode == "none" and _locomotion == "idle"
+	var standing := (_idle_mode == "none" or _idle_mode == "party") and _locomotion == "idle"
 	var hl: HeadLook = null
 	if _skeleton:
 		hl = _skeleton.get_node_or_null("HeadLook") as HeadLook
-	if _idle_mode == "sleep":
+	if _idle_mode in ["sleep", "pose", "hang", "climb"]:
 		return
 	match kind:
 		"greet":
@@ -258,7 +265,7 @@ func _physics_process(delta: float) -> void:
 	if _react_busy > 0.0:
 		_react_busy -= delta
 		if _react_busy <= 0.0 and not _crumpled and _locomotion == "idle":
-			if _idle_mode == "none" or _idle_mode == "stalk":
+			if _idle_mode == "none" or _idle_mode == "stalk" or _idle_mode == "party":
 				_play_clip_group(ANIM_IDLE, true)
 	_startle_cd = maxf(_startle_cd - delta, 0.0)
 	if story_id == "mr_t" or _crumpled or not is_inside_tree():
@@ -658,6 +665,40 @@ func _start_type_idle() -> void:
 			_play_clip_group(ANIM_TYPE, true)
 	)
 	_idle_tween.tween_interval(1.1)
+
+
+## Plays a clip and stops on one frame (frac of its length) to hold a pose.
+func hold_clip(group: Array, frac: float) -> void:
+	if _anim == null:
+		return
+	var clip := _resolve_clip(group)
+	if clip == "":
+		return
+	var a := _anim.get_animation(clip)
+	_current_anim = clip
+	_anim.speed_scale = 1.0
+	_anim.play(clip, 0.15)
+	_anim.seek((a.length if a else 1.0) * frac, true)
+	_anim.pause()
+
+
+## Peak-party idle: bouncing on the beat, swaying, the odd "ayyy" wave.
+func _start_party_idle() -> void:
+	if _visual == null:
+		return
+	_idle_tween = create_tween()
+	_idle_tween.set_loops()
+	for i in 2:
+		var lean := 4.0 if i == 0 else -4.0
+		_idle_tween.tween_property(_visual, "position:y", 0.07, 0.17).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_idle_tween.parallel().tween_property(_visual, "rotation_degrees:z", lean, 0.24).set_trans(Tween.TRANS_SINE)
+		_idle_tween.tween_property(_visual, "position:y", 0.0, 0.31).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_idle_tween.tween_callback(func ():
+		if _crumpled or _react_busy > 0.0:
+			return
+		if _rng.randf() < 0.12:
+			_one_shot(ANIM_WAVE)
+	)
 
 
 func _start_sleep_idle() -> void:

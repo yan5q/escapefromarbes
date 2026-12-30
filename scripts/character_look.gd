@@ -70,6 +70,20 @@ static func _looks() -> Dictionary:
 			"hair_color": Color8(92, 62, 36),
 			"head_scale": 0.8,
 		},
+		"mario": {
+			"skin": Color8(196, 146, 122),
+			"body": {
+				"LightBrown": Color8(16, 16, 18), # black tee
+				"LightBlue": Color8(22, 22, 24), # black shorts
+				"Shin": Color8(196, 146, 122), # bare legs under the shorts
+				"White": Color8(200, 200, 196), # grey slides
+				"Red_Dark": Color8(176, 176, 172),
+			},
+			"shorts_from": "LightBlue",
+			"hair": "curly_top",
+			"hair_color": Color8(38, 20, 8),
+			"head_scale": 0.86,
+		},
 		"mr_t": {
 			"skin": Color8(196, 150, 116),
 			"body": {
@@ -108,6 +122,9 @@ static func apply(model_root: Node3D, look_id: String) -> Array[ShaderMaterial]:
 			continue
 		if cfg.has("sleeves_from"):
 			_split_sleeves(mi, str(cfg["sleeves_from"]))
+		if cfg.has("shorts_from"):
+			# Trousers cut at the knee: shin triangles become a bare-leg surface.
+			_split_sleeves(mi, str(cfg["shorts_from"]), ["LowerLeg", "Foot"], "Shin")
 		if skel != null:
 			_slim(mi, skel)
 		_recolor_body(mi, cfg, shader, out)
@@ -132,6 +149,8 @@ static func _recolor_body(mi: MeshInstance3D, cfg: Dictionary, shader: Shader,
 			col = cfg["skin"]
 			if mname == "Skin_Darker":
 				col = col.darkened(0.12)
+		elif body.has("%s:%s" % [String(mi.name).get_slice("_", 1), mname]):
+			col = body["%s:%s" % [String(mi.name).get_slice("_", 1), mname]]   # per-mesh, e.g. "Feet:Black"
 		elif body.has(mname):
 			col = body[mname]
 		var mat := _make_mat(shader, col)
@@ -141,7 +160,8 @@ static func _recolor_body(mi: MeshInstance3D, cfg: Dictionary, shader: Shader,
 
 ## Splits triangles of `mat_name` that are mostly weighted to arm bones into a
 ## separate "Sleeve" surface (same vertex data, partitioned index buffer).
-static func _split_sleeves(mi: MeshInstance3D, mat_name: String) -> void:
+static func _split_sleeves(mi: MeshInstance3D, mat_name: String,
+		hints: Array = ["Arm", "Wrist"], new_name: String = "Sleeve") -> void:
 	var mesh := mi.mesh as ArrayMesh
 	if mesh == null or mi.skin == null:
 		return
@@ -167,8 +187,9 @@ static func _split_sleeves(mi: MeshInstance3D, mat_name: String) -> void:
 			var skel := mi.get_node_or_null(mi.skeleton) as Skeleton3D
 			if skel:
 				bname = skel.get_bone_name(mi.skin.get_bind_bone(b))
-		if "Arm" in bname or "Wrist" in bname:
-			arm_bind[b] = true
+		for h in hints:
+			if str(h) in bname:
+				arm_bind[b] = true
 	var arm_w := PackedFloat32Array()
 	arm_w.resize(vcount)
 	for v in vcount:
@@ -203,7 +224,7 @@ static func _split_sleeves(mi: MeshInstance3D, mat_name: String) -> void:
 			sarr[Mesh.ARRAY_INDEX] = sleeve_idx
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sarr, [], {}, fmt)
 			var sleeve := StandardMaterial3D.new()
-			sleeve.resource_name = "Sleeve"
+			sleeve.resource_name = new_name
 			out.surface_set_material(out.get_surface_count() - 1, sleeve)
 	mi.mesh = out
 
@@ -386,6 +407,10 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 		"curly":
 			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
 				{"front": 0.36, "side": -0.3, "back": -0.95}, 0.2, 0.1, 0.18, 110, 0.24), hair_mat)
+		"curly_top":
+			# Short back and sides, a mop of curls on top (Mario).
+			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
+				{"front": 0.55, "side": 0.12, "back": -0.6}, 0.06, 0.02, 0.1, 80, 0.17, 3), hair_mat)
 		"slick":
 			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
 				{"front": 0.62, "side": 0.25, "back": -0.5}, 0.07, 0.015, 0.06), hair_mat)
@@ -528,7 +553,7 @@ static func _seg_deg(k: int) -> float:
 ## Lumpy shell over the scalp. hairline: front/side/back lower edge (y, in D).
 static func _hair_mesh(base: Color, rng: RandomNumberGenerator, hairline: Dictionary,
 		thickness: float, noise: float, top_boost: float, tufts: int = 0,
-		tuft_size: float = 0.0) -> ArrayMesh:
+		tuft_size: float = 0.0, tuft_min_row: int = 1) -> ArrayMesh:
 	var rows := 6
 	var grid: Array = []
 	var cols: Array = []
@@ -571,7 +596,7 @@ static func _hair_mesh(base: Color, rng: RandomNumberGenerator, hairline: Dictio
 	# Curl tufts: little pyramids poking out of the shell -> messy silhouette.
 	for i in tufts:
 		var k := rng.randi_range(0, SEG - 1)
-		var j := rng.randi_range(1, rows - 1)
+		var j := rng.randi_range(tuft_min_row, rows - 1)
 		var k2 := (k + 1) % SEG
 		var j2 := mini(j + 1, rows - 1)
 		var w := rng.randf_range(0.2, 0.8)

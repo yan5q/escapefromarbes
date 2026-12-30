@@ -32,6 +32,7 @@ const NPC_PATRIK := "res://assets/characters/models/suit.glb"
 const NPC_MR_T := "res://assets/characters/models/suit.glb"
 const PICKUP_SCRIPT: Script = preload("res://scripts/pickup_item.gd")
 const NPC_SCRIPT: Script = preload("res://scripts/npc_silhouette.gd")
+const MARIO_SCRIPT: Script = preload("res://scripts/mario_quest.gd")
 const SIT_SCRIPT: Script = preload("res://scripts/sit_spot.gd")
 const OFFICE_CUTSCENE_SCRIPT: Script = preload("res://scripts/office_work_cutscene.gd")
 const BASEMENT_JSON := "res://data/floor_basement.json"
@@ -54,6 +55,7 @@ var _main_door: Door
 var _petr: Node3D
 var _patrik: Node3D
 var _mr_t: Node3D
+var _mario: Node   # MarioQuest: the roof-pics quest and its NPC
 
 var _office_prompted: bool = false
 var _office_handle_broken: bool = false
@@ -554,6 +556,9 @@ func on_npc_interact(npc_id: String, npc: Node, _player: Node) -> void:
 			_run_petr_dialogue(npc)
 		"patrik":
 			_run_patrik_dialogue(npc)
+		"mario":
+			if _mario:
+				_mario.call("interact")
 		"mr_t":
 			_start_confrontation(true)
 
@@ -2255,6 +2260,10 @@ func _spawn_npcs() -> void:
 	_patrik = _spawn_npc("patrik", 2, "room_5", NPC_PATRIK, 1.55, "Patrik", Vector3(-0.4, 0, 0.3))
 	_seat_petr_on_couch()
 	_lay_patrik_on_floor()
+	_mario = MARIO_SCRIPT.new()
+	_mario.name = "MarioQuest"
+	add_child(_mario)
+	_mario.call("setup", self)
 
 
 func _seat_petr_on_couch() -> void:
@@ -2966,6 +2975,8 @@ func _apply_side_state() -> void:
 		_startup_door.force_open()
 	if bool(_side.get("patrik_awake", false)):
 		_set_patrik_awake()
+	if _mario:
+		_mario.call("restore", _side)
 
 
 func _side_done(id: String) -> void:
@@ -2984,6 +2995,8 @@ func _side_done(id: String) -> void:
 func _side_brief() -> String:
 	var st := func (id: String) -> String: return _quests.state(id) if _quests else ""
 	var has_can: bool = _inv != null and _inv.has_item("energy")
+	if _mario and bool(_mario.call("active")):
+		return str(_mario.call("brief"))
 	if st.call("patrik") == "active" and has_can:
 		return "wake patrik — 2nd floor, room 5: select the can, E on him"
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
@@ -3438,8 +3451,22 @@ func _set_patrik_awake() -> void:
 		_patrik.set_idle_mode("sit")
 
 
+## Roof hatch / půda ladder ask before moving the player (Mario's quest).
+func roof_ladder_blocked(mode: String) -> String:
+	return str(_mario.call("ladder_blocked", mode)) if _mario else ""
+
+
+func on_roof_climb(mode: String) -> void:
+	if _mario:
+		_mario.call("on_climb", mode)
+
+
 func on_prop_side(prop_id: String) -> bool:
 	match prop_id:
+		"mario_grab":
+			if _mario:
+				_mario.call("grab")
+			return true
 		"net_box":
 			if bool(_side.get("net_fixed", false)):
 				_toast("green. petr's back online.")

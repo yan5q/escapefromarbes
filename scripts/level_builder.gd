@@ -4595,6 +4595,15 @@ func _build_mansard_roofs(parent: Node3D, y_eave: float, y_top: float) -> void:
 	flood.light_cull_mask = LAYER_EXTERIOR
 	parent.add_child(flood)
 	flood.look_at_from_position(flood.position, Vector3(c.x, y_top + 2.5, a.end.y - 2.0), Vector3.UP)
+	# Lantern glow spilling onto the deck's west side (hatch, Mario's corner).
+	var glow := OmniLight3D.new()
+	glow.name = "DeckGlow"
+	glow.light_color = Color(1.0, 0.76, 0.48)
+	glow.light_energy = 1.3
+	glow.omni_range = 4.2
+	glow.shadow_enabled = false
+	glow.position = Vector3(c.x - 0.75, y_deck + 1.4, c.y)
+	parent.add_child(glow)
 	# The roof hatch on the deck (way back down the půda ladder).
 	var hatch: Node3D = ROOF_LADDER_SCRIPT.new()
 	hatch.name = "RoofHatch"

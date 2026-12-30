@@ -7,6 +7,7 @@ const CHARS := [
 	["petr", "res://assets/characters/models/casual.glb", 1.9],
 	["patrik", "res://assets/characters/models/suit.glb", 1.55],
 	["mr_t", "res://assets/characters/models/suit.glb", 1.8],
+	["mario", "res://assets/characters/models/casual.glb", 1.84],
 ]
 
 

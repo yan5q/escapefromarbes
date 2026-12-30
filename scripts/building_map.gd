@@ -22,6 +22,7 @@ const PX := 20.0          # screen px per metre
 const NAMES := {
 	"2:room_6b": ["SABI DO SENÁTU", "PETRŮV KANCL"],
 	"2:room_5": ["DURGO AQUA", "PATRIK"],
+	"2:room_9": ["MARIO", "PÁRTY"],
 	"3:room_1": ["TVŮJ KANCL", ""],
 	"0:thinkhome": ["THINKHOME", ""],
 	"0:mmjvertex": ["MMJ VERTEX", ""],
