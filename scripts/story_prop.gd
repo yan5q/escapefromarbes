@@ -5,6 +5,12 @@ class_name StoryProp
 ## it means (`on_prop_interact(prop_id, prop)`). Collision is a box child.
 
 var prop_id := ""
+## Optional text next to the crosshair ("pull him up").
+var hint := ""
+
+
+func interact_hint() -> String:
+	return hint
 
 
 func setup(id: String, box_size: Vector3, box_center: Vector3) -> void:

@@ -47,6 +47,9 @@ func _run() -> void:
 			["startup", "Energy drinks", "Patrik"], ["patrik", "Wake Patrik", "Patrik"]]:
 		order += 1
 		qs[q[0]] = {"title": q[1], "giver": q[2], "step": "-", "state": "active", "order": order}
+	# Mario's roof quest has its own test (mario_test); here it's already done.
+	order += 1
+	qs["mario"] = {"title": "Roof pics", "giver": "Mario", "step": "-", "state": "done", "order": order}
 	sg.pending = {
 		"chapter": 2, "phase": 16, "label": "Sablík do senátu", "seed": 4242,
 		"brief": "nobody can stay stuck — journal (J)",
@@ -103,11 +106,11 @@ func _run() -> void:
 	story.on_npc_interact("patrik", story._patrik, story._player)
 	await _advance_until(story, func(): return story._quests.state("patrik") == "done")
 	_check(story._quests.state("patrik") == "done" and not story._inv.has_item("energy"), "patrik awake")
-	_check(story._quests.done_count() == 4, "4/4")
+	_check(story._quests.done_count() == 5, "5/5")
 	await create_timer(2.8).timeout
 	_check(str(story._brief_text).contains("petr"), "brief: " + str(story._brief_text))
 	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "clock not yet")
-	_check(str(sg.read().get("label", "")) == "Petr's list 4/4", "save label " + str(sg.read().get("label", "")))
+	_check(str(sg.read().get("label", "")) == "Petr's list 5/5", "save label " + str(sg.read().get("label", "")))
 	story.on_npc_interact("petr", story._petr, story._player)
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.CH2_CLOCK_FOUND)
 	_check(int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "petr: the master clock is last")
@@ -122,7 +125,7 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/Main.tscn")
 	await _frames(60)
 	story = _story()
-	_check(story._quests.done_count() == 4, "restored 4/4")
+	_check(story._quests.done_count() == 5, "restored 5/5")
 	_check(not story._startup_door.locked, "restored startup open")
 	_check(story._vac_pickup == null, "restored vacuum gone")
 	_check(bool(story._side.get("patrik_awake", false)), "restored patrik awake")

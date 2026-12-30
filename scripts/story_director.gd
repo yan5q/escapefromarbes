@@ -166,7 +166,7 @@ const PETR_ADVICE := {
 
 var chapter := 1
 const CHAPTER_TITLES := {1: "The night shift", 2: "Again"}
-## Chapter 2's quests. All four are required; characters hand them out.
+## Chapter 2's quests. All five are required; characters hand them out.
 const SIDE_QUESTS := [
 	["internet", "Petr's internet", "Petr",
 		"find the network box in the basement (red light) and plug the cable back in. stairs down: ground floor, under the first flight, by the courtyard door."],
@@ -176,6 +176,8 @@ const SIDE_QUESTS := [
 		"GRINDSET office, 1st floor, west end. keypad on the door. take an energy drink from their fridge."],
 	["patrik", "Wake Patrik", "Patrik",
 		"bring the can back to patrik in durgo aqua (2nd floor, room 5). select it, E on him."],
+	["mario", "Roof pics", "Mario",
+		"mario's coming with you: up to the top floor, the půda door opposite the stairs, the ladder to the roof. photos on his phone."],
 ]
 ## Checkpoint phases → the place name the menu shows under CONTINUE.
 const SAVE_LABELS := {
@@ -3052,6 +3054,8 @@ func _side_brief() -> String:
 		return "find the yellow vacuum — %s" % _vac_where()
 	if st.call("patrik") == "":
 		return "check on patrik — 2nd floor, durgo aqua, room 5"
+	if st.call("mario") == "":
+		return "the party in room 9 — 2nd floor, mario"
 	if st.call("patrik") == "active":
 		return "wake patrik — he needs an energy drink"
 	return ""
@@ -3098,6 +3102,10 @@ func _side_advice() -> Array:
 			[int(_vac_spot[0]), str(_vac_spot[1])]]
 	if st.call("patrik") == "":
 		return ["go check on patrik. durgo aqua, next door. he keeps mumbling something.", [2, "room_5"]]
+	if st.call("mario") == "":
+		return ["mario. room nine, the one with the lights. he's been throwing a party since... i don't know when. go say hi.", [2, "room_9"]]
+	if st.call("mario") == "active":
+		return ["mario dragged you onto the roof? classic. just don't let him climb anything.", [2, "room_9"]]
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
 		return ["GRINDSET. 1st floor, west end. keypad. their codes are always something dumb.", [1, "room_9"]]
 	if st.call("patrik") == "active":
@@ -3798,9 +3806,10 @@ func _cellar_ghost_scare() -> void:
 		ghost.call("set_idle_mode", "stalk")
 	if ghost.has_method("face_toward"):
 		ghost.call("face_toward", _player.global_position)
+	# Pure black, unlit: a hole in the dark even with the torch on it.
 	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0.2, 0.19, 0.19)
-	black.roughness = 0.95
+	black.albedo_color = Color(0, 0, 0)
+	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for mi in ghost.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).material_override = black
 	for l in ghost.find_children("*", "Label3D", true, false):

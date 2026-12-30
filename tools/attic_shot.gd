@@ -55,5 +55,13 @@ func _run() -> void:
 	cam.global_position = Vector3(20.0, 27.0, 60.0)
 	cam.look_at(Vector3(13.6, 25.0, 42.0), Vector3.UP)
 	await _shot(out, "attic_roof_close")
+	cam.global_position = Vector3(-6.0, 36.0, 56.0)
+	cam.look_at(Vector3(11.0, 25.5, 40.0), Vector3.UP)
+	await _shot(out, "attic_walkways")
+	# On the west walkway, looking back at the pavilion and its ladder.
+	cam.current = false
+	player.global_position = Vector3(4.8, 25.3, 45.0)
+	player.look_toward(Vector3(11.0, 27.0, 40.7), 0.01)
+	await _shot(out, "attic_walk_fp")
 	print("ok")
 	quit()

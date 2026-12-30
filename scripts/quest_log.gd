@@ -8,9 +8,9 @@ class_name QuestLog
 
 signal changed
 
-const SIDE_TOTAL := 4   # all four break the loop (docs/STORY.md)
-## Quests that don't count toward the four (Mario's roof pics).
-const OPTIONAL := ["mario"]
+const SIDE_TOTAL := 5   # all five break the loop (docs/STORY.md)
+## Quests that don't count toward the total (none right now).
+const OPTIONAL := []
 ## Ink on the notebook's paper (the page itself is drawn by the pause menu).
 const C_DONE := Color(0.47, 0.43, 0.36)
 const HAND := "res://assets/fonts/SpecialElite-Regular.ttf"

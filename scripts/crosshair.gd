@@ -24,6 +24,8 @@ var _hit_ready: float = 0.0
 var _want_hit: bool = false
 var _danger: float = 0.0
 var _want_danger: bool = false
+var _hint: HBoxContainer
+var _hint_text: Label
 
 
 func _ready() -> void:
@@ -34,6 +36,17 @@ func _ready() -> void:
 	_draw_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_draw_root.draw.connect(_on_draw)
 	add_child(_draw_root)
+	# "E  climb up" under the crosshair, for things that say what E does.
+	_hint = HBoxContainer.new()
+	_hint.add_theme_constant_override("separation", 10)
+	_hint.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.add_child(PixelUI.label("E", 2, PixelUI.C_ACCENT))
+	_hint_text = PixelUI.label("", 2, PixelUI.C_TEXT)
+	_hint.add_child(_hint_text)
+	_hint.visible = false
+	add_child(_hint)
 
 
 func set_hit_ready(ready: bool) -> void:
@@ -58,6 +71,12 @@ func _process(delta: float) -> void:
 			target_spread = maxf(target_spread, 0.85)
 		if player.can_interact():
 			want_focus = 1.0
+	var hint := player.interact_hint() if player != null and want_focus > 0.0 else ""
+	_hint.visible = hint != ""
+	if hint != "":
+		_hint_text.text = hint
+		_hint.reset_size()
+		_hint.position = (_draw_root.size - _hint.size) * 0.5 + Vector2(0, 34)
 		flash_on = player.is_flashlight_on()
 	_spread = lerpf(_spread, target_spread, 1.0 - exp(-10.0 * delta))
 	_focus = lerpf(_focus, want_focus, 1.0 - exp(-14.0 * delta))

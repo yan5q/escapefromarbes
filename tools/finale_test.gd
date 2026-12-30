@@ -42,7 +42,7 @@ func _boot(done_ids: Array) -> Node:
 	var sg = root.get_node("SaveGame")
 	var qs := {}
 	var order := 0
-	for id in ["internet", "vacuum", "startup", "patrik"]:
+	for id in ["internet", "vacuum", "startup", "patrik", "mario"]:
 		order += 1
 		qs[id] = {"title": id, "giver": "", "step": "-", "state": "done" if id in done_ids else "active", "order": order}
 	sg.pending = {
@@ -64,8 +64,8 @@ func _run() -> void:
 	var backup: Dictionary = sg.read()
 
 	# --- True route ---------------------------------------------------------
-	var story := await _boot(["internet", "vacuum", "startup", "patrik"])
-	_check(story != null and int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "booted 4/4")
+	var story := await _boot(["internet", "vacuum", "startup", "patrik", "mario"])
+	_check(story != null and int(story.phase) == story.Phase.CH2_CLOCK_FOUND, "booted 5/5")
 	story.on_prop_interact("master_clock", story._master_clock)
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.MR_T_PRESSURE)
 	_check(int(story.phase) == story.Phase.MR_T_PRESSURE, "clock held → morning")
@@ -101,7 +101,7 @@ func _run() -> void:
 	_check(int(story.phase) == story.Phase.ENDING and story._player_locked, "walked out")
 
 	# --- Good ending: run past Mr. T ---------------------------------------
-	story = await _boot(["internet", "vacuum", "startup", "patrik"])
+	story = await _boot(["internet", "vacuum", "startup", "patrik", "mario"])
 	story.phase = story.Phase.CH2_CLOCK_FOUND
 	story.on_prop_interact("master_clock", story._master_clock)
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.MR_T_PRESSURE)
