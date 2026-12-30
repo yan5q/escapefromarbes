@@ -384,52 +384,38 @@
     {
       "room": "room_9",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "room_9",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.5,
+      "width": 2.5
     },
     {
       "room": "room_8",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "room_8",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.62,
+      "width": 1.6
     },
     {
       "room": "room_7",
       "wall": "south",
-      "along_frac": 0.28
+      "along_frac": 0.24,
+      "width": 1.6
     },
     {
       "room": "room_7",
       "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.76,
+      "width": 1.6
     },
     {
       "room": "room_6",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "room_6",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.42,
+      "width": 1.6
     },
     {
       "room": "room_6b",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "room_6b",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.5,
+      "width": 2.5
     }
   ]
 }

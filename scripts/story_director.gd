@@ -361,19 +361,17 @@ func _process(delta: float) -> void:
 				_toast("sit on the couch. finish this ticket.")
 				_set_brief("sit on the couch and finish the ticket")
 		Phase.IN_OFFICE_WORK:
-			_work_timer -= delta
+			# In the couch cutscene the player types the work; the timer is only
+			# for the legacy path without it.
+			if not (_office_cutscene and _office_cutscene.is_playing()):
+				_work_timer -= delta
 			_work_type_cd -= delta
 			if _work_type_cd <= 0.0:
 				_work_type_cd = _rng.randf_range(1.8, 3.2)
 				if _player.has_method("add_trauma"):
 					_player.add_trauma(0.04)
 			if _work_timer <= 0.0:
-				# Cutscene owns pack-up / stand / _finish_work.
-				if _office_cutscene and _office_cutscene.is_playing():
-					_office_cutscene.notify_coding_done()
-					_work_timer = 1e6
-				else:
-					_finish_work()
+				_finish_work()
 		Phase.READY_TO_SMOKE, Phase.LOCKED_OUT, Phase.MET_PETR, Phase.THINKHOME_DONE:
 			_update_search_hints()
 		Phase.HAS_SCREWDRIVER:
@@ -415,11 +413,32 @@ func _setup_office_cutscene() -> void:
 		return
 	_office_cutscene = OFFICE_CUTSCENE_SCRIPT.new() as OfficeWorkCutscene
 	_office_cutscene.name = "OfficeWorkCutscene"
+	_office_cutscene.add_to_group("key_capture")
 	add_child(_office_cutscene)
 	if not _office_cutscene.coding_requested.is_connected(_begin_office_coding):
 		_office_cutscene.coding_requested.connect(_begin_office_coding)
+	if not _office_cutscene.typing_finished.is_connected(_on_office_typing_finished):
+		_office_cutscene.typing_finished.connect(_on_office_typing_finished)
 	if not _office_cutscene.finished.is_connected(_on_office_cutscene_finished):
 		_office_cutscene.finished.connect(_on_office_cutscene_finished)
+
+
+## The opening lines are read → type; the closing line is read → pack up.
+func _step_office_coding() -> void:
+	if _office_cutscene == null or not _office_cutscene.is_playing():
+		return
+	if _office_cutscene.is_typing_done():
+		_office_cutscene.notify_coding_done()
+	else:
+		_set_brief("finish the ticket — mash your keyboard")
+		_office_cutscene.start_typing()
+
+
+func _on_office_typing_finished() -> void:
+	_set_brief("finish the ticket")
+	_queue_lines([{"s": "you", "t": "...it compiles. somehow."}])
+	if _dialogue == null:
+		_step_office_coding()
 
 
 func _on_office_cutscene_finished() -> void:
@@ -604,7 +623,7 @@ func on_item_picked(item_id: String) -> void:
 # --- Phase helpers ----------------------------------------------------------
 
 func _begin_office_coding() -> void:
-	## Mid-cutscene: dialogue + timer while laptop is open on the lap.
+	## Mid-cutscene: dialogue, then the player types (_step_office_coding).
 	if _work_started or phase != Phase.INTRO:
 		return
 	phase = Phase.IN_OFFICE_WORK
@@ -623,8 +642,9 @@ func _begin_office_coding() -> void:
 		{"s": "you", "t": "keys stay in the lock. from the inside. always."},
 		{"s": "you", "t": "one more ticket. then a cig. then home."},
 		{"s": "you", "t": "the building hums. servers. pipes. something else."},
-		{"s": "you", "t": "...it compiles. somehow."},
 	])
+	if _dialogue == null:
+		_step_office_coding()
 
 
 func _start_work() -> void:
@@ -740,10 +760,7 @@ func try_use_selected_item(_player: Node) -> bool:
 
 
 func _in_courtyard() -> bool:
-	return (
-		_player_in_room(0, "courtyard") or _player_in_room(0, "courtyard_west")
-		or _player_in_room(0, "courtyard_spur") or _player_in_room(0, "courtyard_link")
-	)
+	return _player_in_room(0, "courtyard")
 
 
 func _finish_smoke() -> void:
@@ -1827,6 +1844,30 @@ func _play_death_ending() -> void:
 		]))
 
 
+## Hit by a car out on the street (Traffic).
+func killed_by_car() -> void:
+	phase = Phase.ENDING
+	_clear_brief()
+	_set_player_locked(true)
+	_flash_hit_dim(Color(0.08, 0.0, 0.0, 0.95), 0.3)
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("play", "thud", null, 4.0, 0.7)
+	_show_phase_banner("you died")
+	await get_tree().create_timer(0.8).timeout
+	if _player and _player.has_method("reset_camera_fx"):
+		_player.reset_camera_fx()
+	if _ending:
+		_ending.play(false, PackedStringArray([
+			"headlights. a horn.",
+			"then snow, very close to your face.",
+			"the car doesn't stop.",
+			"nobody does, at four in the morning.",
+			"",
+			"escape from arbes — you died",
+		]), "YOU DIED")
+
+
 # --- Dialogue ---------------------------------------------------------------
 
 func _run_petr_dialogue(npc: Node) -> void:
@@ -1965,8 +2006,8 @@ func _on_dialogue_line_finished() -> void:
 		if _dialogue and _dialogue.has_method("close"):
 			_dialogue.close()
 		if phase == Phase.IN_OFFICE_WORK and _work_timer > 0.0:
-			# Keep locked during remaining silent work time.
-			pass
+			# Stay locked; the laptop takes over.
+			_step_office_coding()
 		elif phase != Phase.CONFRONTATION and phase != Phase.BOSS:
 			_set_player_locked(false)
 		return

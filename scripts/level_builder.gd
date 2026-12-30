@@ -45,6 +45,7 @@ class_name LevelBuilder
 @export var window_width: float = 1.55
 @export var window_height: float = 2.45       # tall old-Prague casements
 @export var window_sill: float = 0.95         # height of window bottom above floor
+@export var stair_window_sill: float = 0.75   # stairwell window bottom above the mid-landing
 @export var apartment_ceiling: float = 3.9    # flat ceiling line above floor (clear ≈ 3.66 m)
 @export var window_reveal: float = 0.22       # deep alcove depth
 @export var window_frame_t: float = 0.055     # white frame thickness
@@ -198,6 +199,7 @@ const LAYER_EXTERIOR := 32  # outer facades / roofs — moonlight only hits this
 
 var _room_light_layer: int = LAYER_WORLD
 var _cur_floor: int = 0          # storey being built (4 = mansard: copper outer walls)
+var _street_windows: Array = []   # rects of the windows on the square, for StreetFacade
 const ATTIC_FLOOR := 4
 const ATTIC_RECT := Rect2(9.6, 36.92, 8.0, 9.88)   # půda under the pavilion roof
 const PAVILION_TOP := 4.2      # side of the flat top (viewing deck) of the pavilion roof
@@ -246,7 +248,7 @@ var _placeholder_colors: Dictionary = {
 	"door_panel_white": Color(1.0, 1.0, 1.0),
 	"roof": Color(0.22, 0.22, 0.24),  # dark slate (Prague tenement)
 	"roof_red": Color(0.42, 0.14, 0.12),
-	"plinth": Color(0.33, 0.32, 0.3),     # granite base course under the street facade
+	"plinth": Color(0.55, 0.52, 0.45),     # granite base course under the street facade
 	"street_step": Color(0.36, 0.35, 0.33),  # dark red flat roof (mmj / thinkhome)
 	"couch_grey": Color(0.22, 0.23, 0.25),
 	"couch_white": Color(0.82, 0.8, 0.76),
@@ -266,7 +268,7 @@ var _placeholder_colors: Dictionary = {
 	"cellar_wall": Color(0.6, 0.56, 0.48),     # old lime plaster, yellowed
 	"cellar_ceiling": Color(0.46, 0.44, 0.4),
 	"attic": Color(0.72, 0.64, 0.56),   # old dry planks
-	"mansard": Color(0.3, 0.44, 0.39),  # weathered copper cladding
+	"mansard": Color(0.4, 0.59, 0.52),  # weathered copper cladding
 }
 
 func _ready() -> void:
@@ -445,13 +447,18 @@ func _collect_openings(room: Dictionary, rooms_by_id: Dictionary, doors: Array, 
 				# Store the slot center as a tight span so floors stack on the same bay
 				# (avoids clamp-shifts when a long wall is built in neighbor segments).
 				slot_mid = (slot0 + slot1) * 0.5
-			var half_w: float = window_width * 0.5
-			# Stairwell north window matches the courtyard door bay below.
+			var half_w: float = float(win.get("width", window_width)) * 0.5
+			var extras_w := {}
+			# Stairwell north window matches the courtyard door bay below. It belongs
+			# to the mid-landing (half a storey up), which would cut a normal one in two.
 			if str(room["id"]) == "staircase_upper" and side_w == "north":
 				half_w = door_width * 0.5
-			openings[side_w].append(_make_opening("window", slot_mid - half_w, slot_mid + half_w, {
-				"width": half_w * 2.0,
-			}))
+				var landing_h: float = floor_height * 0.5
+				extras_w["base_h"] = landing_h
+				extras_w["sill"] = landing_h + stair_window_sill
+				extras_w["height"] = floor_height - 0.1 - landing_h - stair_window_sill
+			extras_w["width"] = half_w * 2.0
+			openings[side_w].append(_make_opening("window", slot_mid - half_w, slot_mid + half_w, extras_w))
 
 	return openings
 
@@ -1818,8 +1825,7 @@ func _build_entrance_stair_lantern(parent: Node3D, room: Dictionary, openings: D
 	var d: float = room["depth"]
 	var rise: float = landing_y - floor_y
 	var bottom_landing: float = d * 0.58
-	var run_length: float = minf(d * 0.32, rise / tan(deg_to_rad(38.0)))
-	run_length = maxf(run_length, rise / tan(deg_to_rad(48.0)))
+	var run_length: float = _entrance_run(rise)
 	var z_stair_south: float = z + d - bottom_landing
 	var z_stair_north: float = z_stair_south - run_length
 	var x_center: float = x + w * 0.5
@@ -2323,6 +2329,9 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 
 	var room_node := Node3D.new()
 	room_node.name = room_id
+	if floor_index < ATTIC_FLOOR:   # switched off by MapZones while the player is out on the street
+		room_node.add_to_group("house_back_rooms" if float(room["z"]) + float(room["depth"]) < MapZones.STREET_WING_Z
+			else "house_front_rooms")
 	parent.add_child(room_node)
 	# Read later by SetDressing (clutter must avoid doors, radiators go under windows).
 	room_node.set_meta("openings", openings)
@@ -2645,89 +2654,67 @@ func _build_room_side(parent: Node3D, room: Dictionary, side: String, floor_y: f
 				room_id, tail_segs, tail_span, false)
 
 
+## Length on plan of the entrance flight: an ordinary house stair, about 32 degrees.
+func _entrance_run(rise: float) -> float:
+	return rise / tan(deg_to_rad(32.0))
+
+
 func _build_entrance_stairs(parent: Node3D, x: float, z: float, w: float, d: float,
 		floor_y: float, landing_y: float) -> void:
-	## Steep straight flight: south (street) → north (upper entrance landing).
-	## Thick raised side blocks run wall-to-wall; only the center is the walkway.
-	## Newel posts + ball finials at bottom/top (old Prague entrance).
+	## Straight flight from the street door up to the upper entrance landing:
+	## plain steps from wall to wall with an iron handrail on both sides.
 	## Uses the same stair textures as the main switchback stairwell.
 	var mat_tread := _get_material("stairs_tread")
 	var mat_landing := _get_material("stairs_landing")
-	var mat_side := _get_material("stairs")
+	var iron := _get_material("lantern_metal")
 	var rise: float = landing_y - floor_y
-	var bottom_landing: float = d * 0.58
-	var run_length: float = minf(d * 0.32, rise / tan(deg_to_rad(38.0)))  # ~38° — clearly steep
-	run_length = maxf(run_length, rise / tan(deg_to_rad(48.0)))            # but still walkable
-	var steps := 7
+	var run: float = _entrance_run(rise)
+	var steps := 10
 	var step_h: float = rise / float(steps)
-	var step_d: float = run_length / float(steps)
-	# Narrow center flight; leftover width becomes thick side blocks to each wall.
-	var stair_width: float = minf(w * 0.42, 2.2)
-	var side_w: float = (w - stair_width) * 0.5
+	var step_d: float = run / float(steps)
 	var x_center: float = x + w * 0.5
-	var x_left_block: float = x + side_w * 0.5
-	var x_right_block: float = x + w - side_w * 0.5
-	var z_stair_south: float = z + d - bottom_landing
-	var z_stair_north: float = z_stair_south - run_length
+	var z_south: float = z + d - d * 0.58
+	var z_north: float = z_south - run
 	# Carry the landing into upper_entrance so you can actually walk off the top.
 	var z_top_landing: float = z - 1.1
-	var cheek_h: float = 0.72
-	var rail_t: float = 0.12
 
 	for i in steps:
-		var t: float = float(i) + 0.5
-		var step_y: float = floor_y + step_h * t
-		var step_z: float = z_stair_south - step_d * t
-		_add_box(parent,
-			Vector3(x_center, step_y, step_z),
-			Vector3(stair_width, step_h, step_d), mat_tread, false, "stairs")
-		# Thick side blocks sit on the ground and rise with each tread (no air gap).
-		var tread_top: float = floor_y + step_h * float(i + 1)
-		var cheek_top: float = tread_top + cheek_h
-		var cheek_height: float = cheek_top - floor_y
-		var cheek_y: float = floor_y + cheek_height * 0.5
-		_add_box(parent,
-			Vector3(x_left_block, cheek_y, step_z),
-			Vector3(side_w, cheek_height, step_d * 1.02), mat_side, true, "stairs")
-		_add_box(parent,
-			Vector3(x_right_block, cheek_y, step_z),
-			Vector3(side_w, cheek_height, step_d * 1.02), mat_side, true, "stairs")
-		# Cap rail along the inner edge of each block (toward the walkway)
-		var rail_y: float = cheek_top + rail_t * 0.5
-		var rail_w: float = minf(0.22, side_w * 0.35)
-		_add_box(parent,
-			Vector3(x + side_w - rail_w * 0.5, rail_y, step_z),
-			Vector3(rail_w, rail_t, step_d * 1.02), mat_side, false, "stairs")
-		_add_box(parent,
-			Vector3(x + w - side_w + rail_w * 0.5, rail_y, step_z),
-			Vector3(rail_w, rail_t, step_d * 1.02), mat_side, false, "stairs")
-
-	_add_stair_ramp(parent,
-		x_center - stair_width * 0.5, x_center + stair_width * 0.5,
-		z_stair_south, floor_y,
-		z_stair_north, landing_y,
-		"stairs")
-
+		var top: float = floor_y + step_h * float(i + 1)
+		var step_z: float = z_south - step_d * (float(i) + 0.5)
+		_add_box(parent, Vector3(x_center, (floor_y + top) * 0.5, step_z),
+			Vector3(w, top - floor_y, step_d), mat_landing, false, "stairs")
+		# The tread overhangs its riser a little.
+		_add_box(parent, Vector3(x_center, top - 0.02, step_z + 0.02),
+			Vector3(w, 0.05, step_d + 0.04), mat_tread, false, "stairs")
+	_add_stair_ramp(parent, x, x + w, z_south, floor_y, z_north, landing_y, "stairs")
 	# Top landing bridging into upper_entrance (full width, corridor height)
-	var top_depth: float = z_stair_north - z_top_landing
-	_add_box(parent,
-		Vector3(x_center, landing_y - 0.05, (z_stair_north + z_top_landing) * 0.5),
-		Vector3(w * 0.98, 0.1, top_depth), mat_landing, true, "stairs")
+	_add_box(parent, Vector3(x_center, landing_y - 0.05, (z_north + z_top_landing) * 0.5),
+		Vector3(w * 0.98, 0.1, z_north - z_top_landing), mat_landing, true, "stairs")
 
-	# Newel posts + ball finials sit on the inner corners of the thick sides
-	var post_w: float = 0.28
-	var post_h: float = cheek_h + 0.4
-	var ball_r: float = 0.16
-	var x_left_post: float = x + side_w - post_w * 0.35
-	var x_right_post: float = x + w - side_w + post_w * 0.35
-	_add_newel_with_ball(parent, Vector3(x_left_post, floor_y, z_stair_south + 0.1),
-		post_w, post_h, ball_r, mat_side)
-	_add_newel_with_ball(parent, Vector3(x_right_post, floor_y, z_stair_south + 0.1),
-		post_w, post_h, ball_r, mat_side)
-	_add_newel_with_ball(parent, Vector3(x_left_post, landing_y, z_stair_north - 0.06),
-		post_w, post_h * 0.85, ball_r * 0.9, mat_side)
-	_add_newel_with_ball(parent, Vector3(x_right_post, landing_y, z_stair_north - 0.06),
-		post_w, post_h * 0.85, ball_r * 0.9, mat_side)
+	# Handrails: a round bar along each wall, level for a hand's width at the ends.
+	for side in [-1.0, 1.0]:
+		var rx: float = x_center + side * (w * 0.5 - 0.2)
+		var pts := [Vector3(rx, floor_y + 0.92, z_south + 0.35), Vector3(rx, floor_y + 0.92, z_south),
+			Vector3(rx, landing_y + 0.92, z_north), Vector3(rx, landing_y + 0.92, z_north - 0.35)]
+		for i in 3:
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var bar := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.026
+			cyl.bottom_radius = 0.026
+			cyl.height = a.distance_to(b) + 0.02
+			cyl.radial_segments = 8
+			cyl.rings = 1
+			bar.mesh = cyl
+			bar.material_override = iron
+			bar.position = (a + b) * 0.5
+			bar.rotation.x = atan2(b.z - a.z, b.y - a.y)
+			parent.add_child(bar)
+		for t in [0.05, 0.5, 0.95]:
+			var at: Vector3 = (pts[1] as Vector3).lerp(pts[2], t)
+			_add_box(parent, at + Vector3(side * 0.09, -0.05, 0.0), Vector3(0.18, 0.025, 0.03), iron, false, "stairs")
+
 
 func _build_outer_facade(parent: Node3D, side: String, x: float, z: float, w: float, d: float,
 		floor_y: float, wall_h: float, room_mat: Material, mat_id: String, room_id: String,
@@ -2844,12 +2831,13 @@ func _build_wall_edge(parent: Node3D, side: String, x: float, z: float, w: float
 		elif otype == "door" or otype == "grate":
 			gap_h = float(opening.get("height", door_height))
 		elif otype == "window":
-			gap_h = window_height
+			gap_h = float(opening.get("height", window_height))
 		var gap_data := {
 			"a": gap0,
 			"b": gap1,
 			"type": otype,
 			"height": gap_h,
+			"sill": float(opening.get("sill", window_sill)),
 		}
 		if bool(opening.get("locked", false)):
 			gap_data["locked"] = true
@@ -2880,6 +2868,17 @@ func _build_wall_edge(parent: Node3D, side: String, x: float, z: float, w: float
 		_add_wall_segment(parent, horizontal, cursor, axis1, wall_y, fixed_x, fixed_z,
 			wall_h, mat, material_id, collide, thick)
 
+	# A window right above a door (stairwell mid-landing over the yard door):
+	# the door's lintel stops at the sill, and the window skips its under-wall.
+	for win in gaps:
+		if win["type"] != "window":
+			continue
+		for door in gaps:
+			if door["type"] != "window" and door["a"] <= win["a"] and door["b"] >= win["b"] \
+					and float(door["height"]) <= float(win["sill"]):
+				door["window_above"] = win
+				win["over_door"] = true
+
 	# Lintels / sills inside each gap (open passages have no lintel — full height).
 	for gap in gaps:
 		if gap["type"] == "open":
@@ -2890,13 +2889,22 @@ func _build_wall_edge(parent: Node3D, side: String, x: float, z: float, w: float
 		)
 		var gap_height: float = float(gap.get("height", door_height if is_doorish else window_height))
 		gap_height = minf(gap_height, wall_h - 0.1)
-		var gap_bottom: float = 0.0 if is_doorish else window_sill
-		var above_height: float = wall_h - gap_height - gap_bottom
+		var gap_bottom: float = 0.0 if is_doorish else float(gap["sill"])
+		var lintel_top: float = wall_h
+		if gap.has("window_above"):
+			var win_above: Dictionary = gap["window_above"]
+			lintel_top = float(win_above["sill"])
+			var side_h: float = wall_h - lintel_top
+			for pier in [Vector2(gap["a"], win_above["a"]), Vector2(win_above["b"], gap["b"])]:
+				if pier.y - pier.x > 0.01:
+					_add_wall_segment(parent, horizontal, pier.x, pier.y, floor_y + lintel_top + side_h * 0.5,
+						fixed_x, fixed_z, side_h, mat, material_id, collide, thick)
+		var above_height: float = lintel_top - gap_height - gap_bottom
 		if above_height > 0.05:
 			var lintel_y: float = floor_y + gap_bottom + gap_height + above_height * 0.5
 			_add_wall_segment(parent, horizontal, gap["a"], gap["b"], lintel_y, fixed_x, fixed_z,
 				above_height, mat, material_id, collide, thick)
-		if gap_bottom > 0.05:
+		if gap_bottom > 0.05 and not gap.has("over_door"):
 			var under_y: float = floor_y + gap_bottom * 0.5
 			_add_wall_segment(parent, horizontal, gap["a"], gap["b"], under_y, fixed_x, fixed_z,
 				gap_bottom, mat, material_id, collide, thick)
@@ -2933,6 +2941,9 @@ func _build_window(parent: Node3D, side: String, horizontal: bool, a: float, b: 
 		floor_y: float, sill_h: float, win_h: float, fixed_x: float, fixed_z: float,
 		security_grille: bool = false) -> void:
 	## Recessed white T-mullion window: dark sill, cutout glass, optional courtyard grille.
+	if side == "south" and absf(fixed_z - StreetFacade.WALL_Z) < 0.01 and _cur_floor < ATTIC_FLOOR:
+		_build_street_window(parent, a, b, floor_y + sill_h, floor_y + sill_h + win_h, fixed_z)
+		return
 	var width: float = b - a
 	var mid: float = (a + b) * 0.5
 	var y0: float = floor_y + sill_h
@@ -3015,6 +3026,58 @@ func _build_window(parent: Node3D, side: String, horizontal: bool, a: float, b: 
 			Vector3(0.01, maxf(iy1 - y_bar - gap * 2.0, 0.05), maxf(iw - gap * 2.0, 0.05)), false)
 		if security_grille:
 			_add_window_security_grille(parent, false, ia, ib, iy0, iy1, x_out + out_sign * 0.04)
+
+
+## Window on the square: a cross of a stone-white mullion and transom with small
+## panes on top; round-arched on the ground floor (barred) and the 3rd floor.
+## Its rect is kept so StreetFacade can dress the wall around it.
+func _build_street_window(parent: Node3D, a: float, b: float, y0: float, y1: float, z: float) -> void:
+	var arched: bool = _cur_floor == 0 or _cur_floor == 3
+	_street_windows.append({"floor": _cur_floor, "a": a, "b": b, "y0": y0, "y1": y1, "arched": arched})
+	var frame := _get_material("window_frame")
+	var glass := _get_material("window_glass")
+	var ft: float = window_frame_t
+	var mid: float = (a + b) * 0.5
+	var w: float = b - a
+	var h: float = y1 - y0
+	var y_mid: float = (y0 + y1) * 0.5
+	var y_bar: float = y0 + h * 0.62
+	var zf: float = z + wall_thickness * 0.5 - 0.03
+	for x in [a + ft * 0.5, b - ft * 0.5]:
+		_add_box(parent, Vector3(x, y_mid, zf), Vector3(ft, h, 0.08), frame, false)
+	for y in [y0 + ft * 0.5, y1 - ft * 0.5]:
+		_add_box(parent, Vector3(mid, y, zf), Vector3(w, ft, 0.08), frame, false)
+	_add_box(parent, Vector3(mid, y_mid, zf + 0.01), Vector3(0.12, h, 0.1), frame, false)
+	_add_box(parent, Vector3(mid, y_bar, zf + 0.01), Vector3(w, 0.12, 0.1), frame, false)
+	# Casement split below, small panes above.
+	for s in [-1.0, 1.0]:
+		var cx: float = mid + s * w * 0.25
+		if w > 2.0:
+			_add_box(parent, Vector3(cx, (y0 + y_bar) * 0.5, zf), Vector3(0.045, y_bar - y0, 0.05), frame, false)
+		for k in [-1.0, 1.0]:
+			_add_box(parent, Vector3(cx + k * w * 0.08, (y_bar + y1) * 0.5, zf), Vector3(0.025, y1 - y_bar, 0.03), frame, false)
+		_add_box(parent, Vector3(cx, (y_bar + y1) * 0.5, zf), Vector3(w * 0.5, 0.025, 0.03), frame, false)
+		for span in [Vector2(y0, y_bar), Vector2(y_bar, y1)]:
+			_add_glass_pane(parent, glass, Vector3(cx, (span.x + span.y) * 0.5, z + 0.02),
+				Vector3(w * 0.5 - 0.02, span.y - span.x - 0.02, 0.01), true)
+	if arched:
+		# The wall is boxes: fill the two top corners down to a half circle,
+		# outside in the facade's stone, inside in the room's plaster.
+		var was: bool = _tag_exterior_lit
+		for corner in StreetFacade.arch_corners(a, b, y1, w * 0.5):
+			_tag_exterior_lit = true
+			var outer := StreetFacade.extrude(corner, z, z + wall_thickness * 0.5 + 0.03, StreetFacade.stucco())
+			outer.set_meta("exterior_lit", true)
+			parent.add_child(outer)
+			_tag_exterior_lit = false
+			parent.add_child(StreetFacade.extrude(corner, z - wall_thickness * 1.05, z, _get_material("generic_room")))
+		_tag_exterior_lit = was
+	if _cur_floor == 0:
+		var n := int(w / 0.17)
+		for i in n + 1:
+			_add_box(parent, Vector3(lerpf(a + 0.03, b - 0.03, float(i) / n), y_mid, zf + 0.09), Vector3(0.025, h, 0.025), frame, false)
+		for y in [y0 + 0.12, y_bar + 0.1, y_bar + 0.4]:
+			_add_box(parent, Vector3(mid, y, zf + 0.09), Vector3(w, 0.03, 0.03), frame, false)
 
 
 func _add_window_security_grille(parent: Node3D, horizontal: bool, a0: float, a1: float,
@@ -4258,6 +4321,11 @@ func _build_surrounding_city() -> void:
 	var ring := PackedVector2Array()
 	for q in odata.get("block", []):
 		ring.append(Vector2(float(q[0]), float(q[1])))
+	# Only the strip beside the house is this high: the school's court, the lane
+	# and the neighbours' gardens lie lower (BackYards, SchoolCourt).
+	var kept := Geometry2D.intersect_polygons(ring, BackYards.HIGH_GROUND)
+	if not kept.is_empty():
+		ring = kept[0]
 	if ring.size() >= 3:
 		var tri := Geometry2D.triangulate_polygon(ring)
 		var st := SurfaceTool.new()
@@ -4282,8 +4350,11 @@ func _build_surrounding_city() -> void:
 		ground.set_meta("no_batch", true)
 		ground.set_meta("exterior_lit", true)
 		parent.add_child(ground)
-	OsmCity.sprite_trees(parent, deck_top, odata.get("school_trees", []), LAYER_EXTERIOR)
+	OsmCity.sprite_trees(parent, foot_y + SchoolCourt.LEVEL, SchoolCourt.trees(), LAYER_EXTERIOR)
 	_build_front_steps(parent, foot_y)
+	StreetFacade.build(parent, _street_windows, floor_height, foot_y, -entrance_drop,
+		entrance_door_width, entrance_door_height, _make_copper_material())
+	ArbesStreets.build(parent, foot_y, LAYER_EXTERIOR)
 
 	_tag_exterior_lit = false
 	_apply_visual_layer(parent, LAYER_EXTERIOR)
@@ -4292,8 +4363,8 @@ func _build_surrounding_city() -> void:
 func _build_front_steps(parent: Node3D, street_y: float) -> void:
 	## The street door sits entrance_drop below the ground floor but still above
 	## the street slab: a stone landing + steps down to the pavement, a granite
-	## plinth closing the gap under the facade, and a walkable patch of
-	## Arbesovo náměstí fenced by invisible walls (the OSM city has no collision).
+	## plinth closing the gap under the facade. (The street itself, walkable up
+	## to the school, is ArbesStreets.)
 	var door_x: float = 13.585          # centre of the entrance room's south wall
 	var front: float = 46.8
 	var top: float = -entrance_drop
@@ -4323,37 +4394,6 @@ func _build_front_steps(parent: Node3D, street_y: float) -> void:
 		var zc: float = z0 + landing + tread * (float(k) + 0.5)
 		_add_box(parent, Vector3(door_x, (street_y + y_top) * 0.5, zc),
 			Vector3(w - 0.04 * float(k + 1), y_top - street_y, tread), step_mat, true, "street")
-
-	# Walkable pavement + square, fenced so you can't wander into the backdrop.
-	var x0: float = -14.0
-	var x1: float = 42.0
-	var z1: float = 63.0
-	var floor_body := StaticBody3D.new()
-	floor_body.name = "StreetFloor"
-	floor_body.set_meta("material_id", "street")
-	parent.add_child(floor_body)
-	_street_shape(floor_body, Vector3((x0 + x1) * 0.5, street_y - 0.25, (front + z1) * 0.5),
-		Vector3(x1 - x0, 0.5, z1 - front + 2.0))
-	var fence := StaticBody3D.new()
-	fence.name = "StreetFence"
-	parent.add_child(fence)
-	var h: float = 6.0
-	var yc: float = street_y + h * 0.5
-	_street_shape(fence, Vector3(x0, yc, (front + z1) * 0.5), Vector3(0.4, h, z1 - front + 2.0))
-	_street_shape(fence, Vector3(x1, yc, (front + z1) * 0.5), Vector3(0.4, h, z1 - front + 2.0))
-	_street_shape(fence, Vector3((x0 + x1) * 0.5, yc, z1), Vector3(x1 - x0, h, 0.4))
-	# The neighbours' fronts either side of the house.
-	_street_shape(fence, Vector3((x0 - 0.2) * 0.5, yc, front - 0.2), Vector3(-x0 + 0.2, h, 0.4))
-	_street_shape(fence, Vector3((26.0 + x1) * 0.5, yc, front - 0.2), Vector3(x1 - 26.0, h, 0.4))
-
-
-func _street_shape(body: StaticBody3D, center: Vector3, size: Vector3) -> void:
-	var shape := CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = size
-	shape.shape = box
-	shape.position = center
-	body.add_child(shape)
 
 
 func _make_silhouette_building_material() -> Material:
@@ -4494,7 +4534,7 @@ func _build_rooftops(top_inhabited_floor: int = 3) -> void:
 
 func _make_copper_material() -> ShaderMaterial:
 	var mat := _get_material("roof").duplicate() as ShaderMaterial
-	mat.set_shader_parameter("albedo_color", Color(0.3, 0.45, 0.4))
+	mat.set_shader_parameter("albedo_color", Color(0.4, 0.6, 0.53))
 	mat.set_shader_parameter("use_texture", 0.0)
 	return mat
 
@@ -4582,22 +4622,6 @@ func _build_mansard_roofs(parent: Node3D, y_eave: float, y_top: float) -> void:
 	parent.add_child(onion)
 	_sil_spire(parent, copper, Vector3(c.x, y_deck + 2.6, c.y), 0.22, 1.6)
 	_add_sphere(parent, Vector3(c.x, y_deck + 4.25, c.y), 0.1, copper, false)
-	# Gable on the street face of the pavilion: attic wall with an arch and two oculi.
-	_add_box(parent, Vector3(c.x, y_top + 1.2, a.end.y + 0.15), Vector3(a.size.x - 1.6, 2.4, 0.3), cream, false)
-	var arch := MeshInstance3D.new()
-	var ac := CylinderMesh.new()
-	ac.top_radius = 1.6
-	ac.bottom_radius = 1.6
-	ac.height = 0.3
-	ac.radial_segments = 20
-	arch.mesh = ac
-	arch.material_override = cream
-	arch.rotation.x = PI * 0.5
-	arch.position = Vector3(c.x, y_top + 2.4, a.end.y + 0.15)
-	arch.set_meta("exterior_lit", true)
-	parent.add_child(arch)
-	for ox in [-2.0, 2.0]:
-		_add_box(parent, Vector3(c.x + ox, y_top + 1.25, a.end.y + 0.31), Vector3(0.7, 0.7, 0.04), dark, false)
 	# Façade floodlight from the square, so the copper roof and the turret read
 	# at night (only lights exterior meshes).
 	var flood := SpotLight3D.new()
@@ -5023,12 +5047,9 @@ func _build_gutters_and_drains(parent: Node3D, y_eave: float) -> void:
 	# Downspouts on wall piers / room joints — never centered on window bays.
 	# South street windows sit mid-room (≈2.7, 8.3, 13.6, 18.5, 23.4).
 	var drops: Array = [
-		# Street south — at party-wall joints
-		{"h": true, "along": 5.46, "fixed": z1 + out, "outward": Vector3(0, 0, 1)},
-		{"h": true, "along": 11.05, "fixed": z1 + out, "outward": Vector3(0, 0, 1)},
-		{"h": true, "along": 16.12, "fixed": z1 + out, "outward": Vector3(0, 0, 1)},
-		{"h": true, "along": 20.8, "fixed": z1 + out, "outward": Vector3(0, 0, 1)},
-		{"h": true, "along": 25.6, "fixed": z1 + out, "outward": Vector3(0, 0, 1)},
+		# Street south — only at the neighbours' walls, like the real house
+		{"h": true, "along": 0.06, "fixed": z1 + out + 0.08, "outward": Vector3(0, 0, 1)},
+		{"h": true, "along": 25.94, "fixed": z1 + out + 0.08, "outward": Vector3(0, 0, 1)},
 		# East — no window strip; keep mid-bay spacing
 		{"h": false, "along": 3.5, "fixed": x1 + out, "outward": Vector3(1, 0, 0)},
 		{"h": false, "along": 12.0, "fixed": x1 + out, "outward": Vector3(1, 0, 0)},

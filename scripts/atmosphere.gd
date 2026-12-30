@@ -122,12 +122,12 @@ func _build_lights() -> void:
 	moon.light_color = Color(0.55, 0.62, 0.85)
 	moon.light_energy = 0.35
 	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 40.0
+	moon.directional_shadow_max_distance = 26.0
 	moon.light_angular_distance = 0.5
 	moon.light_volumetric_fog_energy = 1.6
 	moon.shadow_bias = 0.03
 	moon.shadow_normal_bias = 1.5
-	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # redrawn every frame: one pass, not two
 	moon.light_specular = 0.06
 	# With shadows on, moonlight only reaches interiors through the windows.
 	moon.light_cull_mask = 0xFFFFF

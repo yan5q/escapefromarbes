@@ -20,6 +20,7 @@ var _font: FontFile
 var _entries: Array[Dictionary] = []  # {label, tween, life}
 var _brief_tag: Control   # small accent marker left of the objective
 var _brief: Label
+var _brief_hint: Label
 var _brief_text: String = ""
 var _font_type: Font
 var _brief_rule: ColorRect
@@ -75,6 +76,9 @@ func _ready() -> void:
 	_brief.modulate.a = 0.0
 	_brief.visible = false
 	col.add_child(_brief)
+	# Where to read it again. A child, so it fades and hides with the objective.
+	_brief_hint = PixelUI.label("J  notebook", 1, PixelUI.C_DIM)
+	_brief.add_child(_brief_hint)
 	_brief_rule = null
 
 
@@ -99,11 +103,21 @@ func show_message(text: String) -> void:
 
 	var tween := create_tween()
 	tween.tween_property(label, "modulate:a", 1.0, fade_seconds)
+	# Things you say to yourself are written in lower case: they are typed out.
+	# Notices ("New quest: ...") just appear.
+	if text != "" and text[0] == text[0].to_lower():
+		label.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+		label.visible_characters = 0
+		tween.parallel().tween_method(_say.bind(label), 0, text.length(), text.length() * 0.028)
 	tween.tween_interval(display_seconds)
 	tween.tween_property(label, "modulate:a", 0.0, fade_seconds)
 	tween.tween_callback(func (): _remove_label(label))
 
 	_entries.push_front({"label": label, "tween": tween, "rank": 0})
+
+
+func _say(shown: int, label: Label) -> void:
+	label.visible_characters = shown
 
 
 func set_brief(text: String) -> void:
@@ -115,6 +129,7 @@ func set_brief(text: String) -> void:
 	_brief_text = cleaned
 	_brief.text = _wrap(cleaned.substr(0, 1).to_upper() + cleaned.substr(1), 64)
 	_brief_box.reset_size()
+	_brief_hint.position = Vector2(0.0, _brief.get_minimum_size().y + 4.0)
 	_brief.visible = cleaned != ""
 	if _brief_tag:
 		_brief_tag.visible = cleaned != ""

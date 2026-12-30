@@ -181,30 +181,30 @@ var _blip_i := 0
 
 ## Talking "blah" per speaker: [pitch, volume dB]. Unknown speakers use "".
 const VOICES := {
-	"Petr": [1.0, -14.0],
-	"Patrik": [1.3, -15.0],
-	"Mr. T": [0.62, -12.0],
-	"you": [0.85, -17.0],
-	"": [1.1, -16.0],
+	"Petr": [1.0, -19.0],
+	"Patrik": [1.26, -20.0],
+	"Mario": [1.5, -20.0],
+	"Mr. T": [0.6, -15.0],
+	"you": [0.84, -20.0],
+	"": [1.12, -21.0],
 }
 
 
-## One syllable of speech-babble (a short soft square "ue"), pitched per speaker.
+## One beep of talking, old RPG style but soft: a round little note, pitched per speaker.
 func blip(speaker: String) -> void:
 	if _blip_stream == null:
 		var rate := 22050
-		var n := int(rate * 0.065)
+		var length := 0.08
+		var n := int(rate * length)
 		var data := PackedByteArray()
 		data.resize(n * 2)
 		var ph := 0.0
 		for i in n:
 			var t := float(i) / rate
-			var f := 330.0 - 90.0 * (t / 0.065)          # falling vowel, "ue"
-			ph = fposmod(ph + f / rate, 1.0)
-			var sq := 1.0 if ph < 0.5 else -1.0
-			var tri := 4.0 * absf(ph - 0.5) - 1.0
-			var env := minf(t / 0.004, 1.0) * clampf((0.065 - t) / 0.02, 0.0, 1.0)
-			data.encode_s16(i * 2, int((sq * 0.45 + tri * 0.55) * env * 0.5 * 32767.0))
+			ph += TAU * (340.0 - 30.0 * t / length) / rate
+			var tone := sin(ph) + 0.22 * sin(ph * 2.0) + 0.06 * sin(ph * 3.0)
+			var env := smoothstep(0.0, 0.012, t) * exp(-t * 22.0) * clampf((length - t) / 0.02, 0.0, 1.0)
+			data.encode_s16(i * 2, int(tone * env * 0.7 * 32767.0))
 		_blip_stream = AudioStreamWAV.new()
 		_blip_stream.format = AudioStreamWAV.FORMAT_16_BITS
 		_blip_stream.mix_rate = rate
@@ -218,7 +218,7 @@ func blip(speaker: String) -> void:
 	var v: Array = VOICES.get(speaker, VOICES[""])
 	var p := _blip_players[_blip_i]
 	_blip_i = (_blip_i + 1) % _blip_players.size()
-	p.pitch_scale = float(v[0]) * _rng.randf_range(0.93, 1.07)
+	p.pitch_scale = float(v[0]) * _rng.randf_range(0.97, 1.03)
 	p.volume_db = float(v[1])
 	p.play()
 

@@ -30,4 +30,7 @@ func _ready() -> void:
 	var dressing := SetDressing.new()
 	dressing.name = "SetDressing"
 	$SubViewportContainer/GameViewport/World.add_child(dressing)
+	var zones := MapZones.new()
+	zones.name = "MapZones"
+	add_child(zones)
 	player.global_position = player_spawn

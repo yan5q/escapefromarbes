@@ -92,7 +92,7 @@ static func build(parent: Node3D, foot_y: float, opts: Dictionary = {}) -> Node3
 	if bool(opts.get("streets", true)):
 		_streets(root, d, foot_y, layers)
 	if bool(opts.get("trees", true)):
-		sprite_trees(root, foot_y, d.get("square_trees", []), layers)
+		sprite_trees(root, foot_y, ArbesPark.trees(), layers)
 	return root
 
 
@@ -135,8 +135,11 @@ static func _building(st: SurfaceTool, b: Dictionary, foot_y: float, near: bool)
 	var seed_i := _hash(str(pts[0]) + str(h))
 	var seed := float(seed_i % 997) / 997.0
 	var tint: Color = STUCCO[seed_i % STUCCO.size()]
-	if str(b.get("kind", "")) == "school":
-		tint = Color(0.66, 0.42, 0.34)   # SSPŠ: red-brick-ish
+	# The row on the square and SSPŠ: real colours, one common eaves line.
+	var real: Variant = ArbesStreets.tint_for(pts[0])
+	if real != null:
+		tint = real
+		h = ArbesStreets.EAVES
 	var roof_tint: Color = ROOFS[(seed_i / 7) % ROOFS.size()]
 	# Signed area: decides which side of each edge is outside.
 	var area := 0.0
@@ -153,10 +156,12 @@ static func _building(st: SurfaceTool, b: Dictionary, foot_y: float, near: bool)
 		var pa := Vector3(a[0], 0, a[1])
 		var pc := Vector3(c[0], 0, c[1])
 		var L := pa.distance_to(pc)
-		if L < 0.05:
+		if L < 0.05 or SchoolCourt.replaces_wall(pa, pc):
 			continue
 		var q := [Vector3(pa.x, y0, pa.z), Vector3(pc.x, y0, pc.z), Vector3(pc.x, y1, pc.z), Vector3(pa.x, y1, pa.z)]
-		var uv := [Vector2(0, 0), Vector2(L, 0), Vector2(L, h), Vector2(0, h)]
+		# Whole storeys only: the shader draws one row of windows every 4 m.
+		var v := maxf(roundf(h / 4.0), 1.0) * 4.0
+		var uv := [Vector2(0, 0), Vector2(L, 0), Vector2(L, v), Vector2(0, v)]
 		# Wind so the face points outward (front faces are clockwise in Godot).
 		var order := [0, 2, 1, 0, 3, 2] if area > 0.0 else [0, 1, 2, 0, 2, 3]
 		# Alpha flags street-facing walls (shop fronts on the ground floor).

@@ -32,7 +32,7 @@ var _tab_labels: Array[Label] = []
 var _pages := {}               # id -> Control
 var _root: Control
 var _map_view: Control
-var _journal_box: VBoxContainer
+var _journal_pages: Array[VBoxContainer] = []      # left and right page
 var _game_rows: Array[Label] = []
 var _game_actions: Array[String] = []
 var _game_focus := 0
@@ -48,7 +48,7 @@ func _ready() -> void:
 		c.queue_free()
 	_tabs = [["map", "Map"]]
 	if ControlsCopy.include_inventory():
-		_tabs.append(["journal", "Journal"])
+		_tabs.append(["journal", "Notebook"])
 	_tabs.append_array([["display", "Display"], ["graphics", "Graphics"],
 			["controls", "Controls"], ["game", "Game"]])
 	_build()
@@ -68,6 +68,10 @@ func _input(event: InputEvent) -> void:
 		hotkey = "map"
 	elif event.is_action_pressed("journal") and _tab_index("journal") >= 0:
 		hotkey = "journal"
+	if hotkey != "" and hotkey != "pause" and not _paused:
+		for n in get_tree().get_nodes_in_group("key_capture"):
+			if n.is_capturing_keys():
+				return   # the player is typing on the laptop: M / J are letters
 	if hotkey != "":
 		if not _paused:
 			if get_tree().paused:
@@ -207,7 +211,7 @@ func _set_tab(i: int, silent := false) -> void:
 		"journal":
 			var ql := get_tree().get_first_node_in_group("quest_log")
 			if ql and ql.has_method("render_into"):
-				ql.call("render_into", _journal_box)
+				ql.call("render_into", _journal_pages[0], _journal_pages[1])
 
 
 func _process(_dt: float) -> void:
@@ -337,16 +341,61 @@ func _build_map(area: Rect2) -> Control:
 
 func _build_journal(area: Rect2) -> Control:
 	var p := _page(area)
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(200, 28)
-	_text_nodes.append(scroll)
-	scroll.size = Vector2(760, area.size.y - 40)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	p.add_child(scroll)
-	_journal_box = VBoxContainer.new()
-	_journal_box.add_theme_constant_override("separation", 0)
-	scroll.add_child(_journal_box)
+	# Your notebook lying open: what you are doing now on the left page, what
+	# people want from you on the right. `book` lines up with the tabs.
+	var book := Control.new()
+	book.position = Vector2(200, 0)
+	book.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(book)
+	_text_nodes.append(book)
+	var spread := Vector2(980, area.size.y - 28)
+	var paper := Control.new()
+	paper.position = Vector2(0, 14)
+	paper.size = spread
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	paper.draw.connect(_draw_notebook.bind(paper))
+	book.add_child(paper)
+	for i in 2:
+		var scroll := ScrollContainer.new()
+		scroll.position = Vector2(44 + i * spread.x * 0.5, 44)
+		scroll.size = Vector2(spread.x * 0.5 - 76, spread.y - 70)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		book.add_child(scroll)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 0)
+		scroll.add_child(box)
+		_journal_pages.append(box)
 	return p
+
+
+func _draw_notebook(c: Control) -> void:
+	var w := c.size.x
+	var h := c.size.y
+	var mid := w * 0.5
+	# Worn oxblood cover, then a few sheets under the open pages.
+	c.draw_rect(Rect2(0, 0, w, h), Color(0.2, 0.075, 0.07))
+	c.draw_rect(Rect2(3, 3, w - 6, h - 6), Color(0.27, 0.1, 0.09), false, 2.0)
+	for i in 3:
+		c.draw_rect(Rect2(10 + i * 2, 9 + i, w - 20 - i * 4, h - 18 - i * 2), Color(0.5, 0.46, 0.37).lightened(i * 0.07))
+	var page := Rect2(16, 12, w - 32, h - 24)
+	c.draw_rect(page, Color(0.74, 0.69, 0.57))
+	var y := page.position.y + 58.0
+	while y < page.end.y - 14.0:
+		c.draw_line(Vector2(page.position.x + 14, y), Vector2(page.end.x - 14, y), Color(0.33, 0.4, 0.46, 0.16), 1.0)
+		y += 27.0
+	# The pages roll into the spine; edges have yellowed.
+	for i in 34:
+		var a := 0.34 * pow(1.0 - i / 34.0, 2.2)
+		c.draw_rect(Rect2(mid - i - 1, page.position.y, 1, page.size.y), Color(0.12, 0.08, 0.05, a))
+		c.draw_rect(Rect2(mid + i, page.position.y, 1, page.size.y), Color(0.12, 0.08, 0.05, a * 0.75))
+	for i in 22:
+		var a := 0.13 * (1.0 - i / 22.0)
+		c.draw_rect(page.grow(-i), Color(0.3, 0.18, 0.06, a), false, 1.0)
+	# A coffee ring, and the ribbon.
+	c.draw_arc(Vector2(mid - 78, h - 74), 34, 0.3, 5.6, 40, Color(0.35, 0.2, 0.1, 0.17), 4.0, true)
+	c.draw_rect(Rect2(mid + 24, 0, 10, h + 12), Color(0.45, 0.1, 0.1))
+	c.draw_rect(Rect2(mid + 24, 0, 3, h + 12), Color(0.55, 0.16, 0.15))
 
 
 func _build_controls(area: Rect2) -> Control:
