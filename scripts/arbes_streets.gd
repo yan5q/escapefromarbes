@@ -90,6 +90,106 @@ class Paint:
 			StreetFacade._tri(st, pts[0], pts[i], pts[i + 1], n)
 
 
+## Flat facade quads textured from facade_atlas.png (tools/make_facade_atlas.py):
+## one quad per bay and storey, windows and trim painted in. `xf` places the
+## quads; set it before handing the Atlas to a builder that works locally.
+class Atlas:
+	const COLS := 4
+	const ROWS := 4
+	## name: [column, row, width m, height m] as drawn by the generator.
+	const CELLS := {
+		"ground": [0, 0, 4.6, 4.7], "first": [1, 0, 4.6, 4.3], "second": [2, 0, 4.6, 4.2], "dormer": [3, 0, 4.6, 3.9],
+		"door": [0, 1, 4.6, 4.7], "mid_first": [1, 1, 4.6, 4.3], "mid_second": [2, 1, 4.6, 4.2], "attic": [3, 1, 4.6, 3.9],
+		"wing_ground": [0, 2, 3.0, 4.65], "wing_blind_ground": [1, 2, 3.0, 4.65], "wing_blind": [2, 2, 3.0, 4.4], "mansard": [3, 2, 4.6, 3.9],
+		"back": [0, 3, 2.5, 3.7], "back_bars": [1, 3, 2.5, 3.7], "court": [2, 3, 2.9, 4.37], "wing_upper": [3, 3, 3.0, 4.4],
+	}
+	var st := SurfaceTool.new()
+	var xf := Transform3D.IDENTITY
+	var count := 0
+
+	func _init() -> void:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	## A cell over x0..x1, y0..y1 at depth z, facing +z. Narrower than the cell,
+	## it is cropped round its middle; wider, stretched. Heights always stretch.
+	func quad(cell: String, x0: float, x1: float, y0: float, y1: float, z: float, lit := false, tint := Color.WHITE) -> void:
+		var c: Array = CELLS[cell]
+		var wm: float = c[2]
+		var crop := minf(x1 - x0, wm) / wm
+		var u0 := (float(c[0]) + 0.5 - crop * 0.5) / COLS
+		var u1 := (float(c[0]) + 0.5 + crop * 0.5) / COLS
+		var v0 := float(c[1]) / ROWS          # top of the cell
+		var v1 := (float(c[1]) + 1.0) / ROWS
+		var n := (xf.basis * Vector3.BACK).normalized()
+		var pts := [xf * Vector3(x0, y0, z), xf * Vector3(x1, y0, z), xf * Vector3(x1, y1, z), xf * Vector3(x0, y1, z)]
+		var uvs := [Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0), Vector2(u0, v0)]
+		var col := Color(tint.r, tint.g, tint.b, 0.0 if lit else 1.0)
+		for i in [0, 2, 1, 0, 3, 2]:
+			st.set_color(col)
+			st.set_normal(n)
+			st.set_uv(uvs[i])
+			st.add_vertex(pts[i])
+		count += 1
+
+	## Every bay of a wall `len` long, one storey.
+	func row(cell: String, len: float, bays: int, y0: float, y1: float, z: float, rng: RandomNumberGenerator, lit_odds := 0.07) -> void:
+		var bay := len / bays
+		for i in bays:
+			quad(cell, bay * i, bay * (i + 1), y0, y1, z, rng.randf() < lit_odds)
+
+
+## Railings and fences as one see-through quad per run (px_fences.png rows,
+## 4 m per tile, see tools/make_street_textures.py). World coordinates.
+class Cutout:
+	const PARK := 0
+	const PICKET := 1
+	const GARDEN := 2
+	const KERB := 3
+	var st := SurfaceTool.new()
+	var count := 0
+
+	func _init() -> void:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	func run(kind: int, a: Vector3, b: Vector3, h: float) -> void:
+		var u := a.distance_to(b) / 4.0
+		var v0 := kind / 4.0
+		var v1 := (kind + 1) / 4.0
+		var n := (b - a).cross(Vector3.UP).normalized()
+		var pts := [a, b, b + Vector3.UP * h, a + Vector3.UP * h]
+		var uvs := [Vector2(0, v1), Vector2(u, v1), Vector2(u, v0), Vector2(0, v0)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(n)
+			st.set_uv(uvs[i])
+			st.add_vertex(pts[i])
+		count += 1
+
+	func place(parent: Node3D, name: String, layers: int) -> void:
+		if count == 0:
+			return
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load("res://assets/textures/exterior/px_fences.png")
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.roughness = 0.9
+		m.albedo_color = Color(0.55, 0.55, 0.6)
+		var mi := MeshInstance3D.new()
+		mi.name = name
+		mi.mesh = st.commit()
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.layers = layers
+		mi.set_meta("no_batch", true)
+		parent.add_child(mi)
+
+
+## Meshes that get the pixel-art tiles (see _place).
+const PX_WALLS := ["Neighbours", "Front", "SchoolSide", "SchoolYard", "BackYards", "Court"]
+const PX_GROUND := ["Paving"]
+
+
 static func _place(parent: Node3D, name: String, mesh: Mesh, foot_y: float, gloss: float, layers: int) -> MeshInstance3D:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/street_props.gdshader")
@@ -98,6 +198,16 @@ static func _place(parent: Node3D, name: String, mesh: Mesh, foot_y: float, glos
 	# Plaster grain: full on walls and ground, a hint on glossy things (cars).
 	mat.set_shader_parameter("grain_texture", load("res://assets/textures/exterior/exterior_wall.png"))
 	mat.set_shader_parameter("grain", 1.0 if gloss < 0.3 else 0.25)
+	# Pixel tiles: plaster on the fronts and back walls, setts on the pavements.
+	if name in PX_WALLS:
+		mat.set_shader_parameter("wall_px", load("res://assets/textures/exterior/px_plaster.png"))
+		mat.set_shader_parameter("use_wall_px", 1.0)
+	if name in PX_GROUND:
+		mat.set_shader_parameter("ground_px", load("res://assets/textures/exterior/px_setts.png"))
+		mat.set_shader_parameter("use_ground_px", 1.0)
+	if name.ends_with("Atlas"):
+		mat.set_shader_parameter("atlas", load("res://assets/textures/exterior/facade_atlas.png"))
+		mat.set_shader_parameter("use_atlas", 1.0)
 	var mi := MeshInstance3D.new()
 	mi.name = name
 	mi.mesh = mesh
@@ -195,17 +305,7 @@ static func _paving(root: Node3D, foot_y: float, layers: int) -> void:
 	var line := Color(0.75, 0.75, 0.73)
 	# Pavement along the row on the square, its kerb, and the parking bays.
 	slab.call(grey, -35.0, 78.0, 46.9, 51.0, 0.028, here)
-	# Small setts, a shade apart from each other, so the pavement isn't a sheet.
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 70
-	var sx := -34.5
-	while sx < 77.5:
-		var sz := 47.3
-		while sz < 50.9:
-			var g := rng.randf_range(0.33, 0.5)
-			slab.call(Color(g, g * 0.98, g * 0.95), sx, sx + 0.46, sz, minf(sz + 0.46, 50.98), 0.032, here)
-			sz += 0.5
-		sx += 0.5
+	# The setts themselves are the pixel texture (px_setts.png).
 	slab.call(kerb, -33.0, 78.0, 51.0, 51.2, 0.035, here)
 	var x := -27.0
 	while x < 76.0:
@@ -263,31 +363,24 @@ static func _paving(root: Node3D, foot_y: float, layers: int) -> void:
 # --- Parked cars ----------------------------------------------------------------
 
 ## A small low-poly car, 4.3 m, nose to +x, wheels on y = 0.
+## A car as the PS1 would have it: two boxes and four black blocks for wheels.
 static func _car_mesh(body: Color, estate: bool, lights := false) -> ArrayMesh:
 	var p := Paint.new()
 	var black := Color(0.05, 0.05, 0.055)
 	var glass := Color(0.1, 0.12, 0.16)
-	var tail := -1.95 if estate else -1.45
-	p.poly(body, PackedVector2Array([Vector2(-2.15, 0.3), Vector2(2.1, 0.3), Vector2(2.15, 0.62), Vector2(1.95, 0.8),
-		Vector2(0.95, 0.95), Vector2(-2.05, 0.98), Vector2(-2.15, 0.75)]), -0.87, 0.87, true)
-	# Cabin: dark glasshouse, body-colour roof and pillars.
-	p.poly(glass, PackedVector2Array([Vector2(-2.0 if estate else -1.85, 0.96), Vector2(1.0, 0.94), Vector2(0.3, 1.42), Vector2(tail, 1.44)]), -0.76, 0.76, true)
-	p.rect(body, tail - 0.05, 0.34, 1.42, 1.48, -0.74, 0.74, true)
-	p.rect(body, -0.52, -0.42, 0.95, 1.44, -0.775, 0.775, true)
-	# Snow left on the roof, bonnet line, bumpers, plates and lights.
-	p.rect(Color(0.8, 0.83, 0.88), tail + 0.05, 0.2, 1.48, 1.53, -0.62, 0.62, true)
-	for e in [[2.08, 2.2], [-2.2, -2.08]]:
-		p.rect(black, e[0], e[1], 0.28, 0.46, -0.8, 0.8, true)
-		p.rect(WHITE, float(e[0]) - 0.005, float(e[1]) + 0.01, 0.48, 0.58, -0.26, 0.26, true)
+	var tail := -1.95 if estate else -1.4
+	p.rect(body, -2.15, 2.15, 0.3, 0.95, -0.86, 0.86, true)
+	# Cabin: one dark box with a body-colour lid.
+	p.rect(glass, tail, 0.75, 0.95, 1.38, -0.76, 0.76, true)
+	p.rect(body, tail, 0.75, 1.38, 1.46, -0.78, 0.78, true)
+	p.rect(Color(0.8, 0.83, 0.88), tail + 0.1, 0.5, 1.46, 1.51, -0.62, 0.62, true)
 	for s in [-1.0, 1.0]:
 		var z0: float = minf(s * 0.5, s * 0.82)
-		p.rect(Color(1.0, 0.95, 0.8, 0.0) if lights else Color(0.85, 0.86, 0.85), 2.0, 2.16, 0.6, 0.73, z0, z0 + 0.32, true)
-		p.rect(Color(0.8, 0.05, 0.04, 0.0) if lights else Color(0.45, 0.04, 0.04), -2.17, -2.05, 0.68, 0.86, z0, z0 + 0.32, true)
+		p.rect(Color(1.0, 0.95, 0.8, 0.0) if lights else Color(0.85, 0.86, 0.85), 2.15, 2.17, 0.62, 0.76, z0, z0 + 0.32, true)
+		p.rect(Color(0.8, 0.05, 0.04, 0.0) if lights else Color(0.45, 0.04, 0.04), -2.17, -2.15, 0.68, 0.84, z0, z0 + 0.32, true)
 		for wx in [-1.32, 1.32]:
-			var w0: float = minf(s * 0.7, s * 0.9)
-			p.poly(black, StreetFacade._disc(wx, 0.32, 0.32), w0, w0 + 0.2, true)
-			var h0: float = minf(s * 0.9, s * 0.91)
-			p.poly(Color(0.5, 0.5, 0.52), StreetFacade._disc(wx, 0.32, 0.18), h0, h0 + 0.01, true)
+			var w0: float = minf(s * 0.66, s * 0.9)
+			p.rect(black, wx - 0.33, wx + 0.33, 0.0, 0.6, w0, w0 + 0.24, true)
 	return p.st.commit()
 
 
@@ -570,12 +663,10 @@ static func _furniture(root: Node3D, foot_y: float, layers: int) -> void:
 	var school := _school_frame(foot_y)
 	var bay := SCHOOL_A.distance_to(SCHOOL_B) / SCHOOL_BAYS
 	var door_x := bay * (DOOR_BAY + 0.5)
-	var rail := Paint.new()
-	for y in [0.5, 1.0]:
-		rail.rect(steel, -3.2, 3.2, y, float(y) + 0.05, -0.025, 0.025, true)
-	for k in 6:
-		rail.rect(steel, -3.2 + k * 1.27, -3.15 + k * 1.27, 0.0, 1.05, -0.03, 0.03, true)
-	put.call(rail, school * Transform3D(Basis(), Vector3(door_x + 0.5, 0, 3.15)), Vector3(6.4, 1.05, 0.1))
+	var kerb := Cutout.new()
+	kerb.run(Cutout.KERB, school * Vector3(door_x + 0.5 - 3.2, 0, 3.15), school * Vector3(door_x + 0.5 + 3.2, 0, 3.15), 1.05)
+	kerb.place(root, "KerbRailing", layers)
+	_shape(body, Vector3(6.4, 1.05, 0.1), school * Transform3D(Basis(), Vector3(door_x + 0.5, 0.525, 3.15)))
 	for k in 4:
 		var p := Paint.new()
 		for s in [-0.4, 0.36]:
@@ -653,12 +744,7 @@ static func _school(root: Node3D, foot_y: float, layers: int) -> void:
 		var gate0 := bay * (GATE_BAY + 0.5) - 1.65
 		var gate1 := gate0 + 3.3
 		for run in ([[x0, gate0], [gate1, x1]] if x1 > gate1 else [[x0, x1]]):
-			p.rect(OCHRE.darkened(0.25), run[0], run[1], 0.0, 0.7, -0.1, z + 0.1)
-			p.rect(OCHRE, run[0], run[1], 0.7, 4.7, -0.1, z)
-			var y := 0.75
-			while y < 4.5:
-				p.rect(OCHRE.lightened(0.1), run[0], run[1], y, y + 0.42, z, z + 0.04)
-				y += 0.5
+			p.rect(OCHRE, run[0], run[1], 0.0, 4.7, -0.1, z)
 		if x1 > gate1:
 			p.rect(OCHRE, gate0, gate1, 3.65, 4.7, -0.1, z)
 			for corner in StreetFacade.arch_corners(gate0, gate1, 3.65, 1.15):
@@ -670,60 +756,32 @@ static func _school(root: Node3D, foot_y: float, layers: int) -> void:
 	p.rect(MANSARD, 0.0, c0, eave, top, -0.1, 0.1)
 	p.rect(MANSARD, c1, len, eave, top, -0.1, 0.1)
 	p.rect(YELLOW, c0 + 0.2, c1 - 0.2, eave, top, -0.1, 0.4)
+	# Every bay is a flat quad per storey from the facade atlas: windows, sills,
+	# wedge stones, cornices and pilasters are painted, not modelled.
+	var atlas := Atlas.new()
+	atlas.xf = Transform3D(Basis.from_scale(Vector3(1.0, EAVES / SCHOOL_TOP, 1.0)), Vector3.ZERO)
 	for i in SCHOOL_BAYS:
 		var cx := bay * (i + 0.5)
+		var bx0 := bay * i
+		var bx1 := bay * (i + 1)
 		var mid := i >= 6 and i < 11
-		var z := 0.42 if mid else 0.12
+		var z := (0.42 if mid else 0.12) + 0.005
 		if i == GATE_BAY:
-			var band := StreetFacade._arc(cx, 2.5, 2.0, 1.5, 12)
-			var inner := StreetFacade._arc(cx, 2.5, 1.65, 1.15, 12)
+			var band := StreetFacade._arc(cx, 2.5, 2.0, 1.5, 6)
+			var inner := StreetFacade._arc(cx, 2.5, 1.65, 1.15, 6)
 			inner.reverse()
 			band.append_array(inner)
 			p.poly(CREAM, band, z, z + 0.14)
 			for s in [-2.0, 1.65]:
 				p.rect(CREAM, cx + s, cx + s + 0.35, 0.0, 2.5, z, z + 0.14)
-		elif i == DOOR_BAY:
-			var w := 2.5
-			for g in [[0.35, CREAM, 0.14], [0.0, WOOD, 0.17]]:
-				var arch := StreetFacade._arc(cx, 2.5, w * 0.5 + float(g[0]), 1.15 + float(g[0]), 12)
-				arch.append(Vector2(cx - w * 0.5 - float(g[0]), 0.0))
-				arch.append(Vector2(cx + w * 0.5 + float(g[0]), 0.0))
-				p.poly(g[1], arch, z, z + float(g[2]))
-			p.rect(WOOD.darkened(0.5), cx - 0.02, cx + 0.02, 0.05, 2.5, z, z + 0.2)
-			p.rect(WOOD.lightened(0.12), cx - w * 0.5, cx + w * 0.5, 2.45, 2.6, z, z + 0.22)
-			for s in [-1.0, 1.0]:
-				for py in [0.35, 1.45]:
-					var px: float = cx + s * w * 0.25
-					p.rect(WOOD.lightened(0.08), px - w * 0.17, px + w * 0.17, py, py + 0.9, z, z + 0.2)
 		else:
-			_window(p, cx, 1.45, 1.45, 2.3, z + 0.03, true, rng.randf() < 0.06, CREAM)
-		_window(p, cx, 5.75, 1.45, 2.2, z, false, rng.randf() < 0.08, CREAM)
-		_window(p, cx, 9.8, 1.45, 2.2, z, false, rng.randf() < 0.06, CREAM)
-		# Wedge stones fanning over the ground floor arches, aprons under the 1st floor.
-		if i != DOOR_BAY and i != GATE_BAY:
-			for k in 5:
-				var ang := PI * (0.18 + 0.16 * k)
-				var d := Vector2(cos(ang), sin(ang))
-				var o := Vector2(cx, 1.45 + 2.3 - 0.725)
-				var side := Vector2(-d.y, d.x) * 0.13
-				p.poly(OCHRE.lightened(0.28), PackedVector2Array([o + d * 0.95 - side, o + d * 1.5 - side * 1.5,
-					o + d * 1.5 + side * 1.5, o + d * 0.95 + side]), z, z + (0.24 if k == 2 else 0.12))
-		p.rect(CREAM.darkened(0.08), cx - 0.72, cx + 0.72, 5.02, 5.5, z, z + 0.08)
-		p.rect(CREAM.darkened(0.08), cx - 0.72, cx + 0.72, 8.95, 9.5, z, z + 0.07)
-		p.poly(CREAM, StreetFacade._disc(cx, 9.22, 0.2), z, z + 0.14)
-		for s in [-0.75, 0.6]:   # brackets under the eaves
-			p.rect(CREAM, cx + s * 1.6, cx + s * 1.6 + 0.22, eave - 0.6, eave - 0.15, z, z + 0.42)
-		# Little cornice over the 1st floor windows, curved in the middle block.
+			atlas.quad("door" if i == DOOR_BAY else "ground", bx0, bx1, 0.0, 4.7, z, i != DOOR_BAY and rng.randf() < 0.06)
+		atlas.quad("mid_first" if mid else "first", bx0, bx1, 4.7, 9.0, z, rng.randf() < 0.08)
+		atlas.quad("mid_second" if mid else "second", bx0, bx1, 9.0, eave, z, rng.randf() < 0.06)
 		if mid:
-			p.poly(CREAM, StreetFacade._arc(cx, 8.45, 1.05, 0.4, 8), z, z + 0.28)
+			atlas.quad("attic", bx0, bx1, eave, top, 0.405)
 		else:
-			p.rect(CREAM, cx - 1.05, cx + 1.05, 8.4, 8.58, z, z + 0.28)
-		if mid:
-			_window(p, cx, eave + 1.0, 1.35, 2.1, 0.4, false, false, CREAM)
-			for s in [-1.0, 1.0]:   # pilasters
-				p.rect(CREAM, cx + s * bay * 0.5 - 0.22, cx + s * bay * 0.5 + 0.22, 5.0, eave - 0.45, z, z + 0.14)
-		else:
-			_window(p, cx, eave + 0.75, 1.5, 2.5, 0.1, true, false, CREAM)
+			atlas.quad("dormer", bx0, bx1, eave + 0.12, top, 0.105, rng.randf() < 0.04)
 	# Pediment and its cross roof.
 	var cm := (c0 + c1) * 0.5
 	var ped := PackedVector2Array([Vector2(c0, top), Vector2(c1, top), Vector2(cm, top + 4.6)])
@@ -779,6 +837,7 @@ static func _school(root: Node3D, foot_y: float, layers: int) -> void:
 	var tall := SurfaceTool.new()
 	tall.append_from(p.st.commit(), 0, Transform3D(Basis.from_scale(Vector3(1.0, grow, 1.0)), Vector3.ZERO))
 	_place(holder, "Front", tall.commit(), foot_y, 0.05, layers)
+	_place(holder, "FrontAtlas", atlas.st.commit(), foot_y, 0.05, layers)
 	# Lettering: over the door, and in the paving as on the real pavement.
 	var door_x := bay * (DOOR_BAY + 0.5)
 	for t in [["SSPŠ", Vector3(door_x, 0.05, 1.7), -90.0, 160, WHITE],
@@ -815,11 +874,15 @@ static func _school_side(root: Node3D, foot_y: float, layers: int) -> void:
 	# The wing: windows with blind panels between them on the two lower floors.
 	var w0 := Vector2(-4.1, -64.5)
 	var w1 := Vector2(1.9, -16.0)
-	st.append_from(_wing_mesh(w0.distance_to(w1), 17, [2, 4, 7, 9, 12, 14], true), 0, wall.call(w0, w1, true))
+	var atlas := Atlas.new()
+	atlas.xf = wall.call(w0, w1, true)
+	st.append_from(_wing_mesh(w0.distance_to(w1), 17, [2, 4, 7, 9, 12, 14], true, atlas), 0, atlas.xf)
 	var e0 := Vector2(-17.1, -61.9)
 	var e1 := Vector2(-20.1, -72.4)
-	st.append_from(_wing_mesh(e0.distance_to(w0), 3, [], false), 0, wall.call(e0, w0, true))
-	st.append_from(_wing_mesh(e1.distance_to(e0), 3, [1], false), 0, wall.call(e1, e0, true))
+	atlas.xf = wall.call(e0, w0, true)
+	st.append_from(_wing_mesh(e0.distance_to(w0), 3, [], false, atlas), 0, atlas.xf)
+	atlas.xf = wall.call(e1, e0, true)
+	st.append_from(_wing_mesh(e1.distance_to(e0), 3, [1], false, atlas), 0, atlas.xf)
 
 	# The end block's hipped roof, and the annex with a terrace in front of it.
 	var hip := Paint.new()
@@ -870,6 +933,7 @@ static func _school_side(root: Node3D, foot_y: float, layers: int) -> void:
 		_shape(body, Vector3(0.4, 3.0, 0.4), Transform3D(Basis(), at + Vector3(0, 1.5, 0)))
 	OsmCity.sprite_trees(root, foot_y, trees, layers)
 	_place(root, "SchoolSide", st.commit(), foot_y, 0.05, layers)
+	_place(root, "SchoolSideAtlas", atlas.st.commit(), foot_y, 0.05, layers)
 
 
 ## Heights below are the school's own (eaves at SCHOOL_TOP), stretched by the caller.
@@ -903,50 +967,30 @@ static func _gable_mesh(len: float) -> ArrayMesh:
 	return p.st.commit()
 
 
-static func _wing_mesh(len: float, bays: int, blind: Array, long: bool) -> ArrayMesh:
+static func _wing_mesh(len: float, bays: int, blind: Array, long: bool, atlas: Atlas) -> ArrayMesh:
 	var p := Paint.new()
 	var bay := len / bays
 	var eave := 13.2
 	var z := 0.14
 	var rng := RandomNumberGenerator.new()
 	rng.seed = bays * 31
-	# Ochre ground floor between pilaster strips, pale yellow above.
+	# Flat walls; the bays come from the facade atlas, the belts stay solid.
 	p.rect(OCHRE, 0.0, len, 0.0, 4.65, -0.1, z)
-	p.rect(OCHRE.darkened(0.28), 0.0, len, 0.0, 0.7, z, z + 0.1)
 	p.rect(YELLOW.lightened(0.05), 0.0, len, 4.65, eave, -0.1, z)
-	for i in bays + 1:
-		var x := clampf(bay * i, 0.18, len - 0.18)
-		p.rect(OCHRE.darkened(0.12), x - 0.18, x + 0.18, 0.7, 4.3, z, z + 0.16)
-		p.rect(OCHRE.lightened(0.18), x - 0.26, x + 0.26, 4.1, 4.4, z, z + 0.3)
 	p.rect(OCHRE.lightened(0.15), 0.0, len, 4.4, 4.62, z, z + 0.42)
 	for y in [4.62, 9.05, eave - 0.45]:
 		p.rect(CREAM, 0.0, len, y, float(y) + 0.26, z, z + 0.24)
-	p.rect(CREAM, 0.0, len, 9.42, 9.5, z, z + 0.1)
-	var dx := 0.15
-	while dx < len - 0.2:   # small brackets under the eaves
-		p.rect(CREAM, dx, dx + 0.16, eave - 0.75, eave - 0.45, z, z + 0.2)
-		dx += 0.8
-	# Sheet-metal mansard with standing seams.
 	p.rect(MANSARD, 0.0, len, eave, SCHOOL_TOP, -0.1, 0.1)
 	p.rect(MANSARD.darkened(0.2), 0.0, len, eave - 0.15, eave + 0.1, z, z + 0.4)
 	p.rect(MANSARD.darkened(0.1), 0.0, len, SCHOOL_TOP - 0.15, SCHOOL_TOP + 0.05, 0.1, 0.4)
-	dx = 0.3
-	while dx < len:
-		p.rect(MANSARD.lightened(0.08), dx, dx + 0.05, eave + 0.1, SCHOOL_TOP - 0.15, 0.1, 0.15)
-		dx += 0.7
 	for i in bays:
-		var cx := bay * (i + 0.5)
-		for y in [1.5, 5.6]:
-			var is_blind: bool = i in blind if y > 5.0 else i % 3 == 1
-			if is_blind:
-				# A blind panel: just its frame in the plaster.
-				var under := YELLOW if y > 5.0 else OCHRE
-				p.rect(under.lightened(0.25), cx - 0.72, cx + 0.72, y, float(y) + 2.2, z, z + 0.06)
-				p.rect(under.darkened(0.04), cx - 0.6, cx + 0.6, float(y) + 0.12, float(y) + 2.08, z, z + 0.075)
-			else:
-				_window(p, cx, y, 1.2, 2.2, z, false, rng.randf() < 0.08, CREAM)
-		_window(p, cx, 10.0, 1.2, 2.1, z, false, rng.randf() < 0.08, CREAM)
-		_window(p, cx, eave + 0.75, 1.35, 2.5, 0.1, true, rng.randf() < 0.06, CREAM)
+		var x0 := bay * i
+		var x1 := bay * (i + 1)
+		var q := z + 0.005
+		atlas.quad("wing_blind_ground" if i % 3 == 1 else "wing_ground", x0, x1, 0.0, 4.4, q, i % 3 != 1 and rng.randf() < 0.08)
+		atlas.quad("wing_blind" if i in blind else "wing_upper", x0, x1, 4.88, 9.05, q, not i in blind and rng.randf() < 0.08)
+		atlas.quad("wing_upper", x0, x1, 9.31, eave - 0.45, q, rng.randf() < 0.08)
+		atlas.quad("dormer", x0, x1, eave + 0.1, SCHOOL_TOP - 0.15, 0.105, rng.randf() < 0.06)
 	for x in [bay * 6.0, bay * 12.0]:
 		if x < len - 1.0:
 			p.rect(Color(0.45, 0.3, 0.26), x - 0.06, float(x) + 0.06, 0.3, eave, z, z + 0.45)

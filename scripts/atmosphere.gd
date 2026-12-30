@@ -30,13 +30,19 @@ func _build_environment() -> void:
 	env.ambient_light_color = Color(0.05, 0.07, 0.12)
 	env.ambient_light_energy = 0.1
 
-	# Distance fog (cheap, keeps far geometry moody).
+	# Distance haze: nothing within ~15 m, then a thin cold veil that greys
+	# the far blocks out (SSPŠ across the square stays readable), PS1 draw
+	# distance without the black wall.
 	env.fog_enabled = true
-	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.02, 0.028, 0.05)
-	env.fog_density = 0.012
-	env.fog_aerial_perspective = 0.25
-	env.fog_sky_affect = 0.12
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_light_color = Color(0.035, 0.04, 0.055)
+	env.fog_light_energy = 1.0
+	env.fog_density = 0.45
+	env.fog_depth_begin = 15.0
+	env.fog_depth_end = 170.0
+	env.fog_depth_curve = 0.8
+	env.fog_aerial_perspective = 0.0
+	env.fog_sky_affect = 0.35
 
 	# Volumetric fog: visible light shafts from lamps / flashlight / streetlights.
 	env.volumetric_fog_enabled = true
