@@ -72,6 +72,23 @@ func _run() -> void:
 		"mario in room_9, 2nd floor " + str(mq.npc.global_position))
 	_check(mq._deck != Vector3.ZERO, "deck found " + str(mq._deck))
 
+	# Party music: only in the office, muffled just outside, silent elsewhere.
+	var pl: CharacterBody3D = story._player
+	pl.set_physics_process(false)
+	var oc: Vector3 = story._room_center(2, "room_9")
+	pl.global_position = Vector3(oc.x, 9.65, oc.z)
+	await create_timer(2.5).timeout
+	_check(mq._music.volume_db > -12.0, "music loud in the office %.1f dB" % mq._music.volume_db)
+	pl.global_position = Vector3(13.6, 9.65, 30.0)
+	await create_timer(2.5).timeout
+	_check(mq._music.volume_db <= -79.0, "music silent down the corridor %.1f dB" % mq._music.volume_db)
+	pl.global_position = Vector3(oc.x, 0.05, oc.z)
+	await create_timer(2.5).timeout
+	_check(mq._music.volume_db <= -79.0, "music silent on the ground floor %.1f dB" % mq._music.volume_db)
+	pl.global_position = Vector3(3.0, 9.65, 34.5)
+	pl.set_physics_process(true)
+	await _frames(5)
+
 	# Offer
 	story.on_npc_interact("mario", mq.npc, story._player)
 	await _advance_until(story, func(): return mq.step == "roof")

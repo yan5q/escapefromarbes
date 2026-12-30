@@ -37,6 +37,11 @@ var _climb_k := 0.0
 var _nag_t := 0.0
 var _nag_i := 0
 var _party_lights: Array[OmniLight3D] = []
+## House music from the speaker: loud in the office, muffled at its door, gone
+## further off (tools/gen_party_music.py).
+var _music: AudioStreamPlayer3D
+const MUSIC_DB := -9.0
+const MUSIC_NEAR := 2.5     # metres past the office walls where it still leaks out
 var _party_t := 0.0
 var _following := false
 var _trail: Array[Vector3] = []
@@ -53,6 +58,35 @@ func setup(director: Node) -> void:
 
 
 # --- The office: a party that never stopped -------------------------------------
+
+## In the office: the full thing. Just outside its walls on the same floor:
+## quiet and muffled through the door. Anywhere else: nothing.
+func _music_tick(delta: float, player: Node3D) -> void:
+	if _music == null or _music.stream == null:
+		return
+	var target := -80.0
+	var cutoff := 20500.0
+	if story._player_in_room(OFFICE_FLOOR, OFFICE_ROOM):
+		target = MUSIC_DB
+	elif story._player_floor() == OFFICE_FLOOR:
+		var gap := _office_gap(player.global_position)
+		if gap < MUSIC_NEAR:
+			target = MUSIC_DB - 12.0 - 14.0 * gap / MUSIC_NEAR
+			cutoff = 700.0
+	_music.volume_db = move_toward(_music.volume_db, target, delta * 40.0)
+	_music.attenuation_filter_cutoff_hz = cutoff
+	_music.attenuation_filter_db = -24.0 if cutoff < 20000.0 else 0.0
+	_music.stream_paused = _music.volume_db <= -79.0
+
+
+## How far the point is from the office's floor rectangle (0 inside).
+func _office_gap(p: Vector3) -> float:
+	for r in story._rooms:
+		if int(r["floor"]) == OFFICE_FLOOR and str(r["id"]) == OFFICE_ROOM:
+			var dx := maxf(maxf(float(r["min_x"]) - p.x, p.x - float(r["max_x"])), 0.0)
+			var dz := maxf(maxf(float(r["min_z"]) - p.z, p.z - float(r["max_z"])), 0.0)
+			return sqrt(dx * dx + dz * dz)
+	return INF
 
 func _dress_office() -> void:
 	var c: Vector3 = story._room_center(OFFICE_FLOOR, OFFICE_ROOM)
@@ -75,6 +109,24 @@ func _dress_office() -> void:
 		if i < 4:
 			p = c + Vector3(1.48 + 0.09 * i, 0.43, 3.85 + 0.05 * (i % 2))
 		_cyl(root, p, 0.035, 0.26, glass)
+	_music = AudioStreamPlayer3D.new()
+	_music.name = "PartyMusic"
+	var wav := load("res://assets/audio/music/mario_party.wav") as AudioStreamWAV
+	if wav:
+		wav = wav.duplicate() as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(wav.get_length() * wav.mix_rate)
+		_music.stream = wav
+	_music.bus = "SFX"
+	_music.position = c + Vector3(-1.9, 0.6, 3.5)
+	_music.unit_size = 4.0
+	_music.max_distance = 14.0
+	_music.volume_db = -80.0
+	_music.attenuation_filter_db = 0.0
+	root.add_child(_music)
+	if wav and not DisplayServer.get_name() == "headless":
+		_music.play()
 	# Coloured party lights that slowly cycle; they're the room's only light.
 	for i in 3:
 		var l := OmniLight3D.new()
@@ -94,6 +146,7 @@ func _process(delta: float) -> void:
 	if story == null or npc == null or story._player == null:
 		return
 	var player: Node3D = story._player
+	_music_tick(delta, player)
 	match step:
 		"roof":
 			if _following:

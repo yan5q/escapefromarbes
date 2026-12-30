@@ -57,12 +57,17 @@ CHARACTERS = {
         "color": 0.8,
     },
     "mr_t": {
-        "photo": None,  # painted
-        "skin": (196, 150, 116),
-        "hair": (34, 28, 26),
-        "hair_side_y": 0.25,
-        "hair_back_y": -0.5,
-        "side_beard": (52, 42, 38),
+        "photo": "mr_t_front.png",
+        "head_oval": (0.66, 1.12, -0.17),   # red backdrop round him: keep the head only
+        "wb": (0.96, 1.0, 0.95),   # less pink
+        "brightness": 0.96,
+        "color": 1.2,
+        "eyes": [(102, 196), (190, 197)],
+        "chin_y": 352,
+        "hair": (40, 32, 28),
+        "hair_side_y": 0.2,
+        "hair_back_y": -0.55,
+        "neck_from": -1.1,
     },
 }
 
@@ -93,6 +98,16 @@ def front_from_photo(cfg):
     face = im.crop(tuple(int(round(v)) for v in box))
     face = face.filter(ImageFilter.GaussianBlur(face.width / 200))
     face = face.resize((N, N), Image.BOX)
+    # Coloured backdrop beside the head (and black past the photo's edge):
+    # everything outside an oval round the head is painted over further down.
+    backdrop = set()
+    if cfg.get("head_oval"):
+        rx, ry, cy = cfg["head_oval"]
+        for py in range(N):
+            for qx in range(N):
+                x, y = unit_of_px(qx, py)
+                if (x / rx) ** 2 + ((y - cy) / ry) ** 2 > 1.0:
+                    backdrop.add((qx, py))
     if "wb" in cfg:
         r, g, b = face.split()
         wr, wg, wb = cfg["wb"]
@@ -112,6 +127,9 @@ def front_from_photo(cfg):
             samples.append(px[u, v])
     # 2nd-brightest sample: skips the shadow side and the specular hotspot.
     skin = sorted(samples, key=lambda c: sum(c))[-2]
+    for qx, py in backdrop:
+        _, y = unit_of_px(qx, py)
+        px[qx, py] = shade(cfg["hair"], 1.0) if y > cfg["hair_side_y"] - 0.15 else shade(skin, 0.82)
     # Neck: photo below the chin is collar / hoodie — repaint as shaded skin.
     for py in range(N):
         for qx in range(N):

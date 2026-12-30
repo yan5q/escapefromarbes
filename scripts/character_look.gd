@@ -85,7 +85,7 @@ static func _looks() -> Dictionary:
 			"head_scale": 0.86,
 		},
 		"mr_t": {
-			"skin": Color8(196, 150, 116),
+			"skin": Color8(213, 173, 150),
 			"body": {
 				"Suit": Color8(38, 38, 44), # charcoal suit
 				"White": Color8(222, 220, 214), # shirt
