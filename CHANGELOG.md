@@ -1,0 +1,30 @@
+# Co je nového
+
+## 30. 12. 2026: Ven z baráku
+
+Poprvé se dá vyjít ven. Náměstí, park, Preslova i dvůr školy jsou postavené podle fotek skutečných míst.
+
+### Venku
+- **Cesta ke škole:** od dveří Arbesu po Arbesově náměstí a Preslovou až ke dveřím SSPŠ. Kde se nedá jít dál, drží tě neviditelná zeď, ale ulice vizuálně pokračují.
+- **Park:** okruh kolem kašny, lavičky, lampy a socha Jakuba Arbese.
+- **Dvůr školy:** vchází se bránou z Preslovy. Je tam zahrada s plotem, lavička kolem stromu, dřevěný domek a parkoviště. Dovnitř do školy se nedá.
+- **Auta:** zaparkovaná i projíždějící. Zatroubí, ale nezabrzdí. Srážka znamená konec hry.
+- **Mapa (M)** venku ukazuje ulice místo půdorysu.
+
+### Dům
+- Nová fasáda do náměstí podle skutečného domu č. 70 a sousední domy ve stejné výšce.
+- **Dvůr Arbesu** je malý kout za ThinkHome, výš než dvůr školy, na který je z něj kousek vidět.
+- Zahrádka před ThinkHome.
+- Normální schody se zábradlím ve vchodu.
+- Okna na schodišti sedí na mezipatra.
+
+### Příběh a ovládání
+- **Nové intro** po New Game: autobus na Smíchovském nádraží, cesta k blikajícímu oknu a auto, které tě při přecházení málem srazí. Jakákoli klávesa intro přeskočí.
+- **Notebook (J):** vlevo co máš právě dělat, vpravo co po tobě kdo chce.
+- **Psaní promptu v kanclu:** mlať do klávesnice, každá klávesa napíše jeden znak.
+- Měkčí pípání při rozhovorech.
+
+### Pod kapotou
+- Dům a ulice se zapínají a vypínají podle toho, kde jsi, bez načítání. U školy se teď kreslí zhruba šestkrát míň objektů než předtím.
+- Nový test `tools/street_test.gd` projde celou trasu venku.
+- Projekt zůstává na **Godotu 4.7**. Verze 4.8 při otevření přepíše přes 260 souborů, ty prosím necommitujte.

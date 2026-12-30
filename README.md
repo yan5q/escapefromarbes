@@ -2,7 +2,7 @@
 
 Krátká first-person hororová únikovka z jednoho činžáku na Arbesově náměstí na Smíchově.
 
-Je 24. prosince, kolem čtvrté ráno. Ve sněhu vystoupíš z tramvaje, dojdeš ke dveřím a jdeš nahoru do kanclu ve třetím patře, kde svítí vánoční řetěz. Je potřeba dodělat jeden ticket. Dům je skoro prázdný, jen ve druhém patře sedí Petr s Patrikem. Dvůr vede do vnitrobloku a na druhé straně stojí SSPŠ. Pak se ozve něco, co se ozvat nemělo, a z obyčejné noční směny je útěk z baráku, ve kterém se pohybuje někdo další.
+Je 24. prosince, kolem čtvrté ráno. Ve sněhu vystoupíš z autobusu, dojdeš ke dveřím a jdeš nahoru do kanclu ve třetím patře, kde svítí vánoční řetěz. Je potřeba dodělat jeden ticket. Dům je skoro prázdný, jen ve druhém patře sedí Petr s Patrikem. Dvůr vede do vnitrobloku a na druhé straně stojí SSPŠ. Pak se ozve něco, co se ozvat nemělo, a z obyčejné noční směny je útěk z baráku, ve kterém se pohybuje někdo další.
 
 Vizuálně to míří na PS1 / Silent Hill, s low-poly světem, baterkou jako hlavním světlem a pixel-art UI.
 
@@ -10,11 +10,14 @@ Vizuálně to míří na PS1 / Silent Hill, s low-poly světem, baterkou jako hl
 
 - **Celý dům:** pět pater s kancly, chodbami, schodištěm a dvorem, postavený z JSON půdorysů v `data/`.
 - **Skutečné okolí:** Arbesovo náměstí, ulice kolem, vnitroblok a SSPŠ jsou postavené z dat OpenStreetMap jako lehký low-poly backdrop.
-- **Loading screen** je noční procházka od zastávky tramvaje ke dveřím domu.
+- **Ven z domu:** dá se projít náměstí, park a Preslova až ke škole a do jejího dvora.
+- **Intro** nové hry začíná autobusem na Smíchovském nádraží; při načtení uložené hry je to krátká procházka od tramvaje ke dveřím.
 - **Postavy** se dají oslovit, reagují na tebe a chodí po domě.
 - **Zvuk:** procedurální audio a kroky podle povrchu.
 - **Dva režimy:** příběh a **free roam** na volné procházení.
 - **Nastavení grafiky** od Low (výchozí, běží i na slabším stroji) výš.
+
+Co přibylo naposledy, je v [CHANGELOG.md](CHANGELOG.md).
 
 ## Jak to rozběhnout
 
@@ -46,6 +49,8 @@ godot --path . --editor # otevře editor
 | E | interakce / použít předmět |
 | T | baterka |
 | 1–4 / kolečko | výběr předmětu |
+| M | mapa |
+| J | notebook s úkoly |
 | Esc | pauza |
 
 ## Struktura
