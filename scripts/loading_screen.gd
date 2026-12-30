@@ -54,9 +54,13 @@ var _rng := RandomNumberGenerator.new()
 # --- Cinematic (new story) ---
 const SHOT_TRAM := 6.0
 const SHOT_SQUARE := 6.5
-const SHOT_WALK := 16.0
-const FP_FROM := Vector3(52.0, 0.0, 57.0)    # the square's kerb
-const DOOR_STAND := Vector3(13.6, 0.0, 50.0)
+const SHOT_WALK := 20.0
+## First-person route: along the footway on the square's edge, straight across
+## the street between two lamps, up to the door.
+const FP_ROUTE := [Vector3(46.0, 0.0, 63.9), Vector3(16.5, 0.0, 63.9),
+		Vector3(16.5, 0.0, 52.4), Vector3(13.6, 0.0, 51.2)]
+const FP_FROM := Vector3(46.0, 0.0, 63.9)
+const DOOR_STAND := Vector3(13.6, 0.0, 51.2)
 const DOOR_WAIT := 4.5
 const XMAS := Vector3(19.4, 16.2, 46.8)     # your office window, 3rd floor
 const BAR_H := 88.0
@@ -72,6 +76,7 @@ var _logo_done := false
 var _xmas: Node3D
 var _prompt: HBoxContainer
 var _cap_tw: Tween
+var _route: Curve3D
 
 
 func _ready() -> void:
@@ -369,16 +374,22 @@ func _cine_process(delta: float) -> void:
 		"walk", "door":
 			var k := 1.0 if _phase == "door" else clampf(_pt / SHOT_WALK, 0.0, 1.0)
 			var s := _smooth(k) * 0.4 + k * 0.6
-			var pos := FP_FROM.lerp(DOOR_STAND, s)
+			var RL := _route.get_baked_length()
+			var pos := _route.sample_baked(s * RL)
+			var ahead := _route.sample_baked(minf(s * RL + 6.0, RL))
 			var walking := _phase == "walk"
 			var bob := sin(_t * 9.0) * 0.04 if walking else 0.0
 			_cam.position = pos + Vector3(0, EYE + bob, 0)
-			var door := Vector3(13.6, EYE + 0.1, 46.8)
-			look_at_p = pos + (DOOR_STAND - FP_FROM).normalized() * 10.0 + Vector3(0, EYE - 0.1, 0)
-			look_at_p = look_at_p.lerp(door, clampf((k - 0.75) / 0.25, 0.0, 1.0))
-			# The head lifts to the house: lights on, then the logo.
-			var up := clampf((k - 0.08) / 0.1, 0.0, 1.0) * (1.0 - clampf((k - 0.46) / 0.14, 0.0, 1.0))
-			look_at_p = look_at_p.lerp(XMAS + Vector3(0.0, 1.5, 0.0), _smooth(up))
+			var door := Vector3(13.6, EYE + 0.1, 47.3)
+			var fwd := ahead - pos
+			if fwd.length() < 0.5:
+				fwd = Vector3(0, 0, -1)
+			look_at_p = pos + fwd.normalized() * 10.0 + Vector3(0, EYE - 0.1, 0)
+			look_at_p = look_at_p.lerp(door, clampf((k - 0.82) / 0.18, 0.0, 1.0))
+			# The head lifts to the house and its turret: lights on, then the logo.
+			var up := clampf((k - 0.06) / 0.1, 0.0, 1.0) * (1.0 - clampf((k - 0.44) / 0.14, 0.0, 1.0))
+			look_at_p = look_at_p.lerp(Vector3(13.6, 24.0, 44.6), _smooth(up))
+			_cam.fov = lerpf(68.0, 36.0, _smooth(up))   # the eye settles on the turret
 			if walking and k > 0.15 and _xmas and not _xmas.visible:
 				_xmas_on(true)
 			if walking and k > 0.2 and not _logo_done:
@@ -471,6 +482,162 @@ func _xmas_on(blink: bool = false) -> void:
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
 		ga.call("play", "switch", null, -20.0, 0.9)
+
+
+## The house as it stands on the square: cream neo-renaissance walls, a green
+## copper mansard with dormers, and over the door a risalit with a gable, two
+## oculi and a steep pavilion roof carrying a little lantern turret with an
+## onion cap and a spike.
+const EAVES := 17.0
+
+
+func _build_house() -> void:
+	var walls := OsmCity.single({"p": [[0, 0], [26, 0], [26, 46.8], [0, 46.8]], "h": EAVES,
+		"kind": "res"}, 0.0, 0.3, 0.45)
+	_world.add_child(walls)
+	var ris := OsmCity.single({"p": [[9.1, 46.8], [18.1, 46.8], [18.1, 47.25], [9.1, 47.25]],
+		"h": EAVES + 0.4, "kind": "res"}, 0.0, 0.3, 0.45)
+	_world.add_child(ris)
+	var copper := StandardMaterial3D.new()
+	copper.albedo_color = Color(0.3, 0.46, 0.41)
+	copper.roughness = 0.55
+	copper.metallic = 0.3
+	var cream := StandardMaterial3D.new()
+	cream.albedo_color = Color(0.82, 0.8, 0.74)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.05, 0.06, 0.07)
+	var warm := StandardMaterial3D.new()
+	warm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	warm.albedo_color = Color(1.0, 0.8, 0.5)
+
+	# Mansard: steep copper slopes up from the cornice, flat deck on top.
+	_box(Vector3(13.0, EAVES + 0.15, 23.4), Vector3(26.6, 0.3, 47.4), cream)   # cornice
+	_world.add_child(_frustum(Rect2(0, 0, 26, 46.8), 1.8, EAVES + 0.3, 3.6, copper))
+	# Dormers along the square side, skipping the risalit.
+	for x in [2.6, 6.2, 20.8, 24.0]:
+		_box(Vector3(x, EAVES + 1.6, 46.1), Vector3(1.3, 1.7, 1.2), cream)
+		_box(Vector3(x, EAVES + 2.55, 46.1), Vector3(1.5, 0.25, 1.4), copper)
+		_box(Vector3(x, EAVES + 1.5, 46.72), Vector3(0.7, 1.0, 0.05), warm if x > 20.0 else dark)
+	# Railing along the roof deck.
+	_box(Vector3(13.0, EAVES + 4.2, 44.9), Vector3(22.4, 0.5, 0.06), dark)
+
+	# Risalit gable: attic wall, a segmental pediment, two round windows.
+	_box(Vector3(13.6, EAVES + 1.6, 47.0), Vector3(8.4, 2.8, 0.5), cream)
+	var ped := MeshInstance3D.new()
+	var pc := CylinderMesh.new()
+	pc.top_radius = 1.6
+	pc.bottom_radius = 1.6
+	pc.height = 0.5
+	pc.radial_segments = 20
+	ped.mesh = pc
+	ped.material_override = cream
+	ped.rotation.x = PI * 0.5
+	ped.position = Vector3(13.6, EAVES + 2.6, 47.0)
+	_world.add_child(ped)
+	for ox in [-2.6, 2.6]:
+		var oc := MeshInstance3D.new()
+		var om := CylinderMesh.new()
+		om.top_radius = 0.42
+		om.bottom_radius = 0.42
+		om.height = 0.1
+		oc.mesh = om
+		oc.material_override = dark
+		oc.rotation.x = PI * 0.5
+		oc.position = Vector3(13.6 + ox, EAVES + 1.5, 47.27)
+		_world.add_child(oc)
+	_box(Vector3(13.6, EAVES + 1.55, 47.27), Vector3(1.4, 0.9, 0.08), dark)   # middle window
+
+	# Pavilion roof over the risalit, steeper and higher than the mansard.
+	var pav := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.16
+	pm.bottom_radius = 1.0
+	pm.height = 1.0
+	pm.radial_segments = 4
+	pm.rings = 1
+	pav.mesh = pm
+	pav.material_override = copper
+	pav.rotation.y = PI * 0.25
+	var pav_root := Node3D.new()
+	pav_root.position = Vector3(13.6, EAVES + 2.0 + 3.4, 44.6)
+	pav_root.add_child(pav)
+	pav_root.scale = Vector3(7.6 / 1.414, 6.8, 6.0 / 1.414)
+	_world.add_child(pav_root)
+	var top_y := EAVES + 2.0 + 6.8
+	# Lantern turret: railing deck, open octagonal drum, onion cap, spike, ball.
+	_cyl(Vector3(13.6, top_y + 0.1, 44.6), 1.05, 1.05, 0.2, 8, dark)
+	_cyl(Vector3(13.6, top_y + 0.5, 44.6), 1.0, 1.0, 0.6, 8, dark)       # railing
+	_cyl(Vector3(13.6, top_y + 1.5, 44.6), 0.62, 0.62, 2.0, 8, copper)   # drum
+	_cyl(Vector3(13.6, top_y + 1.5, 44.6), 0.5, 0.5, 1.3, 8, warm)       # its openings, lit
+	var onion := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.75
+	sm.height = 1.3
+	sm.radial_segments = 12
+	sm.rings = 6
+	onion.mesh = sm
+	onion.material_override = copper
+	onion.position = Vector3(13.6, top_y + 2.95, 44.6)
+	_world.add_child(onion)
+	_cyl(Vector3(13.6, top_y + 4.3, 44.6), 0.03, 0.28, 1.8, 8, copper)  # spike
+	var ball := MeshInstance3D.new()
+	var bs := SphereMesh.new()
+	bs.radius = 0.12
+	bs.height = 0.24
+	ball.mesh = bs
+	ball.material_override = copper
+	ball.position = Vector3(13.6, top_y + 4.9, 44.6)
+	_world.add_child(ball)
+	# Soft floodlight from the square so the copper and the turret read at night.
+	var flood := SpotLight3D.new()
+	flood.position = Vector3(13.6, 6.0, 64.0)
+	flood.light_color = Color(0.85, 0.9, 1.0)
+	flood.light_energy = 4.0
+	flood.spot_range = 50.0
+	flood.spot_angle = 16.0
+	flood.spot_attenuation = 0.6
+	_world.add_child(flood)
+	flood.look_at(Vector3(13.6, EAVES + 4.0, 45.0), Vector3.UP)
+	# Chimneys on the far slopes.
+	for c in [Vector3(4.0, EAVES + 4.4, 30.0), Vector3(22.0, EAVES + 4.4, 12.0), Vector3(5.0, EAVES + 4.4, 8.0)]:
+		_box(c, Vector3(0.8, 2.0, 1.0), cream)
+
+
+func _cyl(at: Vector3, top: float, bottom: float, h: float, seg: int, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = top
+	cm.bottom_radius = bottom
+	cm.height = h
+	cm.radial_segments = seg
+	mi.mesh = cm
+	mi.material_override = m
+	mi.position = at
+	_world.add_child(mi)
+
+
+## A hipped mansard body: slopes from `r` at y up to `r` inset by `inset`.
+func _frustum(r: Rect2, inset: float, y: float, rise: float, m: Material) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lo := [Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, y, r.position.y),
+		Vector3(r.end.x, y, r.end.y), Vector3(r.position.x, y, r.end.y)]
+	var hi := [Vector3(r.position.x + inset, y + rise, r.position.y + inset),
+		Vector3(r.end.x - inset, y + rise, r.position.y + inset),
+		Vector3(r.end.x - inset, y + rise, r.end.y - inset),
+		Vector3(r.position.x + inset, y + rise, r.end.y - inset)]
+	for i in 4:
+		var j := (i + 1) % 4
+		for v in [lo[i], hi[j], lo[j], lo[i], hi[i], hi[j]]:
+			st.add_vertex(v)
+	for v in [hi[0], hi[2], hi[1], hi[0], hi[3], hi[2]]:
+		st.add_vertex(v)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return mi
 
 
 ## Christmas lights in your office window, off until the head lifts to them.
@@ -586,18 +753,16 @@ func _build_world() -> void:
 
 	OsmCity.build(_world, 0.0, {"centre": Vector3(40, 0, 45), "lit_ratio": 0.12, "light": 0.45})
 	# The house itself (massing with the same facade shader) + its door.
-	var house := OsmCity.single({"p": [[0, 0], [26, 0], [26, 46.8], [0, 46.8]], "h": 20.2,
-		"kind": "res", "pitched": true}, 0.0, 0.3, 0.45)
-	_world.add_child(house)
+	_build_house()
 	var door_mat := StandardMaterial3D.new()
 	door_mat.albedo_color = Color(0.16, 0.09, 0.05)
-	_box(Vector3(13.6, 1.45, 46.86), Vector3(2.6, 2.9, 0.1), door_mat)
+	_box(Vector3(13.6, 1.45, 47.3), Vector3(2.6, 2.9, 0.1), door_mat)
 	var fan := StandardMaterial3D.new()
 	fan.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fan.albedo_color = Color(1.0, 0.78, 0.45)
-	_box(Vector3(13.6, 3.2, 46.86), Vector3(2.6, 0.5, 0.1), fan)
+	_box(Vector3(13.6, 3.2, 47.3), Vector3(2.6, 0.5, 0.1), fan)
 	var lantern := OmniLight3D.new()
-	lantern.position = Vector3(13.6, 3.6, 47.6)
+	lantern.position = Vector3(13.6, 3.6, 48.0)
 	lantern.light_color = Color(1.0, 0.75, 0.45)
 	lantern.light_energy = 2.0
 	lantern.omni_range = 7.0
@@ -638,6 +803,17 @@ func _build_world() -> void:
 	_tram_stop(s0)
 	_snow()
 	_build_xmas()
+	_route = Curve3D.new()
+	_route.bake_interval = 0.2
+	for i in FP_ROUTE.size():
+		_route.add_point(FP_ROUTE[i])
+	for i in range(1, FP_ROUTE.size() - 1):
+		var a: Vector3 = FP_ROUTE[i - 1]
+		var b: Vector3 = FP_ROUTE[i]
+		var c: Vector3 = FP_ROUTE[i + 1]
+		var td := (c - a).normalized() * minf(2.5, minf(a.distance_to(b), b.distance_to(c)) * 0.4)
+		_route.set_point_in(i, -td)
+		_route.set_point_out(i, td)
 	_cam = Camera3D.new()
 	_cam.fov = 68.0
 	_cam.far = 500.0
@@ -836,7 +1012,7 @@ func _build_ui() -> void:
 	_logo.stretch_mode = TextureRect.STRETCH_SCALE
 	_logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_logo.size = _logo.texture.get_size() * 4.0
-	_logo.position = Vector2((1280 - _logo.size.x) * 0.5, 120).round()
+	_logo.position = Vector2((1280 - _logo.size.x) * 0.5, 720 - 96 - _logo.size.y).round()
 	_logo.modulate.a = 0.0
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_logo)

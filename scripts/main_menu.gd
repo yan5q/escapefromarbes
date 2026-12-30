@@ -158,21 +158,6 @@ func _build() -> void:
 	add_child(_shade_behind(_logo))
 	add_child(_logo)
 
-	# Badge top-right, where a studio mark would sit: the stuck time.
-	var badge := PanelContainer.new()
-	var bs := StyleBoxFlat.new()
-	bs.bg_color = C_SEL
-	bs.set_corner_radius_all(8)
-	bs.content_margin_left = 10
-	bs.content_margin_right = 10
-	bs.content_margin_top = 8
-	bs.content_margin_bottom = 8
-	badge.add_theme_stylebox_override("panel", bs)
-	badge.add_child(PixelUI.label("4:47", 2, C_INK))
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(badge)
-	badge.position = Vector2(1280 - MARGIN - 66, MARGIN - 8)
-
 	# Solid bottom bar with the entries in a row.
 	var bar := ColorRect.new()
 	bar.color = Color(0.0, 0.0, 0.0, 1.0)
