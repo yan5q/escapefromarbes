@@ -198,11 +198,12 @@ const BOSS_HITS_NEEDED := 5
 const BOSS_MR_T_HIT_RANGE := 1.55
 const BOSS_MR_T_HIT_COOLDOWN := 1.75
 const BOSS_PLAYER_MAX_HP := 5
-const BOSS_SPEED_P1 := 2.6
-const BOSS_SPEED_P2 := 3.6
-const BOSS_SPEED_P3 := 4.4
-const BOSS_LUNGE_SPEED := 11.0
-const BOSS_WINDUP_P2 := 0.48
+# The player only walks (2.4 m/s): he is slower, his lunge is what catches you.
+const BOSS_SPEED_P1 := 1.3
+const BOSS_SPEED_P2 := 1.7
+const BOSS_SPEED_P3 := 2.1
+const BOSS_LUNGE_SPEED := 7.0
+const BOSS_WINDUP_P2 := 0.65
 const BOSS_WINDUP_P3 := 0.72
 const BOSS_LUNGE_CD_P2 := 2.4
 const BOSS_LUNGE_CD_P3 := 1.7
@@ -267,6 +268,14 @@ func _boot() -> void:
 	_creature = Creature.build(chapter == 1)
 	_creature.position = CREATURE_PARKED
 	_level.add_child(_creature)
+	_unease = Unease.new()
+	_unease.name = "Unease"
+	_unease.story = self
+	add_child(_unease)
+	_phone = Phone.new()
+	_phone.name = "Phone"
+	_phone.story = self
+	add_child(_phone)
 	if chapter >= 2:
 		_apply_chapter_two_world()
 		if bool(save.get("fresh", false)):
@@ -2553,6 +2562,8 @@ func _snapshot() -> Dictionary:
 			"floor2_petr_hint": _floor2_petr_hint,
 			"was_in_courtyard_locked": _was_in_courtyard_locked,
 			"side": _side.duplicate(),
+			"scared": _scared.keys(),
+			"phone": _phone.inbox.duplicate(),
 		},
 		"quests": _quests.to_dict() if _quests else {},
 	}
@@ -2603,6 +2614,9 @@ func _restore(data: Dictionary) -> bool:
 	if _quests:
 		_quests.from_dict(data.get("quests", {}))
 	_side = (flags.get("side", {}) as Dictionary).duplicate()
+	_phone.inbox = (flags.get("phone", []) as Array).duplicate()
+	for k in flags.get("scared", []):
+		_scared[k] = true
 	_apply_side_state()
 	if chapter >= 2 and ph == Phase.MR_T_PRESSURE:
 		_apply_morning(false)
@@ -3745,7 +3759,7 @@ func _update_torch_flicker(delta: float) -> void:
 
 # --- Scares ----------------------------------------------------------------------------
 
-var _scared := {}            # which one-shot scares already fired (not saved: a reload replays them)
+var _scared := {}            # one-shot scares that have played: once per night, loads included
 var _cellar_ghost: Node3D
 
 
@@ -3758,12 +3772,14 @@ const YARD_WINDOWS := [Vector3(8.71, 0.0, 23.92), Vector3(18.46, 0.0, 23.92)]   
 ## has nothing left to compile (that froze the scare for half a second).
 const CREATURE_PARKED := Vector3(13.0, -60.0, 20.0)
 var _creature: Node3D
+var _unease: Unease
+var _phone: Phone
 
 
 func _yard_knock() -> void:
 	if not _smoking or _scared.has("knock") or _player == null:
 		return
-	_scared["knock"] = true
+	_scare_done("knock")
 	var pp := _player.global_position
 	var win: Vector3 = YARD_WINDOWS[0]
 	if YARD_WINDOWS[1].distance_to(pp) < win.distance_to(pp):
@@ -3791,11 +3807,12 @@ func _yard_knock() -> void:
 	_player.zoom_to(face, 0.45, 0.12)
 	await get_tree().create_timer(0.12).timeout
 	_player.add_trauma(0.9)
-	lamp.light_energy = 3.0
+	_tape_glitch(0.35)
+	lamp.light_energy = 2.8
 	var tw := create_tween()
 	tw.tween_property(_creature, "position:z", win.z + 0.42, 0.07).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lamp, "light_energy", 0.5, 0.04)
-	tw.tween_property(lamp, "light_energy", 3.2, 0.04)
+	tw.tween_property(lamp, "light_energy", 3.0, 0.04)
 	tw.tween_interval(0.1)
 	await tw.finished
 	_creature.position = CREATURE_PARKED
@@ -3811,16 +3828,38 @@ func _yard_knock() -> void:
 		_toast("...nobody. it's 4am. nobody's here.")
 
 
+## Remember it in the save on disk too: that one was written before the scare.
+func _scare_done(key: String) -> void:
+	_scared[key] = true
+	var sg := get_node_or_null("/root/SaveGame")
+	var data: Dictionary = sg.call("read") if sg else {}
+	if data.is_empty() or int(data.get("seed", 0)) != _seed:
+		return
+	var flags: Dictionary = data.get("flags", {})
+	flags["scared"] = _scared.keys()
+	data["flags"] = flags
+	sg.call("write", data, false)
+
+
+## The tape tears for a moment (post_grade.gdshader).
+func _tape_glitch(duration: float) -> void:
+	var view := _player.get_viewport().get_parent() as SubViewportContainer
+	if view == null or not view.material is ShaderMaterial:
+		return
+	var tear := func(v: float) -> void: (view.material as ShaderMaterial).set_shader_parameter("glitch", v)
+	create_tween().tween_method(tear, 0.22, 0.0, duration)
+
+
 func _update_cellar_scares() -> void:
 	if _player == null or _player_floor() != -1 or _scene_lock:
 		return
 	if not _scared.has("ghost") and _player_in_room(-1, "west_corridor_south") \
 			and _player.global_position.z < 30.0:
-		_scared["ghost"] = true
+		_scare_done("ghost")
 		_cellar_ghost_scare()
 	if not _scared.has("slam") and _player_in_room(-1, CellarDressing.CLOCK_ROOM) \
 			and _player.global_position.z < 6.4:
-		_scared["slam"] = true
+		_scare_done("slam")
 		_clock_room_slam()
 
 
@@ -3863,6 +3902,7 @@ func _cellar_ghost_scare() -> void:
 				ga.call("scare", -2.0)
 			if _player.has_method("add_trauma"):
 				_player.add_trauma(0.6)
+			_tape_glitch(0.7)
 			# It comes at you, and the torch gives out before it arrives.
 			var rush := create_tween()
 			rush.tween_property(ghost, "global_position:z", _player.global_position.z - 1.6, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)

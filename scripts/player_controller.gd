@@ -1,11 +1,10 @@
 extends CharacterBody3D
 class_name PlayerController
 
-## First-person controller tuned for horror pacing: slow walk, heavy sprint,
+## First-person controller tuned for horror pacing: slow walk, no running,
 ## crouch, subtle camera bob, short interact ray, footstep stub.
 
-@export var walk_speed: float = 1.8
-@export var sprint_speed: float = 5.2
+@export var walk_speed: float = 2.4
 @export var crouch_speed: float = 0.9
 @export var acceleration: float = 10.0
 @export var mouse_sensitivity: float = 0.0022
@@ -466,8 +465,6 @@ func _physics_process(delta: float) -> void:
 	var speed := walk_speed
 	if _is_crouching:
 		speed = crouch_speed
-	elif Input.is_action_pressed("sprint"):
-		speed = sprint_speed
 
 	var target_vel := wish * speed
 	velocity.x = move_toward(velocity.x, target_vel.x, acceleration * delta * maxf(speed, 1.0))
@@ -579,17 +576,15 @@ func _handle_crouch(delta: float) -> void:
 func _update_camera_bob(delta: float, moving: bool) -> void:
 	var bob_offset := 0.0
 	if bob_enabled and moving:
-		_bob_time += delta * bob_frequency * _bob_mul * (sprint_speed / walk_speed if Input.is_action_pressed("sprint") and not _is_crouching else 1.0)
+		_bob_time += delta * bob_frequency * _bob_mul
 		bob_offset = sin(_bob_time) * bob_amount * _bob_mul
 		if _bob_time > TAU:
 			_bob_time = fmod(_bob_time, TAU)
 		# Steps by distance travelled, not by bob phase: a natural stride
-		# (longer when sprinting, short when crouching).
-		var stride := 0.92
+		# (short when crouching).
+		var stride := 1.05
 		if _is_crouching:
 			stride = 0.55
-		elif Input.is_action_pressed("sprint"):
-			stride = 1.6
 		_step_dist += horizontal_speed() * delta
 		if _step_dist >= stride:
 			_step_dist = 0.0
@@ -618,8 +613,7 @@ func _try_interact() -> void:
 func _play_footstep(surface_material_id: String) -> void:
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
-		ga.call("footstep", surface_material_id,
-			Input.is_action_pressed("sprint") and not _is_crouching, _is_crouching)
+		ga.call("footstep", surface_material_id, _is_crouching)
 
 func _surface_underfoot() -> String:
 	var space := get_world_3d().direct_space_state

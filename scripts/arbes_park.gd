@@ -77,9 +77,13 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 		_bench(p, foot_y, CENTRE + d * (RING_R + 0.4), -d)
 		solid.call(CENTRE + d * (RING_R + 0.4), Vector3(1.9, 0.9, 0.6), -(d.angle() + PI * 0.5))
 	# Lamps: white posts with a dark hood.
+	var pools := SurfaceTool.new()
+	pools.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for q in [Vector2(23.4, 80.4), Vector2(48.6, 82.0), Vector2(39.0, 103.2), Vector2(5.0, 74.2), Vector2(62.0, 94.0)]:
+		OsmCity._pool(pools, Vector3(q.x, foot_y + 0.075, q.y), 9.0, Color(0.2, 0.125, 0.06))
 		_lamp(p, root, foot_y, q, layers)
 		solid.call(q, Vector3(0.2, 3.5, 0.2), 0.0)
+	OsmCity._mesh(root, "ParkLampPools", pools, OsmCity._glow_material(true), layers)
 	# Bins.
 	for q in [Vector2(26.0, 77.2), Vector2(50.6, 93.4)]:
 		_block(p, foot_y, q, 0.0, Vector3(0.45, 0.85, 0.45), Color(0.08, 0.09, 0.08), 0.15)
@@ -87,6 +91,7 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 	# Low black railing along the streets, open where a path comes in.
 	for i in EDGE.size():
 		_railing(p, foot_y, body, EDGE[i], EDGE[(i + 1) % EDGE.size()])
+	_details(p, root, foot_y, solid, layers)
 	ArbesStreets._place(root, "Park", p.st.commit(), foot_y, 0.1, layers)
 
 	var name_plate := ArbesStreets._label(root, "JAKUB ARBES\n1840 — 1914", Vector3.ZERO, 40, Color(0.2, 0.17, 0.13), layers)
@@ -96,6 +101,125 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 		Vector3(1.75, 3.2, 1.75), "jakub arbes. wrote horror stories. knew the house, probably.")
 	NoteSpot.make(root, Transform3D(Basis(), Vector3(CENTRE.x, foot_y + 0.4, CENTRE.y)), Vector3(5.8, 0.8, 5.8),
 		"frozen solid. there are coins in the ice.")
+
+
+## What people and winter left here. Coordinates are plan (x, z).
+static func _details(p: ArbesStreets.Paint, root: Node3D, foot_y: float, solid: Callable, layers: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1914
+	var poly := PackedVector2Array(EDGE)
+	var iron := Color(0.07, 0.08, 0.08)
+	var spots := trees()
+
+	# Under every tree: a ring of bare soil, roots, a drift on one side.
+	for t in spots:
+		var c := Vector2(t[0], t[1])
+		_flat(p, Color(0.2, 0.17, 0.14), _circle(c, rng.randf_range(0.9, 1.3), 9), foot_y + 0.031)
+		for k in 4:
+			var d := Vector2.from_angle(rng.randf() * TAU)
+			_block(p, foot_y, c + d * 0.4, d.angle(), Vector3(rng.randf_range(0.5, 0.9), 0.09, 0.12), Color(0.15, 0.12, 0.1), 0.0)
+	# Dead leaves and twigs, thickest under the trees.
+	for i in 900:
+		var t: Array = spots[rng.randi() % spots.size()]
+		var q: Vector2 = Vector2(t[0], t[1]) + Vector2.from_angle(rng.randf() * TAU) * absf(rng.randfn(0.0, 3.2))
+		if not Geometry2D.is_point_in_polygon(q, poly):
+			continue
+		var d := Vector2.from_angle(rng.randf() * TAU)
+		var long := rng.randf_range(0.05, 0.12)
+		var wide := Vector2(-d.y, d.x) * (0.012 if i % 9 == 0 else long * 0.6)
+		if i % 9 == 0:
+			long *= 3.5
+		_flat(p, Color(0.34, 0.2, 0.1).darkened(rng.randf_range(0.0, 0.55)), [q - d * long, q + wide, q + d * long, q - wide],
+			foot_y + 0.066 + i * 0.000008)
+
+	# The round lawn: a low kerb rail and four beds of cut-back roses.
+	for i in 40:
+		var a0 := TAU * i / 40.0
+		_block(p, foot_y, CENTRE + Vector2.from_angle(a0) * (LAWN_R - 0.25), a0 + PI * 0.5, Vector3(1.36, 0.03, 0.03), iron, 0.24)
+		_block(p, foot_y, CENTRE + Vector2.from_angle(a0 + TAU / 80.0) * (LAWN_R - 0.25), a0, Vector3(0.03, 0.26, 0.03), iron, 0.0)
+	var plants: Array = []
+	for k in 4:
+		var bed := CENTRE + Vector2.from_angle(PI * 0.25 + PI * 0.5 * k) * 6.0
+		_flat(p, STONE.darkened(0.3), _circle(bed, 1.45, 12), foot_y + 0.063)
+		_flat(p, Color(0.17, 0.13, 0.1), _circle(bed, 1.3, 12), foot_y + 0.066)
+		for i in 7:
+			var q: Vector2 = bed + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.2, 1.1)
+			plants.append([q.x, foot_y + 0.05, q.y, rng.randf_range(0.5, 0.8), 2])
+	# Shrubs and dry grass along the railings and hedges, open at the paths.
+	for i in EDGE.size():
+		var a: Vector2 = EDGE[i]
+		var b: Vector2 = EDGE[(i + 1) % EDGE.size()]
+		var inward := (CENTRE - (a + b) * 0.5).normalized()
+		var s := 1.5
+		while s < a.distance_to(b) - 1.5:
+			var q: Vector2 = a + (b - a).normalized() * s + inward * rng.randf_range(0.8, 2.4)
+			s += rng.randf_range(1.4, 3.6)
+			if not _near_path(q):
+				plants.append([q.x, foot_y, q.y, rng.randf_range(0.7, 1.7), [1, 1, 2, 3, 3][rng.randi() % 5]])
+	OsmCity.plant_sprites(root, plants, layers)
+
+	# Snow shovelled off the paths, lying in lumps along both edges.
+	for path in PATHS:
+		for i in (path as Array).size() - 1:
+			var a: Vector2 = path[i]
+			var b: Vector2 = path[i + 1]
+			var d := (b - a).normalized()
+			var s := 1.0
+			while s < a.distance_to(b):
+				for k in [-1.0, 1.0]:
+					var q: Vector2 = a + d * s + Vector2(-d.y, d.x) * k * rng.randf_range(2.3, 2.7)
+					if rng.randf() < 0.7 and q.distance_to(CENTRE) > RING_R + 0.8 and Geometry2D.is_point_in_polygon(q, poly):
+						_turned(p, SNOW.darkened(rng.randf_range(0.0, 0.2)), Vector3(q.x, foot_y, q.y),
+							[Vector2(rng.randf_range(0.25, 0.5), 0.0), Vector2(0.18, rng.randf_range(0.14, 0.24)), Vector2(0.0, 0.27)], 7)
+				s += rng.randf_range(0.9, 1.8)
+
+	# Along the ring: drain covers, cigarette ends by the benches, a bottle, cans.
+	for deg in [45.0, 200.0, 290.0]:
+		var q: Vector2 = CENTRE + Vector2.from_angle(deg_to_rad(deg)) * (RING_R - 1.0)
+		_flat(p, iron, _circle(q, 0.32, 10), foot_y + 0.062)
+		_flat(p, iron.lightened(0.15), _circle(q, 0.25, 10), foot_y + 0.064)
+	for i in 60:
+		var q: Vector2 = CENTRE + Vector2.from_angle(rng.randf() * TAU) * (RING_R - rng.randf_range(0.0, 0.9))
+		var d := Vector2.from_angle(rng.randf() * TAU) * 0.035
+		_flat(p, Color(0.75, 0.68, 0.55), [q - d, q + d.orthogonal() * 0.3, q + d, q - d.orthogonal() * 0.3], foot_y + 0.067)
+	var bench := CENTRE + Vector2.from_angle(deg_to_rad(80.0)) * (RING_R + 0.4)
+	for k in 3:
+		_turned(p, [Color(0.1, 0.22, 0.12), Color(0.5, 0.1, 0.1), Color(0.55, 0.56, 0.58)][k], Vector3(bench.x - 0.5 + k * 0.33, foot_y, bench.y - 0.55),
+			[Vector2(0.035, 0.0), Vector2(0.035, 0.17 if k == 0 else 0.12), Vector2(0.012, 0.21 if k == 0 else 0.125), Vector2(0.0, 0.27 if k == 0 else 0.125)], 6)
+
+	# Notice board where the long path meets the ring, with a poster on it.
+	var board: Vector2 = Vector2(20.6, 80.0)
+	var look := Vector2(0.38, 0.92).normalized()      # towards the path
+	var across := look.angle() + PI * 0.5
+	for k in [-0.75, 0.75]:
+		_block(p, foot_y, board + Vector2.from_angle(across) * k, across, Vector3(0.09, 2.1, 0.09), Color(0.25, 0.16, 0.1), 0.0)
+	_block(p, foot_y, board, across, Vector3(1.5, 1.0, 0.06), Color(0.3, 0.2, 0.12), 0.95)
+	_block(p, foot_y, board, across, Vector3(1.8, 0.08, 0.4), Color(0.2, 0.14, 0.1), 2.1)
+	_block(p, foot_y, board, across, Vector3(1.75, 0.06, 0.38), SNOW, 2.18)
+	_block(p, foot_y, board + look * 0.035, across, Vector3(0.5, 0.7, 0.01), Color(0.85, 0.82, 0.72), 1.1)
+	_block(p, foot_y, board + look * 0.035 + Vector2.from_angle(across) * 0.5, across, Vector3(0.32, 0.42, 0.01), Color(0.6, 0.66, 0.5), 1.3)
+	_block(p, foot_y, board + look * 0.035 - Vector2.from_angle(across) * 0.5, across, Vector3(0.3, 0.4, 0.01), Color(0.55, 0.6, 0.7), 1.2)
+	var turn := Basis(Vector3.UP, atan2(look.x, look.y))
+	for part in [["POHŘEŠUJE SE", 1.71], ["naposledy viděn\nArbesovo nám.\n4:47", 1.24]]:
+		var l := ArbesStreets._label(root, part[0], Vector3.ZERO, 12, Color(0.12, 0.1, 0.1), layers)
+		l.transform = Transform3D(turn, Vector3(board.x + look.x * 0.045, foot_y + float(part[1]), board.y + look.y * 0.045))
+	_block(p, foot_y, board + look * 0.042, across, Vector3(0.2, 0.2, 0.008), Color(0.16, 0.15, 0.15), 1.4)   # the photo, too dark to tell
+	solid.call(board, Vector3(1.7, 2.2, 0.2), -across)
+	NoteSpot.make(root, Transform3D(turn, Vector3(board.x, foot_y + 1.4, board.y)), Vector3(1.6, 1.4, 0.3),
+		"a missing poster. night shift worker, third floor. the photo's too dark to see.")
+
+	# Something small on a bench, and one line of footprints that just stops.
+	var seat := CENTRE + Vector2.from_angle(deg_to_rad(150.0)) * (RING_R + 0.35)
+	_block(p, foot_y, seat, 0.6, Vector3(0.17, 0.05, 0.1), Color(0.6, 0.08, 0.08), 0.5)
+	_block(p, foot_y, seat + Vector2(0.07, 0.07), 1.5, Vector3(0.07, 0.045, 0.04), Color(0.6, 0.08, 0.08), 0.5)
+	NoteSpot.make(root, Transform3D(Basis(), Vector3(seat.x, foot_y + 0.55, seat.y)), Vector3(0.5, 0.4, 0.5), "a child's mitten. still warm.")
+	var from := CENTRE + Vector2(-6.8, 2.6)
+	var dir := Vector2(0.86, -0.5)
+	_flat(p, SNOW, [from + Vector2(-0.8, -0.3), from + dir * 1.6 + Vector2(0.2, -0.9), from + dir * 3.9 + Vector2(0.4, 0.0), from + dir * 2.0 + Vector2(0.5, 1.0), from + Vector2(0.2, 0.9)], foot_y + 0.0605)
+	for i in 6:
+		var q: Vector2 = from + dir * i * 0.6 + dir.orthogonal() * (0.13 if i % 2 == 0 else -0.13)
+		var w := dir.orthogonal() * 0.05
+		_flat(p, Color(0.25, 0.27, 0.31), [q - dir * 0.14 - w, q + dir * 0.14 - w, q + dir * 0.14 + w, q - dir * 0.14 + w], foot_y + 0.069)
 
 
 static func _near_path(q: Vector2) -> bool:
@@ -243,8 +367,8 @@ static func _lamp(p: ArbesStreets.Paint, root: Node3D, foot_y: float, at: Vector
 	var l := OmniLight3D.new()
 	l.position = c + Vector3(0, 3.7, 0)
 	l.light_color = Color(1.0, 0.82, 0.58)
-	l.light_energy = 1.7
-	l.omni_range = 11.0
+	l.light_energy = 3.6
+	l.omni_range = 14.0
 	l.omni_attenuation = 1.4
 	l.distance_fade_enabled = true
 	l.distance_fade_begin = 45.0

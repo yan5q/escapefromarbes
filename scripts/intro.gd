@@ -3,15 +3,15 @@ extends Control
 ## Boot intro, studio-ident style: "arbes productions" over a pixelated night
 ## photo → the game logo → "best played with headphones" → main menu.
 ## Any key / click skips the current card, Esc skips straight to the menu.
-## Slow fades, film grain and a vignette over everything, a low swell under
-## the ident and a deep hit on the logo.
+## Slow fades on the same worn VHS tape as the game (post_grade.gdshader), which
+## tears as each card comes on; a low swell under the ident, a deep hit on the logo.
 
 const FONT_PATH := "res://assets/fonts/GeistPixel-Square.ttf"
 const LOGO := "res://assets/ui/pixel/logo_pixel.png"
 ## Local-only (a real person's photo, gitignored). Without it the ident is text only.
 const PHOTO := "res://assets/ui/intro/arbes_productions.png"
 const MENU := "res://scenes/MainMenu.tscn"
-const BG := Color(0.02, 0.02, 0.025)
+const BG := Color(0.1, 0.11, 0.135)      # blank tape is never black
 const INK := Color(0.92, 0.9, 0.85)
 const VIEW := Vector2(1280, 720)
 
@@ -19,20 +19,37 @@ var _font: Font
 var _skip_card := false
 var _leaving := false
 var _cards: Array[Control] = []
+var _tape: ShaderMaterial
+var _counter: Label
+var _played := 0.0
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_font = load(FONT_PATH) as Font
+	# Everything is drawn into a viewport, so the tape shader can play it back.
+	_tape = get_node("/root/GraphicsSettings").call("tape_material")
+	var screen := SubViewportContainer.new()
+	screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	screen.stretch = true
+	screen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.material = _tape
+	add_child(screen)
+	var view := SubViewport.new()
+	view.disable_3d = true
+	screen.add_child(view)
 	var bg := ColorRect.new()
 	bg.color = BG
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	view.add_child(bg)
 	_cards = [_ident_card(), _logo_card(), _headphones_card()]
 	for c in _cards:
 		c.modulate.a = 0.0
-		add_child(c)
-	add_child(_grain_overlay())
+		view.add_child(c)
+	_counter = _label("", 24, Color(INK, 0.8))      # the recorder's own display
+	_counter.position = Vector2(56, 44)
+	_counter.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	view.add_child(_counter)
 	_run()
 
 
@@ -111,34 +128,21 @@ func _label(text: String, size_px: int, col: Color) -> Label:
 	return l
 
 
-func _grain_overlay() -> ColorRect:
-	var r := ColorRect.new()
-	r.set_anchors_preset(Control.PRESET_FULL_RECT)
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh := Shader.new()
-	sh.code = """
-shader_type canvas_item;
-float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void fragment() {
-	vec2 uv = SCREEN_UV;
-	float g = h(floor(FRAGCOORD.xy / 2.0) + floor(TIME * 24.0)) - 0.5;
-	float v = smoothstep(0.35, 0.95, length(uv - 0.5) * 1.25);
-	float ga = abs(g) * 0.07 * (1.0 - v);
-	float va = v * 0.75;
-	float a = va + ga * (1.0 - va);
-	vec3 rgb = vec3(g > 0.0 ? 1.0 : 0.0) * ga * (1.0 - va) / max(a, 0.0001);
-	COLOR = vec4(rgb, a);
-}
-"""
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	r.material = m
-	return r
+func _process(delta: float) -> void:
+	_played += delta
+	_counter.text = "PLAY   SP  0:00:%02d" % int(_played)
+
+
+## The tape tears, then settles.
+func _tear(amount: float, duration: float) -> void:
+	var set_it := func(v: float) -> void: _tape.set_shader_parameter("glitch", v)
+	create_tween().tween_method(set_it, amount, 0.0, duration)
 
 
 # --- Sequence ----------------------------------------------------------------
 
 func _run() -> void:
+	_tear(1.0, 0.9)      # the tape starts
 	await _wait(0.5)
 	# 1. Ident: slow fade, slow push-in on the photo, low swell underneath.
 	var ga := get_node_or_null("/root/GameAudio")
@@ -170,6 +174,7 @@ func _show(card: Control, fade_in: float, hold: float, fade_out: float) -> void:
 	if _leaving:
 		return
 	_skip_card = false
+	_tear(0.45, 0.5)
 	var tw := create_tween()
 	tw.tween_property(card, "modulate:a", 1.0, fade_in)
 	var t := 0.0

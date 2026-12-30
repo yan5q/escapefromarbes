@@ -44,11 +44,11 @@ godot --path . --editor # otevře editor
 |---|---|
 | WASD | chůze |
 | myš | rozhlížení |
-| Shift | běh (je slyšet) |
 | Ctrl | přikrčení |
 | E | interakce / použít předmět |
 | T | baterka |
 | 1–4 / kolečko | výběr předmětu |
+| P | mobil |
 | M | mapa |
 | J | notebook s úkoly |
 | Esc | pauza |

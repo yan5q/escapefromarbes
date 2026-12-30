@@ -5,8 +5,9 @@ class_name Creature
 ## starved body, arms down to the knees. One low-poly mesh, feet at the origin,
 ## 2.4 m to the skull, facing +Z.
 
-const BONE := Color(0.86, 0.78, 0.62)
-const FLESH := Color(0.8, 0.68, 0.52)
+const BONE := Color(0.36, 0.3, 0.23)
+const FLESH := Color(0.2, 0.14, 0.11)
+const BLOOD := Color(0.2, 0.008, 0.007)
 const DARK := Color(0.12, 0.07, 0.05)
 const HOLE := Color(0.015, 0.01, 0.01)
 const SIDES := 8
@@ -104,9 +105,20 @@ static func _tube(st: SurfaceTool, rng: RandomNumberGenerator, col: Color, rough
 		for k in sides:
 			var k2 := (k + 1) % sides
 			for q in [[i, k, k], [i + 1, k, k], [i, k2, k + 1], [i, k2, k + 1], [i + 1, k, k], [i + 1, k2, k + 1]]:
-				st.set_color(col)
+				st.set_color(_bloodied(col, pts[q[0]][q[1]]))
 				st.set_uv(Vector2(float(q[2]) / sides * 2.0, v0 + q[0] * 0.22))
 				st.add_vertex(pts[q[0]][q[1]])
+
+
+## Blood where it feeds: muzzle, throat, down the chest, both forearms and
+## hands; the rest is spattered by the skin texture.
+static func _bloodied(col: Color, p: Vector3) -> Color:
+	var wet := smoothstep(2.36, 2.2, p.y) * smoothstep(0.1, 0.24, p.z)                   # muzzle
+	wet = maxf(wet, smoothstep(0.2, 0.04, absf(p.x)) * smoothstep(1.25, 1.7, p.y) * smoothstep(2.3, 2.1, p.y))
+	wet = maxf(wet, smoothstep(0.4, 0.5, absf(p.x)) * smoothstep(1.35, 1.05, p.y))      # hanging arm
+	if p.x > 0.4 and p.z > 0.15:
+		wet = maxf(wet, smoothstep(1.7, 2.0, p.y))                                      # raised hand
+	return col.lerp(BLOOD, wet * 0.92)
 
 
 static func _blob(st: SurfaceTool, at: Vector3, r: Vector3, col: Color) -> void:
@@ -120,7 +132,7 @@ static func _blob(st: SurfaceTool, at: Vector3, r: Vector3, col: Color) -> void:
 		st.add_vertex(at + (arr[Mesh.ARRAY_VERTEX][i] as Vector3) * 2.0 * r)
 
 
-## Pale skin with dark, stringy streaks running down it, in fat pixels.
+## Skin with dark, stringy streaks and runs of blood down it, in fat pixels.
 static func _skin() -> StandardMaterial3D:
 	var noise := FastNoiseLite.new()
 	noise.seed = 24
@@ -129,13 +141,15 @@ static func _skin() -> StandardMaterial3D:
 	for y in 64:
 		for x in 64:
 			var n := noise.get_noise_2d(x * 2.4, y * 0.55) + 0.5 * noise.get_noise_2d(x * 1.1 + 90.0, y * 1.1)
-			img.set_pixel(x, y, Color.WHITE.lerp(Color(0.2, 0.11, 0.08), smoothstep(-0.05, 0.4, n)))
+			var c := Color.WHITE.lerp(Color(0.2, 0.11, 0.08), smoothstep(-0.05, 0.4, n))
+			var run := noise.get_noise_2d(x * 1.9 + 300.0, y * 0.3)      # blood, in long runs
+			img.set_pixel(x, y, c.lerp(Color(0.95, 0.05, 0.04), smoothstep(0.0, 0.18, run)))
 	img.generate_mipmaps()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = ImageTexture.create_from_image(img)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.5
+	mat.roughness = 0.42     # wet
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat

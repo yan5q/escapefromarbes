@@ -13,12 +13,11 @@ uniform float storey = 4.0;
 uniform float bay = 3.2;
 uniform float lit_ratio = 0.2;
 uniform float ground_shop = 1.0;
-uniform vec3 roof_color : source_color = vec3(0.16, 0.15, 0.16);
 uniform float detail = 1.0;   // 0 = far LOD (no sills / cornice)
-uniform vec3 ambient : source_color = vec3(0.1, 0.11, 0.15);
+uniform vec3 ambient : source_color = vec3(0.135, 0.145, 0.19);
 uniform vec3 moon_dir = vec3(0.45, 0.75, 0.35);
-uniform vec3 moon_col : source_color = vec3(0.11, 0.12, 0.17);
-uniform vec3 lamp_col : source_color = vec3(0.3, 0.19, 0.09);
+uniform vec3 moon_col : source_color = vec3(0.15, 0.165, 0.23);
+uniform vec3 lamp_col : source_color = vec3(0.42, 0.27, 0.13);
 
 varying vec3 v_world;
 
@@ -34,11 +33,14 @@ void fragment() {
 	float seed = UV2.x;
 	float wall_len = UV2.y;
 	if (wall_len < 0.0) {
-		// Roof: slate with a little snow on top-facing parts.
+		// Roof: rows of tiles, snow lying on the flat parts and in patches on slopes.
 		float up = clamp(dot(NORMAL, (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.0, 1.0);
-		vec3 c = mix(roof_color * COLOR.rgb, vec3(0.62, 0.65, 0.7), smoothstep(0.75, 0.95, up) * 0.55);
+		float row = v_world.y * 3.2;
+		float tile = 0.72 + 0.28 * step(0.25, fract(row)) - 0.18 * hash(vec2(floor(row), floor((v_world.x + v_world.z) * 1.6)));
+		float patchy = step(0.62, hash(floor(v_world.xz * 0.55) + floor(v_world.y * 0.9) * 7.0));
+		vec3 c = mix(COLOR.rgb * mix(1.0, tile, detail), vec3(0.62, 0.65, 0.7), max(smoothstep(0.85, 0.97, up) * 0.6, patchy * 0.3 * step(0.2, up)));
 		vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-		ALBEDO = c * (ambient + moon_col * max(dot(wn, normalize(moon_dir)), 0.0));
+		ALBEDO = c * (ambient * 2.0 + moon_col * 2.0 * max(dot(wn, normalize(moon_dir)), 0.0) + lamp_col * 0.12);
 	} else {
 		vec2 uv = UV;
 		float cols = max(1.0, floor(wall_len / bay));
@@ -119,7 +121,9 @@ void fragment() {
 		vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		vec3 light = ambient + moon_col * max(dot(wn, normalize(moon_dir)), 0.0);
 		if (street) {
-			light += lamp_col * (1.0 - smoothstep(0.0, 9.0, uv.y));
+			// A lamp every 26 m: pools of light climbing the wall, dark between.
+			float pool = 0.5 + 0.5 * cos((uv.x + seed * 26.0) * 6.2832 / 26.0);
+			light += lamp_col * (0.5 + 1.8 * pool * pool) * (1.0 - smoothstep(0.0, 6.0 + 5.0 * pool, uv.y));
 		}
 		ALBEDO = c * light + emit_col * 1.6;
 	}

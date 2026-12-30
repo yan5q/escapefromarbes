@@ -22,7 +22,7 @@ const WALK_TIME := 10.0                 # seconds from the tram to the door
 const EYE := 1.66
 const TIPS := [
 	"T SWITCHES THE FLASHLIGHT. THE BATTERY IS OLD.",
-	"HOLD SHIFT TO RUN. HE CAN HEAR YOU RUN.",
+	"P OPENS YOUR PHONE. SOMEONE MIGHT WRITE.",
 	"1-4 OR THE MOUSE WHEEL PICK AN ITEM.",
 	"PETR IS ON THE 2ND FLOOR. ASK HIM ABOUT THE NIGHT.",
 	"CROUCH WITH CTRL. DESKS ARE GOOD COVER.",
@@ -131,6 +131,7 @@ func go(path: String, cinematic: bool = false) -> void:
 		ga.set("music_hold", true)
 		ga.call("music_start", 3.0)
 	_target = path
+	_view.material = get_node("/root/GraphicsSettings").call("tape_material")
 	_view.visible = true
 	_bg.visible = true
 	_t = 0.0

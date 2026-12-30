@@ -103,7 +103,7 @@ func _build_environment() -> void:
 func _make_night_sky() -> Sky:
 	var sky := Sky.new()
 	var mat := PanoramaSkyMaterial.new()
-	var path := "res://assets/textures/exterior/night_starfield.png"
+	var path := "res://assets/textures/exterior/night_prague.png"   # tools/make_skyline.py
 	var abs_path := ProjectSettings.globalize_path(path)
 	if FileAccess.file_exists(abs_path):
 		var img := Image.new()

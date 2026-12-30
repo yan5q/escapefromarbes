@@ -2,9 +2,9 @@ extends CanvasLayer
 class_name PauseMenu
 
 ## Pause screen, GTA IV style: black, a row of tabs across the top
-## (Map · Journal · Controls · Options · Game), thin rules above and below the
+## (Map · Journal · Phone · Controls · Options · Game), thin rules above and below the
 ## content, logo bottom left, key hints bottom right.
-## Esc opens it on the Map, M on the Map, J on the Journal; pressing the same
+## Esc opens it on the Map, M on the Map, J on the Journal, P on the Phone; pressing the same
 ## key again (or Esc) resumes. PROCESS_MODE_ALWAYS + _input so it works while
 ## the tree is paused and even if the game SubViewport would eat the keys.
 
@@ -33,6 +33,8 @@ var _pages := {}               # id -> Control
 var _root: Control
 var _map_view: Control
 var _journal_pages: Array[VBoxContainer] = []      # left and right page
+var _phone_screen: VBoxContainer
+var _phone_clock: Label
 var _game_rows: Array[Label] = []
 var _game_actions: Array[String] = []
 var _game_focus := 0
@@ -49,6 +51,7 @@ func _ready() -> void:
 	_tabs = [["map", "Map"]]
 	if ControlsCopy.include_inventory():
 		_tabs.append(["journal", "Notebook"])
+		_tabs.append(["phone", "Phone"])
 	_tabs.append_array([["display", "Display"], ["graphics", "Graphics"],
 			["controls", "Controls"], ["game", "Game"]])
 	_build()
@@ -68,10 +71,12 @@ func _input(event: InputEvent) -> void:
 		hotkey = "map"
 	elif event.is_action_pressed("journal") and _tab_index("journal") >= 0:
 		hotkey = "journal"
+	elif event.is_action_pressed("phone") and _tab_index("phone") >= 0:
+		hotkey = "phone"
 	if hotkey != "" and hotkey != "pause" and not _paused:
 		for n in get_tree().get_nodes_in_group("key_capture"):
 			if n.is_capturing_keys():
-				return   # the player is typing on the laptop: M / J are letters
+				return   # the player is typing on the laptop: M / J / P are letters
 	if hotkey != "":
 		if not _paused:
 			if get_tree().paused:
@@ -91,6 +96,10 @@ func _input(event: InputEvent) -> void:
 		_set_tab(posmod(_tab + 1, _tabs.size()))
 	elif (event.is_action_pressed("ui_left") and not on_setting) or _key(event, KEY_Q):
 		_set_tab(posmod(_tab - 1, _tabs.size()))
+	elif _cur() == "phone" and (event.is_action_pressed("ui_down") or event.is_action_pressed("ui_up")):
+		var ph := get_tree().get_first_node_in_group("phone") as Phone
+		if ph:
+			ph.switch_chat(_phone_screen, 1 if event.is_action_pressed("ui_down") else -1)
 	elif event.is_action_pressed("ui_down") and _cur() == "game":
 		_set_game_focus(posmod(_game_focus + 1, _game_rows.size()))
 	elif event.is_action_pressed("ui_up") and _cur() == "game":
@@ -212,6 +221,11 @@ func _set_tab(i: int, silent := false) -> void:
 			var ql := get_tree().get_first_node_in_group("quest_log")
 			if ql and ql.has_method("render_into"):
 				ql.call("render_into", _journal_pages[0], _journal_pages[1])
+		"phone":
+			var ph := get_tree().get_first_node_in_group("phone") as Phone
+			if ph:
+				_phone_clock.text = ph.clock()
+				ph.render_into(_phone_screen)
 
 
 func _process(_dt: float) -> void:
@@ -261,6 +275,7 @@ func _build() -> void:
 	var area := Rect2(MARGIN, RULE_TOP + 1, 1280 - MARGIN * 2.0, RULE_BOT - RULE_TOP - 2)
 	_pages["map"] = _build_map(area)
 	_pages["journal"] = _build_journal(area)
+	_pages["phone"] = _build_phone(area)
 	_pages["controls"] = _build_controls(area)
 	_pages["display"] = _build_settings(area, ["DISPLAY", "AUDIO"])
 	_pages["graphics"] = _build_settings(area, ["RENDERING", "LIGHTING", "EFFECTS"])
@@ -396,6 +411,44 @@ func _draw_notebook(c: Control) -> void:
 	c.draw_arc(Vector2(mid - 78, h - 74), 34, 0.3, 5.6, 40, Color(0.35, 0.2, 0.1, 0.17), 4.0, true)
 	c.draw_rect(Rect2(mid + 24, 0, 10, h + 12), Color(0.45, 0.1, 0.1))
 	c.draw_rect(Rect2(mid + 24, 0, 3, h + 12), Color(0.55, 0.16, 0.15))
+
+
+## Your phone, held upright, with Signal open.
+func _build_phone(area: Rect2) -> Control:
+	var p := _page(area)
+	var body := Panel.new()
+	body.size = Vector2(286, area.size.y - 12)
+	body.position = Vector2((area.size.x - body.size.x) * 0.5, 6).round()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shell := Phone._round(Color(0.05, 0.05, 0.06), 34)
+	shell.border_color = Color(0.32, 0.33, 0.36)
+	shell.set_border_width_all(3)
+	body.add_theme_stylebox_override("panel", shell)
+	p.add_child(body)
+	body.draw.connect(func ():
+		var w := body.size.x
+		var h := body.size.y
+		body.draw_style_box(Phone._round(Color(0.105, 0.105, 0.12), 26), Rect2(10, 10, w - 20, h - 20))
+		body.draw_circle(Vector2(w * 0.5, 25), 6.0, Color.BLACK)      # camera
+		body.draw_style_box(Phone._round(Color(0.8, 0.8, 0.8), 2), Rect2(w * 0.5 - 45, h - 19, 90, 4))
+		for i in 4:      # one bar of signal, battery nearly gone
+			body.draw_rect(Rect2(w - 78 + i * 6, 30 - (4 + i * 2), 4, 4 + i * 2), Color(1, 1, 1, 0.9 if i == 0 else 0.25))
+		body.draw_rect(Rect2(w - 48, 20, 20, 10), Color(1, 1, 1, 0.7), false, 1.0)
+		body.draw_rect(Rect2(w - 46, 22, 4, 6), Color(0.85, 0.25, 0.2)))
+	_phone_clock = PixelUI.label("", 2, C_TEXT)
+	_phone_clock.position = Vector2(30, 15)
+	body.add_child(_phone_clock)
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(24, 44)
+	scroll.size = Vector2(body.size.x - 48, body.size.y - 72)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	body.add_child(scroll)
+	_phone_screen = VBoxContainer.new()
+	_phone_screen.custom_minimum_size.x = scroll.size.x
+	_phone_screen.add_theme_constant_override("separation", 8)
+	scroll.add_child(_phone_screen)
+	return p
 
 
 func _build_controls(area: Rect2) -> Control:

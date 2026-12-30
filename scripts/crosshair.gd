@@ -70,10 +70,7 @@ func _process(delta: float) -> void:
 	var flash_on := false
 	if player != null and not get_tree().paused:
 		var spd := player.horizontal_speed()
-		var sprinting := Input.is_action_pressed("sprint") and spd > 0.4
-		target_spread = clampf(spd / maxf(player.sprint_speed, 0.01), 0.0, 1.0)
-		if sprinting:
-			target_spread = maxf(target_spread, 0.85)
+		target_spread = clampf(spd / maxf(player.walk_speed, 0.01), 0.0, 1.0) * 0.4
 		if player.can_interact():
 			want_focus = 1.0
 		flash_on = player.is_flashlight_on()

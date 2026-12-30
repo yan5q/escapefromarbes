@@ -6,8 +6,9 @@ class_name OsmCity
 ##
 ## Every building is an extruded footprint; windows are painted by
 ## shaders/osm_facade.gdshader, so a whole district is a handful of draw calls.
-## Buildings are merged into grid chunks (CHUNK m); near chunks get attic roofs
-## and chimneys, far chunks a flat cap and a visibility range (LOD).
+## Buildings are merged into grid chunks (CHUNK m); far chunks get
+## plainer walls and a visibility range (LOD). Past them the sky takes over
+## (tools/make_skyline.py).
 
 const DATA := "res://data/osm_city.json"
 const FACADE_SHADER := "res://shaders/osm_facade.gdshader"
@@ -21,7 +22,7 @@ const STUCCO := [
 	Color(0.62, 0.66, 0.56), Color(0.74, 0.58, 0.5), Color(0.6, 0.66, 0.7),
 	Color(0.7, 0.68, 0.6), Color(0.55, 0.5, 0.45),
 ]
-const ROOFS := [Color(0.32, 0.17, 0.13), Color(0.2, 0.2, 0.22), Color(0.26, 0.24, 0.24)]
+const ROOFS := [Color(0.62, 0.22, 0.12), Color(0.52, 0.19, 0.12), Color(0.58, 0.28, 0.17), Color(0.24, 0.24, 0.27)]   # tiles, one in four tin
 
 static var _data: Dictionary
 
@@ -73,7 +74,7 @@ static func build(parent: Node3D, foot_y: float, opts: Dictionary = {}) -> Node3
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_smooth_group(0xFFFFFFFF)  # flat normals: crisp low-poly facets
 		for b in chunks[key]:
-			_building(st, b, foot_y, near)
+			_building(st, b, foot_y)
 		st.generate_normals()
 		var mesh := st.commit()
 		var mi := MeshInstance3D.new()
@@ -91,6 +92,7 @@ static func build(parent: Node3D, foot_y: float, opts: Dictionary = {}) -> Node3
 
 	if bool(opts.get("streets", true)):
 		_streets(root, d, foot_y, layers)
+		_street_lamps(root, d, foot_y, layers)
 	if bool(opts.get("trees", true)):
 		sprite_trees(root, foot_y, ArbesPark.trees(), layers)
 	return root
@@ -100,8 +102,8 @@ static func build(parent: Node3D, foot_y: float, opts: Dictionary = {}) -> Node3
 static func _apply_light(mat: ShaderMaterial, k: float) -> void:
 	if is_equal_approx(k, 1.0):
 		return
-	mat.set_shader_parameter("ambient", Vector3(0.1, 0.11, 0.15) * k)
-	mat.set_shader_parameter("moon_col", Vector3(0.11, 0.12, 0.17) * k)
+	mat.set_shader_parameter("ambient", Vector3(0.135, 0.145, 0.19) * k)
+	mat.set_shader_parameter("moon_col", Vector3(0.15, 0.165, 0.23) * k)
 
 
 ## One extra building (e.g. the playable house as a massing in the loading walk).
@@ -109,7 +111,7 @@ static func single(b: Dictionary, foot_y: float, mat_lit: float = 0.2, light: fl
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0xFFFFFFFF)
-	_building(st, b, foot_y, true)
+	_building(st, b, foot_y)
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
@@ -126,7 +128,7 @@ static func _hash(s: String) -> int:
 	return absi(s.hash())
 
 
-static func _building(st: SurfaceTool, b: Dictionary, foot_y: float, near: bool) -> void:
+static func _building(st: SurfaceTool, b: Dictionary, foot_y: float) -> void:
 	var pts: Array = b["p"]
 	var n := pts.size()
 	if n < 3:
@@ -171,15 +173,15 @@ static func _building(st: SurfaceTool, b: Dictionary, foot_y: float, near: bool)
 			st.set_uv(uv[k])
 			st.set_uv2(Vector2(seed, L))
 			st.add_vertex(q[k])
-	# Roof cap (and on near chunks a set-back attic storey for pitched roofs).
+	# Roof: pitched tiles, or a flat cap.
 	var poly := PackedVector2Array()
 	for p in pts:
 		poly.append(Vector2(p[0], p[1]))
-	_cap(st, poly, y1, roof_tint, seed)
-	if near and bool(b.get("pitched", false)) and h > 8.0:
-		var inset := Geometry2D.offset_polygon(poly, -2.2, Geometry2D.JOIN_MITER)
-		if inset.size() == 1 and (inset[0] as PackedVector2Array).size() >= 3:
-			_attic(st, poly, inset[0], y1, 2.6, roof_tint, seed)
+	if not bool(b.get("pitched", false)) or h <= 8.0:
+		_cap(st, poly, y1, roof_tint, seed)
+	else:
+		if not (_slopes(st, poly, y1, 4.2, 3.8, roof_tint, seed) or _slopes(st, poly, y1, 2.2, 2.0, roof_tint, seed)):
+			_cap(st, poly, y1, roof_tint, seed)
 		# A chimney or two.
 		var ch := 1 + seed_i % 2
 		for k in ch:
@@ -189,7 +191,7 @@ static func _building(st: SurfaceTool, b: Dictionary, foot_y: float, near: bool)
 				cen += Vector2(p[0], p[1])
 			cen /= float(n)
 			var cp := Vector2(p0[0], p0[1]).lerp(cen, 0.35)
-			_box(st, Vector3(cp.x, y1 + 2.2, cp.y), Vector3(0.7, 2.0, 0.9), Color(0.5, 0.42, 0.38), seed)
+			_box(st, Vector3(cp.x, y1 + 3.4, cp.y), Vector3(0.8, 4.2, 1.0), Color(0.5, 0.42, 0.38), seed)
 
 
 static func _cap(st: SurfaceTool, poly: PackedVector2Array, y: float, tint: Color, seed: float) -> void:
@@ -210,29 +212,38 @@ static func _cap(st: SurfaceTool, poly: PackedVector2Array, y: float, tint: Colo
 			st.add_vertex(Vector3(p.x, y, p.y))
 
 
-static func _attic(st: SurfaceTool, outer: PackedVector2Array, inner: PackedVector2Array, y: float,
-		rise: float, tint: Color, seed: float) -> void:
-	## Mansard-ish attic: slanted faces from the eaves line up to the inset ring.
-	## Inner/outer rings don't correspond 1:1, so each inner edge gets a slope
-	## down to its offset (pushed out by the inset distance) — reads as a roof.
-	# Set-back attic storey: vertical walls in roof colour on the inset ring.
-	var n := inner.size()
-	var area := 0.0
+## Pitched roof: a slope from every eaves edge up to a smaller ring, flat on top.
+## False when the footprint is too thin or crooked for one.
+static func _slopes(st: SurfaceTool, poly: PackedVector2Array, y: float, depth: float, rise: float, tint: Color, seed: float) -> bool:
+	var n := poly.size()
+	var turn := -1.0 if Geometry2D.is_polygon_clockwise(poly) else 1.0
+	var inner := PackedVector2Array()
 	for i in n:
-		area += inner[i].x * inner[(i + 1) % n].y - inner[(i + 1) % n].x * inner[i].y
+		var d0 := (poly[i] - poly[(i - 1 + n) % n]).normalized()
+		var d1 := (poly[(i + 1) % n] - poly[i]).normalized()
+		var n0 := Vector2(-d0.y, d0.x) * turn
+		var n1 := Vector2(-d1.y, d1.x) * turn
+		var m := (n0 + n1).normalized()
+		inner.append(poly[i] + m * minf(depth / maxf(m.dot(n1), 0.3), depth * 2.0))
+		if not Geometry2D.is_point_in_polygon(inner[i], poly):
+			return false
+	if Geometry2D.is_polygon_clockwise(inner) != Geometry2D.is_polygon_clockwise(poly) or Geometry2D.triangulate_polygon(inner).is_empty():
+		return false
 	for i in n:
-		var a := inner[i]
-		var c := inner[(i + 1) % n]
-		if a.distance_to(c) < 0.1:
-			continue
-		var q := [Vector3(a.x, y, a.y), Vector3(c.x, y, c.y), Vector3(c.x, y + rise, c.y), Vector3(a.x, y + rise, a.y)]
-		var order := [0, 2, 1, 0, 3, 2] if area > 0.0 else [0, 1, 2, 0, 2, 3]
-		for k in order:
+		var k := (i + 1) % n
+		if (inner[k] - inner[i]).dot(poly[k] - poly[i]) < 0.0:
+			return false      # the ring folded over itself
+	for i in n:
+		var k := (i + 1) % n
+		var q := [Vector3(poly[i].x, y, poly[i].y), Vector3(poly[k].x, y, poly[k].y),
+			Vector3(inner[k].x, y + rise, inner[k].y), Vector3(inner[i].x, y + rise, inner[i].y)]
+		for v in ([0, 2, 1, 0, 3, 2] if turn > 0.0 else [0, 1, 2, 0, 2, 3]):
 			st.set_color(tint)
-			st.set_uv(Vector2(q[k].x, q[k].z))
+			st.set_uv(Vector2(q[v].x, q[v].z))
 			st.set_uv2(Vector2(seed, -1.0))
-			st.add_vertex(q[k])
+			st.add_vertex(q[v])
 	_cap(st, inner, y + rise, tint, seed)
+	return true
 
 
 static func _box(st: SurfaceTool, c: Vector3, s: Vector3, tint: Color, seed: float) -> void:
@@ -287,6 +298,62 @@ static func _streets(root: Node3D, d: Dictionary, foot_y: float, layers: int) ->
 	_mesh(root, "Footways", walk, _flat(Color(0.33, 0.32, 0.31), 0.8), layers)
 	_mesh(root, "Green", green, _flat(Color(0.7, 0.73, 0.78), 0.9), layers)   # snow-covered lawn
 	_mesh(root, "Rails", rails, _flat(Color(0.5, 0.5, 0.52), 0.3), layers)
+
+
+## Street lamps along the roads you only ever see from afar: a post, a glowing head
+## and a painted pool of light. No real lights (ArbesStreets has those).
+static func _street_lamps(root: Node3D, d: Dictionary, foot_y: float, layers: int) -> void:
+	var posts := SurfaceTool.new()
+	posts.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pools := SurfaceTool.new()
+	pools.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var done: Array[Vector2] = []
+	for r in d.get("roads", []):
+		if not str(r["kind"]) in ["residential", "tertiary", "secondary"]:
+			continue
+		var pts: Array = r["p"]
+		var left := 8.0
+		var side := 1.0
+		for i in pts.size() - 1:
+			var a := Vector2(pts[i][0], pts[i][1])
+			var b := Vector2(pts[i + 1][0], pts[i + 1][1])
+			var dir := (b - a).normalized()
+			while left < a.distance_to(b):
+				var at := a + dir * left + Vector2(-dir.y, dir.x) * side * (float(r["w"]) * 0.5 + 0.7)
+				left += 26.0
+				side = -side
+				if at.distance_to(Vector2(28.0, 78.0)) < 68.0 or done.any(func(q: Vector2) -> bool: return q.distance_to(at) < 14.0):
+					continue
+				done.append(at)
+				_box(posts, Vector3(at.x, foot_y + 3.0, at.y), Vector3(0.12, 6.0, 0.12), Color(0.02, 0.02, 0.025), 0.0)
+				_box(posts, Vector3(at.x, foot_y + 6.1, at.y), Vector3(0.5, 0.4, 0.5), Color(1.5, 0.95, 0.5), 0.0)
+				_pool(pools, Vector3(at.x, foot_y + 0.07, at.y), 8.0, Color(0.3, 0.17, 0.07))
+			left -= a.distance_to(b)
+	_mesh(root, "LampPosts", posts, _glow_material(false), layers)
+	_mesh(root, "LampPools", pools, _glow_material(true), layers)
+
+
+## Painted light on the ground, fading out from the middle.
+static func _pool(st: SurfaceTool, at: Vector3, r: float, col: Color) -> void:
+	for k in 12:
+		var a := Vector3.RIGHT.rotated(Vector3.UP, TAU * k / 12.0) * r
+		var b := Vector3.RIGHT.rotated(Vector3.UP, TAU * (k + 1) / 12.0) * r
+		var mid := col * 0.4
+		for v in [[Vector3.ZERO, col], [a * 0.45, mid], [b * 0.45, mid], [a * 0.45, mid], [a, Color.BLACK], [b, Color.BLACK],
+				[a * 0.45, mid], [b, Color.BLACK], [b * 0.45, mid]]:
+			st.set_color(v[1])
+			st.add_vertex(at + (v[0] as Vector3))
+
+
+static func _glow_material(add: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if add:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	return m
 
 
 static func _mesh(root: Node3D, name: String, st: SurfaceTool, mat: Material, layers: int) -> void:

@@ -7,13 +7,13 @@ class_name ControlsCopy
 static func lines(include_inventory: bool) -> String:
 	var parts: PackedStringArray = PackedStringArray([
 		"WASD  move",
-		"SHIFT  sprint    CTRL  crouch",
+		"CTRL  crouch",
 		"SPACE  jump",
 		"E  interact",
 		"T  flashlight",
 	])
 	# The journal only exists in the story (free roam has no quests).
-	parts.append("M  map    J  notebook" if include_inventory else "M  map")
+	parts.append("M  map    J  notebook    P  phone" if include_inventory else "M  map")
 	if include_inventory:
 		parts.append("1-4 / scroll  inventory")
 	parts.append("ESC  pause")

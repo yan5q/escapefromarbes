@@ -56,6 +56,10 @@ var _wind_lp2 := 0.0
 var _gust := 0.5
 var _gust_target := 0.5
 var _hum_phase := 0.0
+var _dread_a := 0.0
+var _dread_b := 0.0
+var _dread := 0.0
+var _dread_t := 0.0
 var _tone_gain := 1.0
 var _wind_gain := 0.0
 var _tone_target := 1.0
@@ -177,52 +181,77 @@ func _update_music() -> void:
 		music_stop()
 
 
-static var _blip_stream: AudioStreamWAV
+static var _blip_streams := {}      # speaker -> AudioStreamWAV, made on their first word
 var _blip_players: Array[AudioStreamPlayer] = []
 var _blip_i := 0
 
-## Talking "blah" per speaker: [pitch, volume dB]. Unknown speakers use "".
+## How everyone's talking sounds. hz: pitch; slide: how far it bends by the end;
+## len: seconds; mix: harmonics 1, 2, 3...; air: breath noise; growl: Hz of a rough
+## tremble; db: volume; vary: how much the pitch wanders from letter to letter.
 const VOICES := {
-	"Petr": [1.0, -19.0],
-	"Patrik": [1.26, -20.0],
-	"Mario": [1.5, -20.0],
-	"Mr. T": [0.6, -15.0],
-	"you": [0.84, -20.0],
-	"": [1.12, -21.0],
+	# round and plain: your own voice, in your head
+	"you": {"hz": 285.0, "slide": 0.92, "len": 0.08, "mix": [1.0, 0.22, 0.06], "db": -20.0, "vary": 0.03},
+	# hollow and bouncy, every syllable goes up
+	"Petr": {"hz": 330.0, "slide": 1.22, "len": 0.07, "mix": [1.0, 0.0, 0.42, 0.0, 0.2], "db": -21.0, "vary": 0.1},
+	# half asleep: low, long, breathy, sinking
+	"Patrik": {"hz": 205.0, "slide": 0.72, "len": 0.13, "mix": [1.0, 0.35, 0.1], "air": 0.35, "db": -18.0, "vary": 0.03},
+	# fast and nasal
+	"Mario": {"hz": 480.0, "slide": 0.96, "len": 0.045, "mix": [0.5, 0.9, 0.7, 0.5, 0.3], "db": -23.0, "vary": 0.06},
+	# a growl under the floor, never changing its tone
+	"Mr. T": {"hz": 98.0, "slide": 0.88, "len": 0.16, "mix": [1.0, 0.8, 0.6, 0.45, 0.3, 0.2], "air": 0.12, "growl": 31.0, "db": -13.0, "vary": 0.01},
+	"": {"hz": 380.0, "slide": 0.92, "len": 0.08, "mix": [1.0, 0.22, 0.06], "db": -21.0, "vary": 0.03},
 }
 
 
-## One beep of talking, old RPG style but soft: a round little note, pitched per speaker.
+## One beep of talking, old RPG style, in the speaker's own voice.
 func blip(speaker: String) -> void:
-	if _blip_stream == null:
-		var rate := 22050
-		var length := 0.08
-		var n := int(rate * length)
-		var data := PackedByteArray()
-		data.resize(n * 2)
-		var ph := 0.0
-		for i in n:
-			var t := float(i) / rate
-			ph += TAU * (340.0 - 30.0 * t / length) / rate
-			var tone := sin(ph) + 0.22 * sin(ph * 2.0) + 0.06 * sin(ph * 3.0)
-			var env := smoothstep(0.0, 0.012, t) * exp(-t * 22.0) * clampf((length - t) / 0.02, 0.0, 1.0)
-			data.encode_s16(i * 2, int(tone * env * 0.7 * 32767.0))
-		_blip_stream = AudioStreamWAV.new()
-		_blip_stream.format = AudioStreamWAV.FORMAT_16_BITS
-		_blip_stream.mix_rate = rate
-		_blip_stream.data = data
+	var who := speaker if VOICES.has(speaker) else ""
+	if not _blip_streams.has(who):
+		_blip_streams[who] = _make_blip(VOICES[who])
+	if _blip_players.is_empty():
 		for i in 3:
 			var bp := AudioStreamPlayer.new()
 			bp.bus = "SFX"
-			bp.stream = _blip_stream
 			add_child(bp)
 			_blip_players.append(bp)
-	var v: Array = VOICES.get(speaker, VOICES[""])
 	var p := _blip_players[_blip_i]
 	_blip_i = (_blip_i + 1) % _blip_players.size()
-	p.pitch_scale = float(v[0]) * _rng.randf_range(0.97, 1.03)
-	p.volume_db = float(v[1])
+	var vary: float = VOICES[who]["vary"]
+	p.stream = _blip_streams[who]
+	p.pitch_scale = _rng.randf_range(1.0 - vary, 1.0 + vary)
+	p.volume_db = VOICES[who]["db"]
 	p.play()
+
+
+static func _make_blip(v: Dictionary) -> AudioStreamWAV:
+	var rate := 22050
+	var length: float = v["len"]
+	var n := int(rate * length)
+	var mix: Array = v["mix"]
+	var wave := PackedFloat32Array()
+	wave.resize(n)
+	var ph := 0.0
+	var peak := 0.001
+	for i in n:
+		var t := float(i) / rate
+		ph += TAU * float(v["hz"]) * lerpf(1.0, v["slide"], t / length) / rate
+		var s := randf_range(-1.0, 1.0) * float(v.get("air", 0.0))
+		for h in mix.size():
+			s += float(mix[h]) * sin(ph * (h + 1))
+		if v.has("growl"):
+			s *= 0.65 + 0.35 * sin(TAU * float(v["growl"]) * t)
+		s *= smoothstep(0.0, 0.01, t) * exp(-t * 1.8 / length) * clampf((length - t) / 0.02, 0.0, 1.0)
+		wave[i] = s
+		peak = maxf(peak, absf(s))
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	for i in n:
+		data.encode_s16(i * 2, int(wave[i] / peak * 0.6 * 32767.0))
+	var out := AudioStreamWAV.new()
+	out.format = AudioStreamWAV.FORMAT_16_BITS
+	out.mix_rate = rate
+	out.data = data
+	return out
 
 
 static var _scare_stream: AudioStreamWAV
@@ -308,7 +337,7 @@ func play(set_name: String, at: Variant = null, volume_db: float = 0.0, pitch: f
 
 
 ## Footstep on a surface material id (from the floor collider's meta).
-func footstep(surface: String, sprinting: bool, crouching: bool) -> void:
+func footstep(surface: String, crouching: bool) -> void:
 	set_zone_from_surface(surface)
 	var vol := -11.0
 	var pitch := 1.0
@@ -322,9 +351,6 @@ func footstep(surface: String, sprinting: bool, crouching: bool) -> void:
 		"courtyard_exterior", "courtyard_deck", "exterior", "street":
 			vol = -12.0
 			pitch = 0.72
-	if sprinting:
-		vol += 4.0
-		pitch *= 1.04
 	if crouching:
 		vol -= 8.0
 	# Alternate feet slightly so it doesn't machine-gun.
@@ -430,6 +456,11 @@ func _fill_ambience() -> void:
 	var buf := PackedVector2Array()
 	buf.resize(n)
 	var hum_inc := TAU * 50.0 / MIX_RATE
+	# Two notes a sour half step apart, swelling up out of the hum and gone again.
+	_dread_t += n / float(MIX_RATE)
+	_dread = maxf(sin(_dread_t * 0.11) * sin(_dread_t * 0.047 + 1.0), 0.0) * 0.045
+	var dread_a := TAU * 110.0 / MIX_RATE
+	var dread_b := TAU * 116.5 / MIX_RATE
 	for i in n:
 		# Room tone: brown noise (integrated white), gently low-passed twice.
 		var w := _rng.randf() * 2.0 - 1.0
@@ -447,6 +478,8 @@ func _fill_ambience() -> void:
 		_wind_lp += (w - _wind_lp) * cut
 		_wind_lp2 += (_wind_lp - _wind_lp2) * cut
 		var wind := _wind_lp2 * (1.6 + _gust * 2.2) * _wind_gain * 10.0
-		var s := clampf(tone + wind, -1.0, 1.0)
+		_dread_a = fmod(_dread_a + dread_a, TAU)
+		_dread_b = fmod(_dread_b + dread_b, TAU)
+		var s := clampf(tone + wind + (sin(_dread_a) + sin(_dread_b)) * _dread, -1.0, 1.0)
 		buf[i] = Vector2(s, s * 0.96 + _wind_lp * 0.04 * _wind_gain)
 	_amb_pb.push_buffer(buf)

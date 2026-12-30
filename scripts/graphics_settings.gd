@@ -77,6 +77,8 @@ var DEFS: Array = [
 		"options": ["Off", "On"]},
 
 	# --- EFFECTS ------------------------------------------------------------------
+	{"key": "vhs", "tab": "EFFECTS", "label": "VHS tape", "kind": "slider", "default": 1.0,
+		"min": 0.0, "max": 1.5, "step": 0.05, "fmt": "%d%%", "fmt_mul": 100.0},
 	{"key": "grain", "tab": "EFFECTS", "label": "Film grain", "kind": "slider", "default": 1.0,
 		"min": 0.0, "max": 2.0, "step": 0.05, "fmt": "%d%%", "fmt_mul": 100.0},
 	{"key": "aberration", "tab": "EFFECTS", "label": "Chromatic aberration", "kind": "slider", "default": 1.0,
@@ -362,7 +364,16 @@ func _apply_environment(env: Environment) -> void:
 		env.sdfgi_probe_bias = 1.1
 
 
+## The game's tape look for anything drawn outside its viewport (intro, the walk).
+func tape_material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/post_grade.gdshader")
+	_apply_post(m)
+	return m
+
+
 func _apply_post(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("vhs", float(get_value("vhs")))
 	m.set_shader_parameter("grain_amount", BASE_GRAIN * float(get_value("grain")))
 	m.set_shader_parameter("aberration", BASE_ABERRATION * float(get_value("aberration")))
 	m.set_shader_parameter("vignette_strength", clampf(BASE_VIGNETTE * float(get_value("vignette")), 0.0, 1.0))

@@ -6,6 +6,15 @@
 - **Celá obrazovka:** změna nastavení v menu už hru nepřepne zpátky do okna.
 - **Dvůr:** zahrada vedle přístavku je zase za plotem a domy pod sebou mají sokl, takže nelevitují.
 - **Lekačka u cigarety:** všechno za půl vteřiny. Rána na okno, baterka zhasne, pohled se škubne a na sklo narazí příšera s jelení lebkou, parožím a drápy (`scripts/creature.gd`, vlastní model). Ve sklepě stojí tatáž a rozběhne se po tobě. Kdo to doopravdy je, se hráč dozví až ve finále.
+- **VHS:** obraz vypadá jako domácí video z devadesátek (hlavně šum, jemné řádky a rozteklé barvy). Síla se nastavuje v Settings → Effects → VHS tape, 0 % je čistý obraz.
+- **Něco je špatně:** velmi vzácně někdo v dálce vykoukne ze dveří (a nikdo tam není), občas někdo za tebou jde, ve zdi se ozve klepání, zhasnou lampy nebo jednou za noc na konci chodby stojí příšera, dokud se na ni pořádně nepodíváš. Hra to nikdy nevysvětlí (`scripts/unease.gd`).
+- **Mobil (P):** v menu vedle notesu, se zprávami přes Signal. Jen tiše cinknou a čekají v něm. Píše máma, Petr a neznámé číslo, které o tobě ví až moc (`scripts/phone.gd`).
+- **Bez běhu:** jen chůze (trochu rychlejší než dřív) a dřep. Mr. T ve finále je podle toho pomalejší.
+- **Hlasy:** každá postava má při mluvení vlastní zvuk.
+- **Intro** i úvodní cesta k domu běží ze stejné VHS kazety jako hra.
+- **Praha kolem:** střechy s taškami, komíny a lampy na okolních blocích, za nimi panorama s Petřínem, Hradem, Žižkovem, Vyšehradem a sv. Václavem ve správných směrech (`tools/make_skyline.py`).
+- **Park:** záhony, listí, keře, odhrnutý sníh, víc světla, vývěska a pár věcí, které tam nemají být.
+- **Barvy:** tlumenější hnědé, šedé a špinavě žluté. Každá lekačka se stane jen jednou za hru, i po načtení.
 - **Plynulost:** měsíc už nepřekresluje stíny od věcí uvnitř domu a zvuk i příšera se připraví při načítání.
 
 ## 30. 12. 2026: Postavy a chodby
