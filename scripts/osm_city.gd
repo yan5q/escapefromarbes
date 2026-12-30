@@ -102,8 +102,8 @@ static func build(parent: Node3D, foot_y: float, opts: Dictionary = {}) -> Node3
 static func _apply_light(mat: ShaderMaterial, k: float) -> void:
 	if is_equal_approx(k, 1.0):
 		return
-	mat.set_shader_parameter("ambient", Vector3(0.135, 0.145, 0.19) * k)
-	mat.set_shader_parameter("moon_col", Vector3(0.15, 0.165, 0.23) * k)
+	mat.set_shader_parameter("ambient", Vector3(0.115, 0.125, 0.165) * k)
+	mat.set_shader_parameter("moon_col", Vector3(0.125, 0.138, 0.195) * k)
 
 
 ## One extra building (e.g. the playable house as a massing in the loading walk).

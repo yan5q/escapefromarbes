@@ -14,9 +14,9 @@ uniform float bay = 3.2;
 uniform float lit_ratio = 0.2;
 uniform float ground_shop = 1.0;
 uniform float detail = 1.0;   // 0 = far LOD (no sills / cornice)
-uniform vec3 ambient : source_color = vec3(0.135, 0.145, 0.19);
+uniform vec3 ambient : source_color = vec3(0.115, 0.125, 0.165);
 uniform vec3 moon_dir = vec3(0.45, 0.75, 0.35);
-uniform vec3 moon_col : source_color = vec3(0.15, 0.165, 0.23);
+uniform vec3 moon_col : source_color = vec3(0.125, 0.138, 0.195);
 uniform vec3 lamp_col : source_color = vec3(0.42, 0.27, 0.13);
 
 varying vec3 v_world;

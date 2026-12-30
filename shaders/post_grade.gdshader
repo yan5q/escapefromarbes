@@ -7,7 +7,7 @@ shader_type canvas_item;
 uniform float vhs : hint_range(0.0, 1.5, 0.05) = 1.0;
 // Tape damage for scares, 0..1; StoryDirector drives it.
 uniform float glitch : hint_range(0.0, 1.0, 0.01) = 0.0;
-const float LINES = 600.0;
+const float LINES = 800.0;
 
 uniform float aberration : hint_range(0.0, 0.01, 0.0001) = 0.0018;
 uniform float vignette_strength : hint_range(0.0, 1.0, 0.01) = 0.42;
@@ -66,7 +66,7 @@ void fragment() {
 
 	if (vhs > 0.0) {
 		// Luma a little soft, colour much softer and dragged to the right.
-		float px = 1.0 / 640.0;
+		float px = 1.0 / 900.0;
 		vec3 lum = col * 0.5 + texture(TEXTURE, uv + vec2(px * 0.8, 0.0)).rgb * 0.25 + texture(TEXTURE, uv - vec2(px * 0.8, 0.0)).rgb * 0.25;
 		vec3 chroma = vec3(0.0);
 		for (int i = 0; i < 6; i++) {

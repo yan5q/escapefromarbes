@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bm5nguqcal8cs"
-path="res://.godot/imported/night_prague.png-8a446d9f5b857423eb96dbff368354e2.ctex"
+uid="uid://ci6h5ui61xgeb"
+path="res://.godot/imported/skyline.png-96369e7da838de4ebdf523d24e346e2a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/exterior/night_prague.png"
-dest_files=["res://.godot/imported/night_prague.png-8a446d9f5b857423eb96dbff368354e2.ctex"]
+source_file="res://assets/textures/exterior/skyline.png"
+dest_files=["res://.godot/imported/skyline.png-96369e7da838de4ebdf523d24e346e2a.ctex"]
 
 [params]
 

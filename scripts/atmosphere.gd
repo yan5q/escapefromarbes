@@ -108,15 +108,10 @@ func _build_environment() -> void:
 
 func _make_night_sky() -> Sky:
 	var sky := Sky.new()
-	var mat := PanoramaSkyMaterial.new()
-	var path := "res://assets/textures/exterior/night_prague.png"   # tools/make_skyline.py
-	var abs_path := ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(abs_path):
-		var img := Image.new()
-		if img.load(abs_path) == OK:
-			mat.panorama = ImageTexture.create_from_image(img)
-	elif ResourceLoader.exists(path):
-		mat.panorama = load(path) as Texture2D
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/night_sky.gdshader")
+	mat.set_shader_parameter("stars", load("res://assets/textures/exterior/night_starfield.png"))
+	mat.set_shader_parameter("skyline", load("res://assets/textures/exterior/skyline.png"))
 	sky.sky_material = mat
 	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	return sky

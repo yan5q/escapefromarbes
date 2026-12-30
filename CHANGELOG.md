@@ -14,6 +14,7 @@
 - **Intro** i úvodní cesta k domu běží ze stejné VHS kazety jako hra.
 - **Praha kolem:** střechy s taškami, komíny a lampy na okolních blocích, za nimi panorama s Petřínem, Hradem, Žižkovem, Vyšehradem a sv. Václavem ve správných směrech (`tools/make_skyline.py`).
 - **Park:** záhony, listí, keře, odhrnutý sníh, víc světla, vývěska a pár věcí, které tam nemají být.
+- **Programování na gauči:** píšeš rovnou kód, každá klávesa přidá celé slovo, bez čekání.
 - **Barvy:** tlumenější hnědé, šedé a špinavě žluté. Každá lekačka se stane jen jednou za hru, i po načtení.
 - **Plynulost:** měsíc už nepřekresluje stíny od věcí uvnitř domu a zvuk i příšera se připraví při načítání.
 

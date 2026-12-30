@@ -2,8 +2,8 @@ extends Node
 class_name OfficeWorkCutscene
 
 ## First-person office couch beat: sit → laptop out → code → pack → stand.
-## Coding is played: each key press (any key) types one character of a prompt to
-## Claude on the laptop screen; a full prompt sends itself and gets an answer.
+## Coding is played: each key press (any key) writes the next word of the login
+## fix on the laptop screen, straight away, until the file is done.
 
 signal finished
 signal coding_requested
@@ -16,19 +16,31 @@ const LAPTOP_OPEN_DEG := 110.0
 ## Laptop pose while typing: square to the eye, screen readable.
 const TYPE_POS := Vector3(0.0, -0.15, -0.24)
 const TYPE_ROT := Vector3(28.0, 0.0, 0.0)
-## Delay between a key press and its character showing up.
-const KEY_DELAY := 0.08
-## Presses that may wait their turn when the player mashes faster than that.
-const KEY_QUEUE := 2
-## [what the player "types", what Claude answers line by line]
-const PROMPTS := [
-	["fix the login bug. its 4am, please",
-		["Reading login.py", "Edited 1 file (+3 -41)", "Fixed. It was one line."]],
-	["now fix the tests. dont delete them",
-		["Running 212 tests", "212 passed", "All green. I deleted nothing."]],
-	["push it and close the ticket",
-		["Pushed to main", "Ticket closed", "Done. Go home."]],
-]
+## What the player "writes", a word per key press.
+const CODE := """// login.c - ticket 447
+#include "session.h"
+
+int login(User *u, char *pass) {
+    if (!u || !pass)
+        return DENIED;
+
+    // it's 4 am. who is logging in?
+    Session *s = session_open(u);
+    if (check_hash(u, pass) != 0) {
+        session_close(s);
+        return DENIED;
+    }
+
+    // was "=" for three years
+    if (s->floor == 3)
+        s->lights = ON;
+
+    s->last_seen = now();
+    return OK;
+}
+"""
+const SCREEN_LINES := 11
+const KEYWORDS := ["int", "char", "if", "return", "#include"]
 const TEX_SILVER := "res://assets/textures/furniture/macbook_silver.png"
 const TEX_SCREEN := "res://assets/textures/furniture/macbook_screen.png"
 
@@ -42,12 +54,8 @@ var _coding_done: bool = false
 var _typing_allowed: bool = false
 var _typing_done: bool = false
 var _accept_keys: bool = false
-var _pending: int = 0        # presses whose character has not shown up yet
-var _key_wait: float = 0.0
-var _typed: int = 0          # characters of the current prompt on screen
-var _prompt: String = ""
-var _log_text: String = ""   # finished prompts and answers (BBCode)
-var _status: String = ""     # "thinking" line under the log
+var _words: PackedStringArray = []   # CODE cut after every word, coloured (BBCode)
+var _typed: int = 0          # words on screen
 var _screen: SubViewport
 var _screen_label: RichTextLabel
 var _keys: Array[MeshInstance3D] = []
@@ -95,7 +103,7 @@ func play(spot: Node3D, player: PlayerController) -> void:
 	_typing_allowed = false
 	_typing_done = false
 	_accept_keys = false
-	_log_text = ""
+	_typed = 0
 	_spot = spot
 	_player = player
 	_run()
@@ -182,61 +190,39 @@ func _beat_coding() -> void:
 	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_laptop, "position", TYPE_POS, 0.7)
 	tw.tween_property(_laptop, "rotation_degrees", TYPE_ROT, 0.7)
-	for p in PROMPTS:
-		_prompt = p[0]
-		_typed = 0
-		_pending = 0
-		_accept_keys = true
-		while _playing and _typed < _prompt.length():
-			_draw_terminal()
-			await get_tree().process_frame
-			if _pending > 0 and not get_tree().paused:
-				_key_wait -= get_process_delta_time()
-				if _key_wait <= 0.0:
-					_pending -= 1
-					_typed += 1
-					_key_wait = KEY_DELAY
-		_accept_keys = false
-		if not _playing:
-			return
+	_accept_keys = true
+	while _playing and _typed < _words.size():
 		_draw_terminal()
-		await _wait(0.35)
-		await _answer(p[1])
-	await _wait(0.9)
+		await get_tree().process_frame
+	_accept_keys = false
+	if not _playing:
+		return
+	_draw_terminal()
+	await get_tree().create_timer(0.5, false).timeout
 	_typing_done = true
 	typing_finished.emit()
 	while _playing and not _coding_done:
 		await get_tree().process_frame
 
 
-## Pausable wait (the default SceneTree timer runs on through the pause menu).
-func _wait(sec: float) -> void:
-	await get_tree().create_timer(sec, false).timeout
-
-
-## The prompt moves up into the log, Claude thinks, then answers line by line.
-func _answer(lines: Array) -> void:
-	_log_text += "[color=#8a8f9c]> %s[/color]\n" % _prompt
-	_prompt = ""
-	_typed = 0
-	for i in 9:
-		_status = "[color=#d97757]* thinking%s[/color]" % ".".repeat(i % 3 + 1)
-		_draw_terminal()
-		await _wait(0.14)
-	_status = ""
-	for i in lines.size():
-		var last: bool = i == lines.size() - 1
-		_log_text += ("[color=#e8e6e0]%s[/color]\n\n" if last else "[color=#7fb069]  %s[/color]\n") % lines[i]
-		_draw_terminal()
-		await _wait(0.4)
+static func _cut_words() -> PackedStringArray:
+	var out: PackedStringArray = []
+	for line in CODE.strip_edges().split("\n"):
+		var comment := false
+		var words := line.strip_edges().split(" ", false)
+		var indent := line.left(line.length() - line.strip_edges(true, false).length())
+		if words.is_empty():
+			out[-1] += "\n"      # an empty line comes with the word before it
+			continue
+		for i in words.size():
+			comment = comment or words[i].begins_with("//")
+			var col := "#6a8f63" if comment else ("#d08bd0" if words[i] in KEYWORDS else ("#e0a868" if words[i].contains("\"") else "#d8dce6"))
+			out.append("%s[color=%s]%s[/color]%s" % [indent if i == 0 else "", col, words[i], "\n" if i == words.size() - 1 else " "])
+	return out
 
 
 func _type_key() -> void:
-	if _pending >= KEY_QUEUE:
-		return
-	if _pending == 0:
-		_key_wait = KEY_DELAY
-	_pending += 1
+	_typed = mini(_typed + 1, _words.size())
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
 		ga.call("play", "switch", null, -17.0, 1.9, 0.18)
@@ -249,8 +235,9 @@ func _type_key() -> void:
 	k.create_tween().tween_property(k, "position:y", up, 0.12)
 
 
-## Swaps the still editor picture on the lid for a live terminal.
+## Swaps the still editor picture on the lid for a live editor.
 func _open_terminal() -> void:
+	_words = _cut_words()
 	_screen = SubViewport.new()
 	_screen.size = Vector2i(640, 400)
 	_screen.disable_3d = true
@@ -267,7 +254,7 @@ func _open_terminal() -> void:
 	_screen_label.size = Vector2(596, 356)
 	_screen_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_screen_label.add_theme_font_override("normal_font", load("res://assets/fonts/GeistMono-Regular.ttf"))
-	_screen_label.add_theme_font_size_override("normal_font_size", 26)
+	_screen_label.add_theme_font_size_override("normal_font_size", 23)
 	_screen.add_child(_screen_label)
 	var disp := _laptop.get_node("Lid/Display") as MeshInstance3D
 	var m := (disp.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -280,14 +267,11 @@ func _open_terminal() -> void:
 func _draw_terminal() -> void:
 	if not is_instance_valid(_screen_label):
 		return
-	var t := _log_text
-	if _status != "":
-		t += _status
-	else:
-		var caret := "_" if Time.get_ticks_msec() % 900 < 550 else " "
-		t += "[color=#d97757]>[/color] [color=#ffffff]%s%s[/color]" % [_prompt.left(_typed), caret]
-		if _typed == 0 and _accept_keys:
-			t += "[color=#6a6f7c] mash your keyboard to prompt claude[/color]"
+	var t := "".join(_words.slice(0, _typed)) + ("[color=#ffffff]_[/color]" if Time.get_ticks_msec() % 900 < 550 else " ")
+	if _typed == 0 and _accept_keys:
+		t += "[color=#6a6f7c] mash your keyboard to code[/color]"
+	var lines := t.split("\n")
+	t = "\n".join(lines.slice(maxi(lines.size() - SCREEN_LINES, 0)))      # scrolls like an editor
 	if _screen_label.text != t:
 		_screen_label.text = t
 
