@@ -54,8 +54,11 @@ obejde bez něj: šroubovák, klíče a k hlavním dveřím, kde se noc přetoč
 
 Změna (rozhodnutí): 4 questy jsou povinné, zadávají je postavy v rozhovoru
 (Petr je kámoš a dá všechny čtyři najednou s jasnými kroky; žádné běhání
-mezi ním a Patrikem). Ústředna je poslední krok: Petr o ní řekne, až je vše hotové,
-a páka pak udrží 4:48. Postavy o smyčce nevědí (Petr: „timeservery
+mezi ním a Patrikem). Za Mariem tě pošle taky Petr: „ten kretén Mario v devítce
+zase pouští hlasitou hudbu, zajdi za ním“. Hudba z kanclu je slyšet jen v něm
+a těsně u dveří. Ústředna je poslední krok: až je vše hotové, zeptáš se Maria,
+proč jsou všechny hodiny rozbité. Petr si myslí, že to jsou timeservery, Mario
+ví o hlavních hodinách ve sklepě. Páka pak udrží 4:48. Postavy o smyčce nevědí (Petr: „timeservery
 nejedou“, Patrik: „čtvrt na pět už nezdravě dlouho“), Mr. T taky ne.
 Vysavač je žlutý komunitní vysavač baráku. Good ending = v ranní konfrontaci
 utečeš kolem Mr. T bez boje; zapíše si tě a do pátku tě z budovy vyhodí.

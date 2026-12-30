@@ -1995,6 +1995,7 @@ func _pump_dialogue() -> void:
 		_set_player_locked(false)
 		for qid in ["internet", "vacuum"]:
 			_give_quest(qid)
+		_side["mario_told"] = true
 		_refresh_side_brief()
 		_checkpoint()
 		_pump_dialogue()
@@ -2807,6 +2808,8 @@ func _run_petr_chapter_two(npc: Node) -> void:
 		{"s": "you", "t": "...anything else?"},
 		{"s": "Petr", "t": "nah. bring stuff back here, i'm not going anywhere."},
 		{"s": "Petr", "t": "oh — check on patrik next door, durgo aqua. he's been mumbling in his sleep for an hour."},
+		{"s": "Petr", "t": "and that idiot mario in room nine's blasting his music again. i can feel the bass through the floor."},
+		{"s": "Petr", "t": "go over there and tell him. he'll rope you into something, he always does."},
 	])
 	_dialogue_queue.append({"s": "__SET_PETR2__", "t": ""})
 
@@ -3040,7 +3043,7 @@ func _side_brief() -> String:
 		Phase.MR_T_PRESSURE:
 			return "4:48 — get out. main door, ground floor"
 	if phase == Phase.CH2_MET_PETR and _quests and _quests.done_count() >= QuestLog.SIDE_TOTAL:
-		return "tell petr — 2nd floor, sablík do senátu"
+		return "the clocks — ask mario, 2nd floor, room 9"
 	if st.call("patrik") == "active" and has_can:
 		return "wake patrik — 2nd floor, room 5: select the can, E on him"
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
@@ -3058,7 +3061,7 @@ func _side_brief() -> String:
 	if st.call("patrik") == "":
 		return "check on patrik — 2nd floor, durgo aqua, room 5"
 	if st.call("mario") == "":
-		return "the party in room 9 — 2nd floor, mario"
+		return "mario's blasting music — 2nd floor, room 9"
 	if st.call("patrik") == "active":
 		return "wake patrik — he needs an energy drink"
 	return ""
@@ -3108,7 +3111,7 @@ func _side_advice() -> Array:
 	if st.call("patrik") == "":
 		return ["go check on patrik. durgo aqua, next door. he keeps mumbling something.", [2, "room_5"]]
 	if st.call("mario") == "":
-		return ["mario. room nine, the one with the lights. he's been throwing a party since... i don't know when. go say hi.", [2, "room_9"]]
+		return ["that idiot mario. room nine, blasting music all night. go over there and make him turn it down.", [2, "room_9"]]
 	if st.call("mario") == "active":
 		return ["mario dragged you onto the roof? classic. just don't let him climb anything.", [2, "room_9"]]
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
@@ -3117,6 +3120,8 @@ func _side_advice() -> Array:
 		if _inv and _inv.has_item("energy"):
 			return ["you've got a can? crack it right under his nose.", [2, "room_5"]]
 		return ["patrik. room five, next door. good luck waking him.", [2, "room_5"]]
+	if _quests and _quests.done_count() >= QuestLog.SIDE_TOTAL and phase == Phase.CH2_MET_PETR:
+		return ["that's everything, thanks. the clocks? timeservers, i'm telling you. ask mario if you don't believe me, he knows this building.", [2, "room_9"]]
 	return ["that's everything i needed. thanks.", []]
 
 
@@ -3365,9 +3370,6 @@ func _petr_hand_in() -> bool:
 	if _quests.state("vacuum") == "active" and _inv and _inv.has_item("vacuum"):
 		_petr_vacuum_done()
 		return true
-	if phase == Phase.CH2_MET_PETR and _quests.done_count() >= QuestLog.SIDE_TOTAL:
-		_petr_clock_tip()
-		return true
 	return false
 
 
@@ -3395,12 +3397,21 @@ func _petr_vacuum_done() -> void:
 	_side_done("vacuum")
 
 
-func _petr_clock_tip() -> void:
+## Everything's done: Mario is the one who knows about the clocks.
+func wants_clock_tip() -> bool:
+	return chapter >= 2 and phase == Phase.CH2_MET_PETR and _quests != null \
+		and _quests.done_count() >= QuestLog.SIDE_TOTAL
+
+
+func _mario_clock_tip() -> void:
 	await _say([
-		{"s": "you", "t": "done. your net, the vacuum, patrik's up."},
-		{"s": "Petr", "t": "huh. thanks. net's back... and every clock still says 4:47. so it's not the timeservers."},
-		{"s": "Petr", "t": "everything in here hangs off the old master clock. basement, far end, under durgo aqua. it's from like 1931."},
-		{"s": "Petr", "t": "probably just needs a kick. there's a lever."},
+		{"s": "you", "t": "mario. why is every clock in this building fucked?"},
+		{"s": "Mario", "t": "bro. you noticed too? every single one. 4:47."},
+		{"s": "Mario", "t": "petr thinks it's the timeservers. he's been saying timeservers for like three years."},
+		{"s": "Mario", "t": "nah. the whole building hangs off one old master clock. basement, far end, under durgo aqua. from like 1931."},
+		{"s": "Mario", "t": "that one stops, they all stop. give it a kick. there's a lever."},
+		{"s": "you", "t": "...the basement. at night."},
+		{"s": "Mario", "t": "content, bro."},
 	])
 	phase = Phase.CH2_CLOCK_FOUND
 	if _quests:
