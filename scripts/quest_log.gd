@@ -22,6 +22,7 @@ const C_PEN := Color(0.58, 0.1, 0.09)
 var chapter := 1
 var chapter_title := "The night shift"
 var main_step := ""
+var where := ""   # how to get there from here
 ## id -> {title, giver, step, state ("active" | "done"), order}
 var quests := {}
 ## Map marks the player has learned about: ["2:room_6b", ...]
@@ -50,8 +51,6 @@ func start(id: String, title: String, giver: String, step: String, quiet := fals
 		return
 	_order += 1
 	quests[id] = {"title": title, "giver": giver, "step": step, "state": "active", "order": _order}
-	if not quiet:
-		_toast("New quest: " + title)
 	_changed()
 
 
@@ -66,7 +65,6 @@ func complete(id: String) -> void:
 	if not quests.has(id) or quests[id]["state"] == "done":
 		return
 	quests[id]["state"] = "done"
-	_toast("Quest done: " + str(quests[id]["title"]))
 	_changed()
 
 
@@ -180,7 +178,7 @@ func _write_now() -> void:
 	_clear_page()
 	_line("chapter %d" % chapter, 17, C_PENCIL)
 	_line(chapter_title, 32, C_INK)
-	_gap(30)
+	_gap(12)
 	_line("now:", 20, C_PEN)
 	_gap(6)
 	var l := _line(_sentence(main_step) if main_step != "" else "Get home.", 26, C_INK)
@@ -188,6 +186,13 @@ func _write_now() -> void:
 		var w := minf(l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, l.size.x)
 		l.draw_line(Vector2(0, l.size.y + 3), Vector2(w, l.size.y + 1), C_PEN, 2.0, true)
 		l.draw_line(Vector2(6, l.size.y + 7), Vector2(w * 0.8, l.size.y + 6), C_PEN, 1.6, true))
+	if where != "":
+		_gap(18)
+		_line(where, 19, C_PENCIL)
+	_gap(26)
+	_line("so i don't forget:", 17, C_PEN)
+	_gap(4)
+	_line(ControlsCopy.lines(true).to_lower().replace("\n", ", ").replace("    ", ", ").replace("  ", " "), 15, C_PENCIL)
 
 
 func _write_quests() -> void:

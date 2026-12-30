@@ -6,81 +6,60 @@ class_name PickupItem
 @export var item_id: String = ""
 @export var pickup_message: String = ""
 @export var glow: bool = false
+## Set = it stays put for now, and E says this instead.
+var not_yet := ""
+## Something to do before it is yours (a HandGame); returns whether you did it.
+var first: Callable
 
 var _body: StaticBody3D
-var _glow_mesh: MeshInstance3D
 var _taken: bool = false
 var _base_y: float = 0.0
-var _t: float = 0.0
-var _glow_boost: float = 1.0
 var _inspecting: bool = false
-var _base_set: bool = false
 
 
 func _ready() -> void:
 	add_to_group("pickups")
 	_ensure_collision()
-	if glow:
-		_ensure_glow()
-	set_process(true)
 
 
 func setup(id: String, message: String = "", do_glow: bool = false) -> void:
 	item_id = id
 	pickup_message = message
 	glow = do_glow
-	if glow:
-		_ensure_glow()
-	set_process(true)
+	_ensure_model()
+	QuestHighlight.apply(self, glow)
 
 
 func play_drop_bounce() -> void:
 	_base_y = position.y
-	_base_set = true
 	var start := position.y + 0.55
 	position.y = start
 	var tw := create_tween()
 	tw.tween_property(self, "position:y", _base_y - 0.04, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(self, "position:y", _base_y + 0.08, 0.12)
 	tw.tween_property(self, "position:y", _base_y, 0.14)
-	_glow_boost = 2.2
-	tw.tween_property(self, "_glow_boost", 1.0, 0.8)
 
 
 func pulse_objective() -> void:
-	_glow_boost = 2.4
-	var tw := create_tween()
-	tw.tween_property(self, "_glow_boost", 1.0, 0.9)
-	if glow:
-		_ensure_glow()
-		scale = Vector3.ONE * 1.15
-		tw.parallel().tween_property(self, "scale", Vector3.ONE, 0.45)
-
-
-func _process(delta: float) -> void:
-	if _taken:
-		return
-	_t += delta
-	# Rest height is read on the first frame, not in _ready: spawners often
-	# add_child() first and set the position afterwards.
-	if not _base_set:
-		_base_y = position.y
-		_base_set = true
-	if glow or _glow_boost > 1.05:
-		position.y = _base_y + sin(_t * 2.4) * 0.03
-		if _glow_mesh:
-			var mat := _glow_mesh.material_override as StandardMaterial3D
-			if mat:
-				mat.emission_energy_multiplier = (1.4 + sin(_t * 3.0) * 0.6) * _glow_boost
+	scale = Vector3.ONE * 1.15
+	create_tween().tween_property(self, "scale", Vector3.ONE, 0.45)
 
 
 func interact(_player: Node = null) -> void:
 	if _taken or item_id == "" or _inspecting:
 		return
+	if not_yet != "":
+		_toast(not_yet)
+		return
 	var inv := get_tree().get_first_node_in_group("inventory")
 	if inv == null or not inv.has_method("give_item"):
 		return
 	_inspecting = true
+	if first.is_valid():
+		if not await first.call():
+			_inspecting = false
+			return
+		first = Callable()
 	if inv.has_method("play_inspect"):
 		inv.call("play_inspect", item_id)
 	# Brief inspect beat before grant.
@@ -122,24 +101,27 @@ func _ensure_collision() -> void:
 	add_child(_body)
 
 
-func _ensure_glow() -> void:
-	if _glow_mesh != null:
+## The item itself, lying down, unless whoever spawned it brought a model.
+func _ensure_model() -> void:
+	if item_id == "" or not find_children("*", "MeshInstance3D", true, false).is_empty():
 		return
-	_glow_mesh = MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.18
-	sphere.height = 0.36
-	_glow_mesh.mesh = sphere
-	_glow_mesh.position.y = 0.15
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1.0, 0.55, 0.2, 0.35)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.45, 0.12)
-	mat.emission_energy_multiplier = 1.6
-	_glow_mesh.material_override = mat
-	add_child(_glow_mesh)
+	var model := ItemModels.build(item_id, "world", false)
+	match item_id:
+		"keys":
+			model.rotation.x = -PI * 0.5
+			model.scale = Vector3.ONE * 1.5
+		"vacuum":   # same model as the hotbar icon, at real size (~0.5 m canister)
+			model.scale = Vector3.ONE * 3.0
+			model.position.y = 0.22
+		_:
+			model.scale = Vector3.ONE * 1.4
+	model.position.y += 0.015
+	add_child(model)
+
+
+## "E  take the keys", next to the crosshair.
+func interact_hint() -> String:
+	return "" if _taken or not_yet != "" else "take the " + str({"energy": "can"}.get(item_id, item_id))
 
 
 func _toast(text: String) -> void:

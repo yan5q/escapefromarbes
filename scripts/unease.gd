@@ -328,7 +328,7 @@ func _lamps_near(at: Vector3, radius: float) -> Array[OmniLight3D]:
 	var out: Array[OmniLight3D] = []
 	for l: OmniLight3D in story._level.find_children("*", "OmniLight3D", true, false):
 		var d := l.global_position - at
-		if l.get_script() == null and l.is_visible_in_tree() and l.light_energy > 0.02 and d.y > 0.0 and d.y < 4.7 and Vector2(d.x, d.z).length() < radius:
+		if l.get_script() == null and not l.get_parent() is QuestHighlight and l.is_visible_in_tree() and l.light_energy > 0.02 and d.y > 0.0 and d.y < 4.7 and Vector2(d.x, d.z).length() < radius:
 			l.set_meta("lit", l.light_energy)
 			out.append(l)
 	out.sort_custom(func(a, b): return a.global_position.distance_squared_to(at) < b.global_position.distance_squared_to(at))

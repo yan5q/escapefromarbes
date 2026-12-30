@@ -128,6 +128,11 @@ func interact(player: Node = null) -> void:
 		story.on_npc_interact(story_id, self, player)
 
 
+## "E  talk to Petr"
+func interact_hint() -> String:
+	return "talk to " + display_name if interactable and display_name != "" else ""
+
+
 func set_interactable(enabled: bool) -> void:
 	interactable = enabled
 	if _body:

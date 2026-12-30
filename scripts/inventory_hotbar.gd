@@ -29,14 +29,23 @@ const ITEM_DEFS := {
 	"screwdriver": {
 		"name": "SCREWDRIVER",
 		"icon": "res://assets/ui/inventory/item_screwdriver.png",
+		"held": true,
+		"held_tex": "res://assets/ui/inventory/item_screwdriver_held.png",
+		"held_size": 240.0,
 	},
 	"energy": {
 		"name": "ENERGY DRINK",
 		"icon": "res://assets/ui/inventory/item_energy.png",
+		"held": true,
+		"held_tex": "res://assets/ui/inventory/item_energy_held.png",
+		"held_size": 240.0,
 	},
 	"vacuum": {
 		"name": "VACUUM",
 		"icon": "res://assets/ui/inventory/item_vacuum.png",
+		"held": true,
+		"held_tex": "res://assets/ui/inventory/item_vacuum_held.png",
+		"held_size": 240.0,
 	},
 	"keys": {
 		"name": "KEYS",
@@ -131,6 +140,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	visible = not HandGame.running(self)
 	_ensure_viewmodel()
 	_spin += delta
 	if _visible_bar:
