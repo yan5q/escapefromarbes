@@ -110,8 +110,10 @@ func _run() -> void:
 	story.on_npc_interact("petr", story._petr, story._player)
 	await _advance_until(story, func(): return int(story.phase) == story.Phase.CH2_MET_PETR)
 	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "Petr → CH2_MET_PETR")
-	_check(story._quests.quests.size() == 3, "petr handed out three quests")
-	_check(story._quests.state("startup") == "", "startup comes later")
+	_check(story._quests.quests.size() == 2, "petr handed out net + vacuum")
+	story.on_npc_interact("patrik", story._patrik, story._player)
+	await _advance_until(story, func(): return story._quests.quests.size() == 4)
+	_check(story._quests.quests.size() == 4 and story._quests.quests["startup"]["giver"] == "Patrik", "patrik asked for the energy drink")
 	await _frames(10)
 	_check(story._master_clock != null, "master clock built")
 	story.on_prop_interact("master_clock", story._master_clock)
@@ -126,7 +128,7 @@ func _run() -> void:
 	story = _story()
 	_check(story != null and int(story.chapter) == 2, "restored chapter 2")
 	_check(int(story.phase) == story.Phase.CH2_MET_PETR, "restored phase")
-	_check(story._quests.quests.size() == 3, "restored quests")
+	_check(story._quests.quests.size() == 4, "restored quests")
 	_check(not story._office_handle_broken, "restored office door not sealed")
 
 	if backup.is_empty():

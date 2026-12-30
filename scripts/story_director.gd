@@ -158,7 +158,7 @@ const PETR_ADVICE := {
 	Phase.MET_PETR: ["thinkhome. ground floor, end of the east hall. people leave tools there.", [0, "thinkhome"]],
 	Phase.THINKHOME_DONE: ["no screwdriver? patrik. room five, down the hall. out cold, but he hoards tools.", [2, "room_5"]],
 	Phase.HAS_SCREWDRIVER: ["wedge it by the handle and kick. these doors are older than both of us.", [3, "room_1"]],
-	Phase.CH2_WAKE: ["...do i know you?", []],
+	Phase.CH2_WAKE: ["wait, when did you even get here?", []],
 	Phase.CH2_CLOCK_FOUND: ["the master clock. basement, under the first flight, then the far end under durgo aqua. there's a lever.", [-1, "room_5"]],
 }
 
@@ -166,10 +166,14 @@ var chapter := 1
 const CHAPTER_TITLES := {1: "The night shift", 2: "Again"}
 ## Chapter 2's quests. All four are required; characters hand them out.
 const SIDE_QUESTS := [
-	["internet", "Petr's internet", "Petr", "the line runs down to some box in the basement. find it."],
-	["vacuum", "The vacuum", "Petr", "the building's vacuum walked off. petr needs it for the floors."],
-	["patrik", "Wake Patrik", "Petr", "out cold in durgo aqua, next door. he's got a deadline."],
-	["startup", "Energy drinks", "Petr", "GRINDSET, 1st floor, west end, keeps a fridge full. keypad on the door."],
+	["internet", "Petr's internet", "Petr",
+		"find the network box in the basement (red light) and plug the cable back in. stairs down: ground floor, under the first flight, by the courtyard door."],
+	["vacuum", "The vacuum", "Petr",
+		"find the building's yellow vacuum and bring it to petr (2nd floor, sablík do senátu)."],
+	["startup", "Energy drinks", "Patrik",
+		"GRINDSET office, 1st floor, west end. keypad on the door. take an energy drink from their fridge."],
+	["patrik", "Wake Patrik", "Patrik",
+		"bring the can back to patrik in durgo aqua (2nd floor, room 5). select it, E on him."],
 ]
 ## Checkpoint phases → the place name the menu shows under CONTINUE.
 const SAVE_LABELS := {
@@ -330,6 +334,8 @@ func _process(delta: float) -> void:
 	_update_stairwell_state()
 	if chapter >= 2 and str(_side.get("clock", "")) == "":
 		_update_flicker(delta)
+		_update_torch_flicker(delta)
+		_update_cellar_scares()
 	if _dialogue != null and _dialogue.has_method("is_open") and _dialogue.is_open():
 		return
 
@@ -566,7 +572,7 @@ func on_item_picked(item_id: String) -> void:
 	if item_id == "vacuum":
 		_side["vac_taken"] = true
 		if _quests:
-			_quests.update("vacuum", "got it. still warm. back to petr, 2nd floor.")
+			_quests.update("vacuum", "got it. bring it to petr (2nd floor, sablík do senátu).")
 		_toast("...it's warm. like it's been running all night.")
 		if _quests and _quests.state("vacuum") == "":
 			_toast("the building's vacuum. someone'll want this back.")
@@ -992,7 +998,8 @@ func _begin_smoke() -> void:
 				_toast("mm. night courtyard hits different."),
 		CONNECT_ONE_SHOT
 	)
-	get_tree().create_timer(20.0).timeout.connect(
+	get_tree().create_timer(15.0).timeout.connect(_yard_knock, CONNECT_ONE_SHOT)
+	get_tree().create_timer(24.0).timeout.connect(
 		func ():
 			if _smoking:
 				_toast("okay last drag..."),
@@ -1046,7 +1053,7 @@ func _start_confrontation(from_below: bool) -> void:
 		_queue_lines([
 			{"s": "Mr. T", "t": "you. what are you doing here at this hour?"},
 			{"s": "you", "t": "leaving. it's morning. finally."},
-			{"s": "Mr. T", "t": "the alarm log says somebody's been in the basement. and the startup. at night."},
+			{"s": "Mr. T", "t": "the startup's door is wide open. their fridge too. and the basement light's on."},
 			{"s": "Mr. T", "t": "nobody leaves before i've done my round."},
 		])
 	else:
@@ -1831,9 +1838,9 @@ func _run_petr_dialogue(npc: Node) -> void:
 	npc.set_interactable(false)
 	_queue_lines([
 		{"s": "you", "t": "petr. main door keys — you got them?"},
-		{"s": "Petr", "t": "...can't you see i'm in the zone."},
+		{"s": "Petr", "t": "...dude. i'm in the zone."},
 		{"s": "you", "t": "the keys."},
-		{"s": "Petr", "t": "funny. last guy who asked walked out with them. left me here."},
+		{"s": "Petr", "t": "mine? no. i'm not leaving before this deploys. what happened to yours?"},
 		{"s": "you", "t": "mine are locked in. third floor. office."},
 		{"s": "Petr", "t": "screwdriver opens that. try thinkhome. someone left tools."},
 		{"s": "you", "t": "...okay."},
@@ -1928,9 +1935,9 @@ func _pump_dialogue() -> void:
 		if _petr and _petr.has_method("set_interactable"):
 			_petr.call("set_interactable", true)
 		_set_player_locked(false)
-		for qid in ["internet", "vacuum", "patrik"]:
+		for qid in ["internet", "vacuum"]:
 			_give_quest(qid)
-		_set_brief("help petr out — journal (J)")
+		_set_brief("help petr out, check on patrik next door — journal (J)")
 		_checkpoint()
 		_pump_dialogue()
 		return
@@ -2597,7 +2604,7 @@ func _ask_petr() -> void:
 		return
 	_petr_prompt_open = true
 	_set_player_locked(true)
-	_dialogue.show_choices("Petr", "...you again. what.", [
+	_dialogue.show_choices("Petr", "yo. what's up?", [
 		{"id": "petr_ask", "label": "what now?"},
 		{"id": "petr_bye", "label": "nothing"},
 	])
@@ -2743,16 +2750,16 @@ func _run_petr_chapter_two(npc: Node) -> void:
 	npc.set_interactable(false)
 	_queue_lines([
 		{"s": "you", "t": "petr."},
-		{"s": "Petr", "t": "...yeah? do i know you?"},
-		{"s": "you", "t": "we talked. an hour ago. you sent me to thinkhome for a screwdriver."},
-		{"s": "Petr", "t": "haven't moved off this couch all night. must've been someone else."},
-		{"s": "you", "t": "...right. what time is it?"},
-		{"s": "Petr", "t": "4:47. says the laptop, says the wall, says everything. timeservers must be down. nothing's syncing."},
-		{"s": "Petr", "t": "and my net's dead on top of it. the line runs down to the basement, some box down there."},
-		{"s": "Petr", "t": "also somebody walked off with the building's vacuum. again. i do the floors at two. can't do floors without it."},
-		{"s": "Petr", "t": "oh, and patrik's out cold next door. been like that for ages. he's got a deadline."},
-		{"s": "Petr", "t": "you're wandering around anyway, right?"},
-		{"s": "you", "t": "...sure."},
+		{"s": "Petr", "t": "oh hey. what are you doing here? when did you even come in?"},
+		{"s": "you", "t": "...we talked an hour ago. you sent me to thinkhome for a screwdriver."},
+		{"s": "Petr", "t": "did i? man, i've been glued to this couch all night. must've been half asleep."},
+		{"s": "you", "t": "what time is it?"},
+		{"s": "Petr", "t": "4:47. says the laptop, says the wall, says everything. timeservers must be down."},
+		{"s": "Petr", "t": "listen, since you're up. my net's dead. the cable goes down to a network box in the basement. look for a red light."},
+		{"s": "Petr", "t": "and the building's vacuum walked off again. yellow one. i do the floors at two, can't do floors without it."},
+		{"s": "you", "t": "...anything else?"},
+		{"s": "Petr", "t": "nah. bring stuff back here, i'm not going anywhere."},
+		{"s": "Petr", "t": "oh — check on patrik next door, durgo aqua. he's been mumbling in his sleep for an hour."},
 	])
 	_dialogue_queue.append({"s": "__SET_PETR2__", "t": ""})
 
@@ -2917,8 +2924,7 @@ const VAC_ROOMS := [
 	[1, "room_2"], [1, "room_3"], [1, "room_4"], [1, "room_7"], [1, "room_8"], [1, "room_10"],
 	[2, "room_2"], [2, "room_3"], [2, "room_4"], [2, "room_7"], [2, "room_8"], [2, "room_10"],
 	[3, "room_2"], [3, "room_3"], [3, "room_6"], [3, "room_8"], [3, "room_10"],
-	[-1, "room_8"], [-1, "room_10"], [-1, "room_4"],
-]
+]   # floors 1–3 only: nobody vacuums the basement
 const FLOOR_WORDS := {-1: "the basement", 0: "the ground floor", 1: "the 1st floor", 2: "this floor", 3: "the 3rd floor"}
 
 var _scene_lock := false
@@ -3000,6 +3006,8 @@ func _side_advice() -> Array:
 	if st.call("vacuum") == "active" and not bool(_side.get("vac_taken", false)):
 		return ["the vacuum. somebody heard it bumping around on %s. don't ask me why." % FLOOR_WORDS.get(int(_vac_spot[0]), "some floor"),
 			[int(_vac_spot[0]), str(_vac_spot[1])]]
+	if st.call("patrik") == "":
+		return ["go check on patrik. durgo aqua, next door. he keeps mumbling something.", [2, "room_5"]]
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
 		return ["GRINDSET. 1st floor, west end. keypad. their codes are always something dumb.", [1, "room_9"]]
 	if st.call("patrik") == "active":
@@ -3016,7 +3024,7 @@ func _give_quest(id: String) -> void:
 		if str(q[0]) == id:
 			_quests.start(id, str(q[1]), str(q[2]), str(q[3]))
 			if id == "vacuum":
-				_quests.update("vacuum", "the building's vacuum walked off. %s." % _vac_where())
+				_quests.update("vacuum", "find the yellow vacuum — %s. bring it to petr (2nd floor)." % _vac_where())
 
 
 func _vac_where() -> String:
@@ -3220,7 +3228,7 @@ func _open_startup(door: Door) -> void:
 	door.set_locked_state(false)
 	door.force_open()
 	if _quests:
-		_quests.update("startup", "in. the fridge.")
+		_quests.update("startup", "door's open. the fridge is by the west wall.")
 	_set_player_locked(false)
 
 
@@ -3237,7 +3245,7 @@ func _take_energy() -> void:
 		ga.call("play", "pickup", _fridge, -4.0, 1.0)
 	_toast("a whole fridge of them. taking one. they owe me.")
 	if _quests:
-		_quests.update("patrik", "an ice-cold energy drink. that'll wake anyone. room 5, 2nd floor.")
+		_quests.update("patrik", "got the can. durgo aqua (2nd floor, room 5): select it, E on patrik.")
 	_side_done("startup")
 
 
@@ -3252,10 +3260,6 @@ func _petr_hand_in() -> bool:
 	if _quests.state("vacuum") == "active" and _inv and _inv.has_item("vacuum"):
 		_petr_vacuum_done()
 		return true
-	if _quests.state("patrik") == "active" and _quests.state("startup") == "" \
-			and bool(_side.get("patrik_tried", false)):
-		_petr_energy_tip()
-		return true
 	if phase == Phase.CH2_MET_PETR and _quests.done_count() >= QuestLog.SIDE_TOTAL:
 		_petr_clock_tip()
 		return true
@@ -3267,7 +3271,7 @@ func _petr_net_done() -> void:
 		{"s": "you", "t": "your net."},
 		{"s": "Petr", "t": "...it's back. huh. what was it?"},
 		{"s": "you", "t": "someone pulled the cable. by hand."},
-		{"s": "Petr", "t": "down there? probably the cleaning lady. she unplugs things to plug the vacuum in."},
+		{"s": "Petr", "t": "down there? someone probably needed the socket for their laptop. classic."},
 	])
 	_side_done("internet")
 
@@ -3284,17 +3288,6 @@ func _petr_vacuum_done() -> void:
 		{"s": "Petr", "t": "timeservers. i'm telling you."},
 	])
 	_side_done("vacuum")
-
-
-func _petr_energy_tip() -> void:
-	await _say([
-		{"s": "you", "t": "patrik won't wake up."},
-		{"s": "Petr", "t": "never does. the only thing that works is those energy drinks."},
-		{"s": "Petr", "t": "GRINDSET downstairs keeps a fridge full. 1st floor, west end. keypad on the door."},
-		{"s": "Petr", "t": "their codes are always something dumb."},
-	])
-	_give_quest("startup")
-	_mark(1, "room_9")
 
 
 func _petr_clock_tip() -> void:
@@ -3325,11 +3318,31 @@ func _patrik_chapter_two() -> void:
 	if _inv and _inv.has_item("energy"):
 		_toast("select the can, then E")
 		return
-	if _quests and _quests.state("patrik") == "active":
-		_side["patrik_tried"] = true
-		_toast("out cold. doesn't even twitch. petr might know what wakes him.")
+	if _quests and _quests.state("patrik") == "":
+		_patrik_mumble()
+	elif _quests and _quests.state("patrik") == "active":
+		_toast("out cold. he wanted an energy drink — GRINDSET, 1st floor.")
 	else:
 		_toast("out cold. doesn't even twitch.")
+
+
+## Half-asleep Patrik asks for an energy drink: hands out the GRINDSET and
+## wake-up quests himself.
+func _patrik_mumble() -> void:
+	await _say([
+		{"s": "you", "t": "patrik?"},
+		{"s": "Patrik", "t": "...mmnh. five more minutes."},
+		{"s": "you", "t": "it's 4:47."},
+		{"s": "Patrik", "t": "...still? it's been quarter to five for an unhealthy amount of time."},
+		{"s": "Patrik", "t": "can't... open my eyes. need an energy drink. like, need need."},
+		{"s": "Patrik", "t": "GRINDSET. 1st floor, west end. their fridge is full of them. keypad on the door."},
+		{"s": "you", "t": "what's the code?"},
+		{"s": "Patrik", "t": "...dunno. it's always something dumb with those guys. ...zzz."},
+	])
+	_give_quest("startup")
+	_give_quest("patrik")
+	_set_brief("energy drink — GRINDSET, 1st floor, west end")
+	_checkpoint()
 
 
 func _wake_patrik() -> void:
@@ -3339,11 +3352,12 @@ func _wake_patrik() -> void:
 	if ga:
 		ga.call("play", "metal", _patrik, -2.0, 1.4)
 	_toast("*psst*")
-	await get_tree().create_timer(0.7).timeout
+	await get_tree().create_timer(1.3).timeout
 	_side["patrik_awake"] = true
+	await _patrik_jumpscare()
 	_set_patrik_awake()
 	await _say([
-		{"s": "Patrik", "t": "—huh. HUH. what—"},
+		{"s": "Patrik", "t": "AAAH— jesus. JESUS. dude. what—"},
 		{"s": "you", "t": "morning."},
 		{"s": "Patrik", "t": "is it? what time is it?"},
 		{"s": "you", "t": "4:47."},
@@ -3352,6 +3366,33 @@ func _wake_patrik() -> void:
 		{"s": "you", "t": "drink it."},
 	])
 	_side_done("patrik")
+
+
+## Patrik bolts upright into your face: loud stinger, camera kick, he lunges
+## at the player for a beat and then settles back.
+func _patrik_jumpscare() -> void:
+	if _patrik == null or _player == null:
+		return
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga and ga.has_method("scare"):
+		ga.call("scare")
+	if _player.has_method("add_trauma"):
+		_player.add_trauma(0.85)
+	if _player.has_method("punch_fov"):
+		_player.punch_fov(-14.0, 0.35)
+	if _patrik.has_method("set_idle_mode"):
+		_patrik.set_idle_mode("stand")
+	if _patrik.has_method("face_toward"):
+		_patrik.face_toward(_player.global_position)
+	var home: Vector3 = _patrik.global_position
+	var to_me: Vector3 = _player.global_position - home
+	to_me.y = 0.0
+	var lunge := home + to_me.normalized() * minf(0.55, to_me.length() * 0.5)
+	var tw := create_tween()
+	tw.tween_property(_patrik, "global_position", lunge, 0.09).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.6)
+	tw.tween_property(_patrik, "global_position", home, 0.5).set_trans(Tween.TRANS_SINE)
+	await tw.finished
 
 
 func _set_patrik_awake() -> void:
@@ -3375,7 +3416,7 @@ func on_prop_side(prop_id: String) -> bool:
 				if ga:
 					ga.call("play", "latch", _net_led, -6.0, 1.5)
 				_toast("pulled out. by hand. ...click. green.")
-				_quests.update("internet", "plugged back in. tell petr, 2nd floor.")
+				_quests.update("internet", "plugged back in. tell petr (2nd floor, sablík do senátu).")
 				_checkpoint()
 			else:
 				_toast("a network box. blinking red. someone's offline.")
@@ -3544,3 +3585,188 @@ func _run_past_mr_t() -> void:
 		_begin_escape_whiteout(_main_door)
 	else:
 		_play_good_ending()
+
+
+# --- Chapter 2: the flashlight acts up ---------------------------------------------
+
+var _torch_cd := 6.0
+
+
+## Every so often the flashlight stutters: short dropouts, sometimes a burst
+## of two or three. Worse in the basement. Stops once the clock holds.
+func _update_torch_flicker(delta: float) -> void:
+	if _player == null or not _player.has_method("is_flashlight_on") or not _player.is_flashlight_on():
+		return
+	var fl = _player.get("flashlight")
+	if fl and fl.get("flicker_amplitude") != null:
+		fl.set("flicker_amplitude", 0.14)
+	_torch_cd -= delta
+	if _torch_cd > 0.0:
+		return
+	var cellar := _player.global_position.y < -1.0
+	_torch_cd = randf_range(3.0, 8.0) if cellar else randf_range(7.0, 16.0)
+	var bursts := randi_range(1, 3 if cellar else 2)
+	for i in bursts:
+		_player.hitch_flashlight(randf_range(0.12, 0.45))
+		await get_tree().create_timer(randf_range(0.18, 0.5)).timeout
+
+
+# --- Scares ----------------------------------------------------------------------------
+
+var _scared := {}            # which one-shot scares already fired (not saved: a reload replays them)
+var _cellar_ghost: Node3D
+
+
+## Chapter 1, mid-cigarette: three hard bangs on the glass of the yard door
+## behind you. You turn, nobody's there.
+func _yard_knock() -> void:
+	if not _smoking or _scared.has("knock") or _player == null:
+		return
+	_scared["knock"] = true
+	var door: Door = null
+	var best := 9999.0
+	var doors: Array[Door] = []
+	var f0 := _get_floor_node(0)
+	if f0:
+		_collect_doors(f0, doors)
+	for d in doors:
+		if not _is_courtyard_adjacent_door(d):
+			continue
+		var dist := _door_world_pos(d).distance_to(_player.global_position)
+		if dist < best:
+			best = dist
+			door = d
+	var at: Vector3 = _door_world_pos(door) + Vector3(0, 1.3, 0) if door else _player.global_position + _player.global_transform.basis.z * 3.0
+	var ga := get_node_or_null("/root/GameAudio")
+	for i in 3:
+		if ga:
+			ga.call("play", "door_close", at, 10.0, 0.62 + 0.05 * i)
+		if _player.has_method("add_trauma"):
+			_player.add_trauma(0.35 if i == 0 else 0.2)
+		await get_tree().create_timer(0.32 if i < 1 else 0.24).timeout
+	if ga and ga.has_method("scare"):
+		ga.call("scare", -6.0)
+	await get_tree().create_timer(0.35).timeout
+	if not _smoking:
+		return
+	_cinematic_look(at, 0.3)
+	_toast("—WHAT. who's there?")
+	await get_tree().create_timer(2.6).timeout
+	if _smoking:
+		_toast("...nobody. it's 4am. nobody's here.")
+
+
+func _update_cellar_scares() -> void:
+	if _player == null or _player_floor() != -1 or _scene_lock:
+		return
+	if not _scared.has("ghost") and _player_in_room(-1, "west_corridor_south") \
+			and _player.global_position.z < 30.0:
+		_scared["ghost"] = true
+		_cellar_ghost_scare()
+	if not _scared.has("slam") and _player_in_room(-1, CellarDressing.CLOCK_ROOM) \
+			and _player.global_position.z < 6.4:
+		_scared["slam"] = true
+		_clock_room_slam()
+
+
+## Basement, heading north to the clock: the flashlight dies for two seconds;
+## when it comes back someone stands at the far end of the corridor. Put the
+## light on them, or wait a moment, and they're gone.
+func _cellar_ghost_scare() -> void:
+	_torch_cd = 9.0   # no random flicker over the reveal
+	var torch = _player.get("flashlight")
+	var was_on: bool = _player.has_method("is_flashlight_on") and _player.is_flashlight_on()
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("play", "switch", _player.global_position, 0.0, 0.7)
+	if torch:
+		torch.visible = false
+	var ghost: Node3D = NPC_SCRIPT.new()
+	ghost.name = "CellarFigure"
+	_level.add_child(ghost)
+	ghost.global_position = Vector3(22.2, _floor_y_at(-1), maxf(_player.global_position.z - 6.5, 9.6))
+	if ghost.has_method("setup"):
+		ghost.call("setup", "figure", NPC_MR_T, 1.85, "")
+	if ghost.has_method("set_interactable"):
+		ghost.call("set_interactable", false)
+	if ghost.has_method("set_idle_mode"):
+		ghost.call("set_idle_mode", "stalk")
+	if ghost.has_method("face_toward"):
+		ghost.call("face_toward", _player.global_position)
+	var black := StandardMaterial3D.new()
+	black.albedo_color = Color(0.2, 0.19, 0.19)
+	black.roughness = 0.95
+	for mi in ghost.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = black
+	for l in ghost.find_children("*", "Label3D", true, false):
+		(l as Node3D).visible = false
+	_cellar_ghost = ghost
+	await get_tree().create_timer(2.0).timeout
+	if torch and was_on:
+		torch.visible = true
+		_player.hitch_flashlight(0.35)
+	if ga:
+		ga.call("play", "creak", ghost.global_position, 4.0, 0.6)
+	# Stand there until lit up (looked at from within the beam) or 4 s pass.
+	var t := 0.0
+	var lit := 0.0
+	while t < 4.0 and is_instance_valid(ghost):
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		var cam: Camera3D = _player.get_viewport().get_camera_3d()
+		if cam == null:
+			continue
+		var to: Vector3 = (ghost.global_position + Vector3(0, 1.4, 0)) - cam.global_position
+		if (-cam.global_transform.basis.z).dot(to.normalized()) > 0.97:
+			lit += get_process_delta_time()
+		if t > 1.0 and lit > 0.7:
+			if ga and ga.has_method("scare"):
+				ga.call("scare", -2.0)
+			if _player.has_method("add_trauma"):
+				_player.add_trauma(0.6)
+			break
+	if is_instance_valid(ghost):
+		ghost.queue_free()
+	_cellar_ghost = null
+	_player.hitch_flashlight(0.25)
+	await get_tree().create_timer(0.6).timeout
+	_toast("...no. no no. there was someone.")
+
+
+func _floor_y_at(floor_i: int) -> float:
+	var room := _get_room_node(floor_i, CellarDressing.CLOCK_ROOM) if floor_i == -1 else null
+	if room:
+		return float(room.get_meta("floor_y", -3.6))
+	return float(floor_i) * FLOOR_H
+
+
+## Walking into the clock room: the door bangs shut behind you and the bulb pops.
+func _clock_room_slam() -> void:
+	var door := _find_door_for_room(-1, CellarDressing.CLOCK_ROOM)
+	var ga := get_node_or_null("/root/GameAudio")
+	if door and door.is_open():
+		door.force_close(false)
+	var at: Vector3 = _door_world_pos(door) + Vector3(0, 1.2, 0) if door else _player.global_position
+	if ga:
+		ga.call("play", "door_close", at, 12.0, 0.7)
+		ga.call("play", "thud", at, 6.0, 0.5)
+		if ga.has_method("scare"):
+			ga.call("scare", -4.0)
+	if _player.has_method("add_trauma"):
+		_player.add_trauma(0.7)
+	var room := _get_room_node(-1, CellarDressing.CLOCK_ROOM)
+	if room:
+		for l in room.find_children("*", "Light3D", true, false):
+			var light := l as Light3D
+			var e := light.light_energy
+			var tw := create_tween()
+			tw.tween_property(light, "light_energy", e * 3.0, 0.05)
+			tw.tween_property(light, "light_energy", 0.0, 0.08)
+			tw.tween_interval(0.25)
+			tw.tween_property(light, "light_energy", e * 0.35, 0.04)
+			tw.tween_property(light, "light_energy", 0.0, 0.1)
+		if ga:
+			ga.call("play", "switch", room.global_position + Vector3(0, 2.4, 0), 6.0, 1.6)
+	await get_tree().create_timer(0.9).timeout
+	_cinematic_look(at, 0.35)
+	_toast("—fuck. FUCK. ...it's just the door. it's just the door.")

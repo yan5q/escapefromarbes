@@ -37,6 +37,9 @@ var _save_info: Label
 
 
 func _ready() -> void:
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga and ga.has_method("music_start"):
+		ga.call("music_start")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST

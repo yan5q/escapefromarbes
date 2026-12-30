@@ -44,7 +44,7 @@ func _run() -> void:
 	var qs := {}
 	var order := 0
 	for q in [["internet", "Petr's internet", "Petr"], ["vacuum", "The vacuum", "Petr"],
-			["patrik", "Wake Patrik", "Petr"]]:
+			["startup", "Energy drinks", "Patrik"], ["patrik", "Wake Patrik", "Patrik"]]:
 		order += 1
 		qs[q[0]] = {"title": q[1], "giver": q[2], "step": "-", "state": "active", "order": order}
 	sg.pending = {
@@ -83,17 +83,6 @@ func _run() -> void:
 	story.on_npc_interact("petr", story._petr, story._player)
 	await _advance_until(story, func(): return story._quests.state("vacuum") == "done")
 	_check(story._quests.state("vacuum") == "done" and not story._inv.has_item("vacuum"), "vacuum handed in")
-	await _frames(5)
-
-	# Patrik won't wake → Petr knows about the energy drinks
-	story._startup_door.interact(story._player)
-	await _frames(5)
-	_check(story._startup_door.locked, "keypad refuses before anyone mentions it")
-	story.on_npc_interact("patrik", story._patrik, story._player)
-	_check(bool(story._side.get("patrik_tried", false)), "tried to wake patrik")
-	story.on_npc_interact("petr", story._petr, story._player)
-	await _advance_until(story, func(): return story._quests.state("startup") == "active")
-	_check(story._quests.state("startup") == "active", "petr gave the startup quest")
 	await _frames(5)
 
 	# Startup

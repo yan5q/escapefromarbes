@@ -125,6 +125,142 @@ func _setup_buses() -> void:
 # --- Public API -------------------------------------------------------------------
 
 ## Play a random sound from a set. `at` = world position (3D) or null (2D).
+const THEME := "res://assets/audio/music/arbes_theme.wav"
+const MUSIC_SCENES := ["res://scenes/Intro.tscn", "res://scenes/MainMenu.tscn"]
+var _music: AudioStreamPlayer
+var _music_tw: Tween
+
+
+## The menu theme: starts on the intro ident, carries through the main menu
+## and fades out on its own once any other scene (the game) takes over.
+func music_start(fade: float = 3.0) -> void:
+	if _music == null:
+		_music = AudioStreamPlayer.new()
+		_music.stream = load(THEME)
+		_music.bus = "Master"
+		_music.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(_music)
+	if _music.playing and _music.volume_db > -40.0:
+		return
+	if _music_tw:
+		_music_tw.kill()
+	_music.volume_db = -40.0
+	if not _music.playing:
+		_music.play()
+	_music_tw = create_tween()
+	_music_tw.tween_property(_music, "volume_db", -9.0, fade).set_trans(Tween.TRANS_SINE)
+
+
+func music_stop(fade: float = 2.5) -> void:
+	if _music == null or not _music.playing:
+		return
+	if _music_tw:
+		_music_tw.kill()
+	_music_tw = create_tween()
+	_music_tw.tween_property(_music, "volume_db", -60.0, fade).set_trans(Tween.TRANS_SINE)
+	_music_tw.tween_callback(_music.stop)
+
+
+func _update_music() -> void:
+	if _music == null or not _music.playing:
+		return
+	var sc := get_tree().current_scene
+	if sc and not (sc.scene_file_path in MUSIC_SCENES) and _music.volume_db > -59.0 \
+			and (_music_tw == null or not _music_tw.is_running()):
+		music_stop()
+
+
+static var _blip_stream: AudioStreamWAV
+var _blip_players: Array[AudioStreamPlayer] = []
+var _blip_i := 0
+
+## Talking "blah" per speaker: [pitch, volume dB]. Unknown speakers use "".
+const VOICES := {
+	"Petr": [1.0, -14.0],
+	"Patrik": [1.3, -15.0],
+	"Mr. T": [0.62, -12.0],
+	"you": [0.85, -17.0],
+	"": [1.1, -16.0],
+}
+
+
+## One syllable of speech-babble (a short soft square "ue"), pitched per speaker.
+func blip(speaker: String) -> void:
+	if _blip_stream == null:
+		var rate := 22050
+		var n := int(rate * 0.065)
+		var data := PackedByteArray()
+		data.resize(n * 2)
+		var ph := 0.0
+		for i in n:
+			var t := float(i) / rate
+			var f := 330.0 - 90.0 * (t / 0.065)          # falling vowel, "ue"
+			ph = fposmod(ph + f / rate, 1.0)
+			var sq := 1.0 if ph < 0.5 else -1.0
+			var tri := 4.0 * absf(ph - 0.5) - 1.0
+			var env := minf(t / 0.004, 1.0) * clampf((0.065 - t) / 0.02, 0.0, 1.0)
+			data.encode_s16(i * 2, int((sq * 0.45 + tri * 0.55) * env * 0.5 * 32767.0))
+		_blip_stream = AudioStreamWAV.new()
+		_blip_stream.format = AudioStreamWAV.FORMAT_16_BITS
+		_blip_stream.mix_rate = rate
+		_blip_stream.data = data
+		for i in 3:
+			var bp := AudioStreamPlayer.new()
+			bp.bus = "SFX"
+			bp.stream = _blip_stream
+			add_child(bp)
+			_blip_players.append(bp)
+	var v: Array = VOICES.get(speaker, VOICES[""])
+	var p := _blip_players[_blip_i]
+	_blip_i = (_blip_i + 1) % _blip_players.size()
+	p.pitch_scale = float(v[0]) * _rng.randf_range(0.93, 1.07)
+	p.volume_db = float(v[1])
+	p.play()
+
+
+static var _scare_stream: AudioStreamWAV
+
+
+## Loud jumpscare stinger, synthesized once: a detuned dissonant brass-like
+## stab with a noise burst and a sub thump, ringing out for ~1.6 s.
+func scare(volume_db: float = 4.0) -> void:
+	if _scare_stream == null:
+		var rate := 44100
+		var n := int(rate * 1.7)
+		var data := PackedByteArray()
+		data.resize(n * 2)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 447
+		var freqs := [92.5, 98.0, 138.6, 146.8, 207.7, 311.1, 440.0, 466.2]
+		var ph := []
+		ph.resize(freqs.size())
+		ph.fill(0.0)
+		var lp := 0.0
+		for i in n:
+			var t := float(i) / rate
+			var env := minf(t / 0.008, 1.0) * exp(-t * 2.2)
+			var v := 0.0
+			for k in freqs.size():
+				ph[k] = fposmod(ph[k] + freqs[k] * (1.0 + 0.004 * sin(t * 31.0 + k)) / rate, 1.0)
+				v += (2.0 * ph[k] - 1.0) * (0.16 if k < 4 else 0.1)   # saws
+			lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.35
+			v += lp * 1.4 * exp(-t * 9.0)                                # noise hit
+			v += sin(TAU * (55.0 - 25.0 * t) * t) * 0.9 * exp(-t * 5.0)  # sub thump
+			v = tanh(v * env * 1.6) * 0.95
+			data.encode_s16(i * 2, int(v * 32767.0))
+		_scare_stream = AudioStreamWAV.new()
+		_scare_stream.format = AudioStreamWAV.FORMAT_16_BITS
+		_scare_stream.mix_rate = rate
+		_scare_stream.data = data
+	var p := AudioStreamPlayer.new()
+	p.stream = _scare_stream
+	p.volume_db = volume_db
+	p.bus = "Master"
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
 func play(set_name: String, at: Variant = null, volume_db: float = 0.0, pitch: float = 1.0,
 		pitch_jitter: float = 0.06) -> void:
 	var arr: Array = _streams.get(set_name, [])
@@ -232,6 +368,7 @@ func _free3d() -> AudioStreamPlayer3D:
 
 
 func _process(delta: float) -> void:
+	_update_music()
 	_fill_ambience()
 	_tone_gain = move_toward(_tone_gain, _tone_target, delta * 0.6)
 	_wind_gain = move_toward(_wind_gain, _wind_target, delta * 0.6)

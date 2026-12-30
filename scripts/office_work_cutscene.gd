@@ -182,23 +182,156 @@ func _cleanup_props() -> void:
 # --- View-model props (camera-local) ----------------------------------------
 
 func _build_open_macbook(parent: Node3D) -> Node3D:
-	var silver := _make_mat(TEX_SILVER, Color(0.72, 0.74, 0.76))
-	var screen := _make_mat(TEX_SCREEN, Color(0.05, 0.06, 0.08), true)
+	## Silver 14" MacBook Pro: thin unibody deck with a chamfered underside,
+	## black keyboard well flanked by speaker grilles, big trackpad, finger
+	## notch, black-bezel display with a notch. Lid is child "Lid", hinged at
+	## the back edge, closed at rotation.x = 0, opens to negative angles.
+	var silver := _metal_mat(Color(0.8, 0.81, 0.83), 0.32)
+	var silver_dark := _metal_mat(Color(0.62, 0.63, 0.66), 0.4)
+	var black := _metal_mat(Color(0.03, 0.03, 0.035), 0.55, 0.0)
+	var key_mat := _metal_mat(Color(0.07, 0.07, 0.08), 0.7, 0.0)
+	var pad_mat := _metal_mat(Color(0.74, 0.75, 0.78), 0.18)
 	var node := Node3D.new()
 	node.name = "MacBookOpen"
 	parent.add_child(node)
-	var base_w := 0.28
-	var base_d := 0.19
-	var base_t := 0.01
-	var lid_t := 0.008
-	_add_box(node, Vector3(0.0, base_t * 0.5, 0.0), Vector3(base_w, base_t, base_d), silver)
+	var w := 0.31          # width
+	var d := 0.22          # depth
+	var t := 0.0155        # deck thickness
+	var lid_t := 0.0065
+
+	# Deck: top slab + narrower lower slab = the chamfered unibody edge.
+	_add_box(node, Vector3(0.0, t * 0.68, 0.0), Vector3(w, t * 0.64, d), silver)
+	_add_box(node, Vector3(0.0, t * 0.18, 0.0), Vector3(w - 0.008, t * 0.36, d - 0.008), silver_dark)
+	var top := t + 0.0004
+	# Keyboard well (back half) with a 6 x 14 key grid.
+	var kb_w := 0.25
+	var kb_d := 0.1
+	var kb_z := -d * 0.5 + 0.018 + kb_d * 0.5
+	_add_box(node, Vector3(0.0, top - 0.0003, kb_z), Vector3(kb_w, 0.0008, kb_d), black)
+	var cols := 14
+	var rows := 6
+	var kw := kb_w / cols
+	var kd := kb_d / rows
+	for r in rows:
+		for c in cols:
+			var kx := -kb_w * 0.5 + kw * (c + 0.5)
+			var kz := kb_z - kb_d * 0.5 + kd * (r + 0.5)
+			var sz := Vector3(kw * 0.82, 0.0012, kd * (0.5 if r == 0 else 0.8))
+			if r == rows - 1 and c >= 4 and c <= 9:
+				if c != 4:
+					continue   # one long space bar
+				sz.x = kw * 6.0 - kw * 0.18
+				kx = -kb_w * 0.5 + kw * 7.0
+			_add_box(node, Vector3(kx, top + 0.0002, kz), sz, key_mat)
+	# Speaker grilles either side of the keyboard.
+	for sx in [-1.0, 1.0]:
+		_add_box(node, Vector3(sx * (kb_w * 0.5 + 0.012), top - 0.0002, kb_z), Vector3(0.012, 0.0006, kb_d), black)
+	# Trackpad and the finger notch in the front edge.
+	_add_box(node, Vector3(0.0, top - 0.0002, d * 0.5 - 0.012 - 0.04), Vector3(0.13, 0.0006, 0.08), pad_mat)
+	_add_box(node, Vector3(0.0, t * 0.82, d * 0.5 - 0.0025), Vector3(0.05, t * 0.3, 0.006), silver_dark)
+	# Hinge barrel.
+	var hinge := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.0045
+	cyl.bottom_radius = 0.0045
+	cyl.height = w * 0.78
+	cyl.radial_segments = 10
+	hinge.mesh = cyl
+	hinge.material_override = black
+	hinge.rotation.z = PI * 0.5
+	hinge.position = Vector3(0.0, t + 0.001, -d * 0.5 + 0.002)
+	hinge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(hinge)
+
+	# Lid: silver back, black glass front with the display and the notch.
 	var lid := Node3D.new()
 	lid.name = "Lid"
-	lid.position = Vector3(0.0, base_t, -base_d * 0.5)
+	lid.position = Vector3(0.0, t, -d * 0.5)
 	node.add_child(lid)
-	_add_box(lid, Vector3(0.0, lid_t * 0.5, base_d * 0.5), Vector3(base_w, lid_t, base_d), silver)
-	_add_box(lid, Vector3(0.0, -0.001, base_d * 0.5), Vector3(base_w * 0.9, 0.002, base_d * 0.86), screen)
+	_add_box(lid, Vector3(0.0, lid_t * 0.5, d * 0.5), Vector3(w, lid_t, d), silver)
+	_add_box(lid, Vector3(0.0, -0.0006, d * 0.5), Vector3(w - 0.002, 0.0012, d - 0.002), black)
+	# Display: a quad facing the keyboard (-Y), its top towards the lid's far edge.
+	var disp := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(w - 0.014, d - 0.018)
+	disp.mesh = quad
+	disp.material_override = _screen_mat()
+	disp.rotation.x = PI * 0.5
+	disp.position = Vector3(0.0, -0.0016, d * 0.5 - 0.002)
+	disp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lid.add_child(disp)
+	_add_box(lid, Vector3(0.0, -0.0034, d - 0.009), Vector3(0.03, 0.001, 0.0075), black)   # notch
+	# The display throws a little cold light on the keys.
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.7, 0.82, 1.0)
+	glow.light_energy = 0.35
+	glow.omni_range = 0.45
+	glow.shadow_enabled = false
+	glow.position = Vector3(0.0, -0.06, d * 0.5)
+	lid.add_child(glow)
 	return node
+
+
+static var _screen_tex: ImageTexture
+
+
+## A dark-theme code editor: menu bar, file sidebar, tabs, syntax-coloured lines.
+func _screen_mat() -> StandardMaterial3D:
+	if _screen_tex == null:
+		var W := 640
+		var H := 400
+		var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.105, 0.11, 0.14))
+		img.fill_rect(Rect2i(0, 0, W, 14), Color(0.17, 0.17, 0.2))          # menu bar
+		img.fill_rect(Rect2i(W / 2 - 40, 0, 80, 14), Color(0, 0, 0))        # notch area
+		img.fill_rect(Rect2i(0, 14, 120, H - 14), Color(0.085, 0.09, 0.115)) # sidebar
+		img.fill_rect(Rect2i(120, 14, W - 120, 20), Color(0.075, 0.08, 0.1)) # tab strip
+		img.fill_rect(Rect2i(124, 16, 90, 18), Color(0.105, 0.11, 0.14))     # active tab
+		img.fill_rect(Rect2i(0, H - 12, W, 12), Color(0.2, 0.35, 0.75))      # status bar
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 4747
+		# Sidebar file list.
+		for i in 18:
+			var y := 24 + i * 14
+			img.fill_rect(Rect2i(10 + (8 if i % 4 else 0), y, rng.randi_range(40, 90), 5), Color(0.5, 0.52, 0.58))
+		# Code.
+		var pal := [Color(0.78, 0.47, 0.87), Color(0.38, 0.69, 0.94), Color(0.6, 0.8, 0.45),
+			Color(0.9, 0.75, 0.45), Color(0.8, 0.82, 0.86), Color(0.45, 0.5, 0.56)]
+		var indent := 0
+		for i in 24:
+			var y := 44 + i * 14
+			img.fill_rect(Rect2i(128, y, 14, 5), Color(0.32, 0.34, 0.4))     # line number
+			if rng.randf() < 0.12:
+				continue
+			indent = clampi(indent + rng.randi_range(-1, 1), 0, 4)
+			var x := 156 + indent * 18
+			for t in rng.randi_range(1, 5):
+				var tw := rng.randi_range(14, 70)
+				if x + tw > W - 20:
+					break
+				img.fill_rect(Rect2i(x, y, tw, 6), pal[rng.randi() % pal.size()])
+				x += tw + 7
+		img.fill_rect(Rect2i(300, 44 + 13 * 14 - 1, 2, 9), Color(0.95, 0.95, 0.95)) # caret
+		_screen_tex = ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = _screen_tex
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return m
+
+
+func _metal_mat(col: Color, rough: float, metal := 0.65) -> StandardMaterial3D:
+	## Lit aluminium, with a faint self-light so it never drops to black in a
+	## dark office.
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metal
+	m.roughness = rough
+	m.metallic_specular = 0.7
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = 0.06
+	return m
 
 
 func _build_mug(parent: Node3D) -> void:

@@ -466,9 +466,25 @@ func _advance_typewriter(delta: float) -> void:
 		_type_accum -= need
 		_typed_len += 1
 		_body.text = _full_text.substr(0, _typed_len)
+		_babble(ch)
 	if _typed_len >= _full_text.length():
 		_typing = false
 		_body.text = _full_text
+
+
+var _babble_n := 0
+
+
+## Undertale-style talking: a blip every other letter, pitched per speaker.
+func _babble(ch: String) -> void:
+	if ch == " " or ch in ".,?!;:—…-'\"()":
+		return
+	_babble_n += 1
+	if _babble_n % 2 != 0:
+		return
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga and ga.has_method("blip"):
+		ga.call("blip", _current_speaker)
 
 
 func _complete_typewriter() -> void:

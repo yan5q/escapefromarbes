@@ -21,6 +21,7 @@ export_credentials.cfg
 assets/characters/photos/
 assets/characters/looks/petr_head*
 assets/characters/looks/patrik_head*
+assets/ui/intro/arbes_productions*
 
 # local screenshot output
 .shots/
