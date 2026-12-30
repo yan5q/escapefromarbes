@@ -17,11 +17,9 @@ export_credentials.cfg
 *~
 *.swp
 
-# Photos of real people and textures baked from them: local only, never publish.
+# Original photos of real people: local only. The baked head textures
+# (assets/characters/looks/*_head*) are published with the people's consent.
 assets/characters/photos/
-assets/characters/looks/petr_head*
-assets/characters/looks/patrik_head*
-assets/characters/looks/mario_head*
 assets/ui/intro/arbes_productions*
 
 # local screenshot output
