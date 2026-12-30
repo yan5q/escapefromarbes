@@ -58,6 +58,11 @@ func set_danger(active: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	# Not across the face of whoever is talking.
+	var dlg := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
+	visible = dlg == null or not dlg.is_open()
+	if not visible:
+		return
 	_time += delta
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	var target_spread := 0.0
@@ -71,13 +76,13 @@ func _process(delta: float) -> void:
 			target_spread = maxf(target_spread, 0.85)
 		if player.can_interact():
 			want_focus = 1.0
+		flash_on = player.is_flashlight_on()
 	var hint := player.interact_hint() if player != null and want_focus > 0.0 else ""
 	_hint.visible = hint != ""
 	if hint != "":
 		_hint_text.text = hint
 		_hint.reset_size()
 		_hint.position = (_draw_root.size - _hint.size) * 0.5 + Vector2(0, 34)
-		flash_on = player.is_flashlight_on()
 	_spread = lerpf(_spread, target_spread, 1.0 - exp(-10.0 * delta))
 	_focus = lerpf(_focus, want_focus, 1.0 - exp(-14.0 * delta))
 	_hit_ready = lerpf(_hit_ready, 1.0 if _want_hit else 0.0, 1.0 - exp(-16.0 * delta))

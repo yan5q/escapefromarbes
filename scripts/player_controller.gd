@@ -54,6 +54,8 @@ var _trauma: float = 0.0
 var _base_fov: float = 75.0
 var _fov_punch: float = 0.0
 var _fov_tween: Tween
+var _light_tween: Tween
+var _face_light: OmniLight3D   # on whoever is talking, so a dark room still shows a face
 var _shake_rng := RandomNumberGenerator.new()
 
 var _look_tween: Tween
@@ -185,6 +187,39 @@ func look_toward(world_pos: Vector3, duration: float = 0.55, end_pitch: float = 
 			_look_locked = false
 			_look_tween = null
 	_look_tween.finished.connect(on_look_done, CONNECT_ONE_SHOT)
+
+
+## Dialogue: turn to a face and zoom until head and shoulders fill the frame,
+## whatever the distance.
+func focus_on(face: Vector3) -> void:
+	look_toward(face, 0.7)
+	var d := maxf((global_position + Vector3(0.0, _base_camera_y, 0.0)).distance_to(face), 0.1)
+	if _face_light == null:
+		_face_light = OmniLight3D.new()
+		_face_light.omni_range = 1.8
+		_face_light.light_energy = 0.0
+		_face_light.light_color = Color(1.0, 0.92, 0.82)
+		_face_light.top_level = true
+		add_child(_face_light)
+	_face_light.global_position = face + (camera.global_position - face).normalized() * 0.8 + Vector3.UP * 0.3
+	_tween_focus(clampf(rad_to_deg(2.0 * atan(0.6 / d)), 28.0, 60.0), 0.15, 0.9)
+
+
+func focus_release() -> void:
+	_tween_focus(_base_fov, 0.0, 0.5)
+
+
+func _tween_focus(fov: float, light: float, duration: float) -> void:
+	if _fov_tween:
+		_fov_tween.kill()
+	_fov_punch = 0.0
+	_fov_tween = create_tween()
+	_fov_tween.tween_property(camera, "fov", fov, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if _face_light:
+		if _light_tween:
+			_light_tween.kill()
+		_light_tween = create_tween()
+		_light_tween.tween_property(_face_light, "light_energy", light, duration)
 
 
 func look_release() -> void:
@@ -354,22 +389,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventMouseMotion:
 			return
 		# Fall through for interact / keys so dialogue & doors still work.
+	if event.is_action_pressed("toggle_flashlight") and flashlight:
+		flashlight.visible = not flashlight.visible
+
 	if _story_locked:
-		# Still allow look + interact during some locked beats (dialogue handles its own).
+		# Look around, but no E: it would restart the very beat that holds you.
 		if not _look_locked and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			rotate_y(-event.relative.x * mouse_sensitivity)
 			_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, -pitch_limit, pitch_limit)
 			head.rotation.x = _pitch
-		if event.is_action_pressed("interact"):
-			_try_interact()
 		return
 	if not _look_locked and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		_pitch = clampf(_pitch - event.relative.y * mouse_sensitivity, -pitch_limit, pitch_limit)
 		head.rotation.x = _pitch
-
-	if event.is_action_pressed("toggle_flashlight") and flashlight:
-		flashlight.visible = not flashlight.visible
 
 	if event.is_action_pressed("interact"):
 		_try_interact()

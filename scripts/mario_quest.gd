@@ -36,7 +36,6 @@ var _busy := false
 var _climb_k := 0.0
 var _nag_t := 0.0
 var _nag_i := 0
-var _prev_brief := ""
 var _party_lights: Array[OmniLight3D] = []
 var _party_t := 0.0
 var _following := false
@@ -147,7 +146,8 @@ func grab() -> void:
 
 
 func ladder_blocked(mode: String) -> String:
-	if mode in ["down", "slope"] and step in ["deck", "tower", "top", "hang"]:
+	# _busy: he's still coming up through the hatch.
+	if mode in ["down", "slope"] and (_busy or step in ["deck", "tower", "top", "hang"]):
 		return "not without mario."
 	return ""
 
@@ -181,14 +181,12 @@ func brief() -> String:
 func restore(side: Dictionary) -> void:
 	var saved := str(side.get("mario", ""))
 	step = saved if saved in SAFE_STEPS else "roof"
-	_prev_brief = str(side.get("mario_prev", ""))
 	_to_office()
 
 
 ## Mid-roof steps never reach a save (checkpoints only at the safe ones).
 func _save() -> void:
 	story._side["mario"] = step
-	story._side["mario_prev"] = _prev_brief
 
 
 # --- Beats ----------------------------------------------------------------------
@@ -203,7 +201,6 @@ func _offer() -> void:
 		{"s": "Mario", "t": "so we're early. there's a ladder in the půda, top floor. you take the pic, on my phone. two minutes."},
 		{"s": "Mario", "t": "lead the way. i'm right behind you."},
 	])
-	_prev_brief = story._brief_text
 	story._give_quest("mario")
 	step = "roof"
 	_start_following(story._player)
