@@ -14,6 +14,10 @@
 - **Intro** i úvodní cesta k domu běží ze stejné VHS kazety jako hra.
 - **Praha kolem:** střechy s taškami, komíny a lampy na okolních blocích, za nimi panorama s Petřínem, Hradem, Žižkovem, Vyšehradem a sv. Václavem ve správných směrech (`tools/make_skyline.py`).
 - **Park:** záhony, listí, keře, odhrnutý sníh, víc světla, vývěska a pár věcí, které tam nemají být.
+- **Plynulý pohyb:** kamera se hýbe na každém snímku (ne 60× za sekundu), hlava se neseká při zastavení ani na schůdku, kroky sedí s houpáním, pod nízkým stropem zůstaneš v dřepu.
+- **Postavy:** plynule se otáčejí a zrychlují, Mario se ti nezasekává za patami. Vlastní modely mají opravená ramena, krky a rukávy.
+- **Kanceláře:** měsíc a pouliční světlo padají okny na koberec, zárubně, lampičky, telefony, šanony, tabule, nástěnky a hodiny (4:07). Výraznější stíny v rozích.
+- **Dech:** venku je mráz, takže je vidět dech. Po běhu dýcháš rychleji.
 - **Programování na gauči:** píšeš rovnou kód, každá klávesa přidá celé slovo, bez čekání.
 - **Barvy:** tlumenější hnědé, šedé a špinavě žluté. Každá lekačka se stane jen jednou za hru, i po načtení.
 - **Plynulost:** měsíc už nepřekresluje stíny od věcí uvnitř domu a zvuk i příšera se připraví při načítání.

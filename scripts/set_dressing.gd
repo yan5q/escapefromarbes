@@ -995,6 +995,7 @@ func _dress_desks(n: Node) -> void:
 		var root := Node3D.new()
 		root.name = "DeskProps"
 		dn.add_child(root)
+		OfficeDetail.desk(root, along, across, Vector2(hw, hd), top_y, layer, str(dn.get_path()))
 		if rng.randf() < 0.6:
 			_monitor(root, along * rng.randf_range(-hw * 0.3, hw * 0.3) - across * hd * 0.45 + Vector3(0, top_y, 0),
 				atan2(across.x, across.z), layer, rng)
@@ -1403,8 +1404,21 @@ func _dust_motes() -> void:
 	add_child(_dust)
 
 
+## Ceilings have no colliders, so a ray up is not enough to tell.
+func _indoors(at: Vector3) -> bool:
+	for floor_node in _level.get_children():
+		if not String(floor_node.name).begins_with("Floor_"):
+			continue
+		for room in floor_node.get_children():
+			if room.has_meta("rect") and not str(room.get_meta("mat_id", "")) in ["courtyard_exterior", "roof"] \
+					and (room.get_meta("rect") as Rect2).has_point(Vector2(at.x, at.z)) \
+					and at.y > float(room.get_meta("floor_y")) - 2.0 and at.y < float(room.get_meta("ceiling_y")):
+				return true
+	return false
+
+
 func _breath() -> void:
-	## Visible breath when the player is outside (nothing overhead).
+	## Visible breath when the player is outside: it is freezing.
 	if _player == null:
 		return
 	var cam := _player.get_node_or_null("Head/Camera3D") as Node3D
@@ -1412,33 +1426,34 @@ func _breath() -> void:
 		return
 	var b := GPUParticles3D.new()
 	b.name = "Breath"
-	b.amount = 14
-	b.lifetime = 1.6
+	b.amount = 30
+	b.lifetime = 1.7
 	b.one_shot = true
 	b.emitting = false
-	b.explosiveness = 0.6
+	b.explosiveness = 0.55
 	b.local_coords = false
-	b.position = Vector3(0, -0.16, -0.5)
+	b.position = Vector3(0, -0.2, -0.45)
 	var pm := ParticleProcessMaterial.new()
 	pm.direction = Vector3(0, 0.1, -1)
-	pm.spread = 18.0
-	pm.initial_velocity_min = 0.25
-	pm.initial_velocity_max = 0.45
-	pm.gravity = Vector3(0, 0.06, 0)
+	pm.spread = 22.0
+	pm.initial_velocity_min = 0.35
+	pm.initial_velocity_max = 0.7
+	pm.inherit_velocity_ratio = 0.85   # or you walk straight through your own breath
+	pm.gravity = Vector3(0, 0.22, 0)
 	pm.damping_min = 0.3
 	pm.damping_max = 0.5
-	pm.scale_min = 0.18
-	pm.scale_max = 0.26
+	pm.scale_min = 0.12
+	pm.scale_max = 0.3
 	var sc := Curve.new()
-	sc.add_point(Vector2(0, 0.4))
-	sc.add_point(Vector2(1, 1.4))
+	sc.add_point(Vector2(0, 0.3))
+	sc.add_point(Vector2(1, 2.0))
 	var sct := CurveTexture.new()
 	sct.curve = sc
 	pm.scale_curve = sct
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.85, 0.88, 0.95, 0.0))
 	grad.set_color(1, Color(0.85, 0.88, 0.95, 0.0))
-	grad.add_point(0.15, Color(0.85, 0.88, 0.95, 0.07))
+	grad.add_point(0.15, Color(0.85, 0.88, 0.95, 0.13))
 	var gt := GradientTexture1D.new()
 	gt.gradient = grad
 	pm.color_ramp = gt
@@ -1452,14 +1467,17 @@ func _breath() -> void:
 	timer.wait_time = 3.4
 	timer.autostart = true
 	add_child(timer)
+	var winded := [0.0]   # 0..1, builds while you run
 	timer.timeout.connect(func ():
 		if not is_instance_valid(b) or not is_instance_valid(_player):
 			return
 		var space := get_world_3d().direct_space_state
 		var from := _player.global_position + Vector3(0, 1.8, 0)
 		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3(0, 30, 0))
-		if space.intersect_ray(q).is_empty():
+		if space.intersect_ray(q).is_empty() and not _indoors(from):
 			b.restart()
+		winded[0] = move_toward(winded[0], 1.0 if _player.get("_sprinting") else 0.0, 0.34)
+		timer.start(lerpf(3.4, 1.75, winded[0]))   # breathing harder after a run
 	)
 
 

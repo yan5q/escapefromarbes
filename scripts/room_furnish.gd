@@ -761,6 +761,8 @@ static func trim(ctx: Dictionary, room: Node3D) -> void:
 			"doors": _door_rects(rect, openings, 0.9), "windows": _window_rects(rect, openings)}
 		for i in n:
 			_picture(st, mat_id == "corridor")
+		if mat_id == "generic_room":
+			OfficeDetail.room(st, room)
 	if mat_id == "generic_room" or mat_id == "kitchen":
 		for side in openings:
 			for op in openings[side]:
@@ -848,6 +850,7 @@ static func _picture(st: Dictionary, small: bool) -> void:
 				bad = true
 		if bad:
 			continue
+		st["windows"].append(probe)   # nothing else goes here
 		var wp := _wall_point(rect, side, along, 0.025)
 		var y := float(st["fy"]) + rng.randf_range(1.45, 1.7)
 		var yaw := 0.0

@@ -1350,6 +1350,7 @@ func _update_boss_ai(delta: float) -> void:
 					_cinematic_look(_mr_t.global_position + Vector3(0.0, 1.0, 0.0), 0.4)
 		"windup":
 			_boss_ai_timer -= delta
+			_mr_t.call("steer", _player.global_position - _mr_t.global_position, delta)
 			if _boss_ai_timer <= 0.0:
 				_start_boss_lunge()
 		"lunge":
@@ -1357,6 +1358,7 @@ func _update_boss_ai(delta: float) -> void:
 			_step_boss_lunge(delta)
 			if _boss_ai_timer <= 0.0 or _distance_to_mr_t() < 0.55:
 				_boss_ai = "recover"
+				_mr_t.call("play_locomotion", 0.0)
 				_boss_ai_timer = 0.55
 				_boss_lunge_cd = BOSS_LUNGE_CD_P2 if _boss_phase < 3 else BOSS_LUNGE_CD_P3
 				if _boss_phase >= 3:
@@ -1455,8 +1457,7 @@ func _chase_mr_t(delta: float, speed: float = BOSS_SPEED_P1) -> void:
 	dir /= dist
 	var step := minf(speed * delta, dist - 0.3)
 	_mr_t.global_position = from + dir * step
-	if _mr_t.has_method("face_direction"):
-		_mr_t.call("face_direction", dir)
+	_mr_t.call("steer", dir, delta)
 	if _mr_t.has_method("play_locomotion"):
 		_mr_t.call("play_locomotion", speed)
 

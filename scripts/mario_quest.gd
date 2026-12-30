@@ -45,6 +45,7 @@ const MUSIC_DB := -5.0
 const MUSIC_NEAR := 10.0    # metres past the office walls where it still leaks out
 var _party_t := 0.0
 var _following := false
+var _pace := 0.0   # m/s, eased
 var _trail: Array[Vector3] = []
 
 
@@ -605,6 +606,7 @@ func _show_shot(layer: CanvasLayer, img: Image) -> void:
 
 func _start_following(player: Node3D) -> void:
 	_following = true
+	_pace = 0.0
 	_trail.clear()
 	_trail.append(player.global_position)
 	npc.call("set_idle_mode", "none")
@@ -624,10 +626,13 @@ func _follow_tick(delta: float, player: Node3D) -> void:
 	if pp.distance_to(_trail[_trail.size() - 1]) > CRUMB:
 		_trail.append(pp)
 	var pos := npc.global_position
-	var close := pos.distance_to(pp) < FOLLOW_GAP and absf(pos.y - pp.y) < 1.2
+	# Once he stops he waits for a real gap, so he doesn't stutter at your heels.
+	var gap := FOLLOW_GAP + (0.7 if _pace == 0.0 else 0.0)
+	var close := pos.distance_to(pp) < gap and absf(pos.y - pp.y) < 1.2
 	if close or _trail.size() < 2:
+		_pace = 0.0
 		npc.call("play_locomotion", 0.0)
-		npc.call("face_toward", pp)
+		npc.call("steer", pp - pos, delta)
 		# Idle next to you: E talks to him again.
 		if npc.has_method("set_interactable"):
 			npc.call("set_interactable", true)
@@ -635,7 +640,8 @@ func _follow_tick(delta: float, player: Node3D) -> void:
 	if npc.has_method("set_interactable"):
 		npc.call("set_interactable", false)
 	# Hurry when he's fallen behind.
-	var speed := 5.2 if _trail.size() > 18 else 2.9
+	_pace = move_toward(_pace, 5.2 if _trail.size() > 18 else (3.9 if _trail.size() > 10 else 2.6), 7.0 * delta)
+	var speed := _pace
 	var step_len := speed * delta
 	while step_len > 0.0 and _trail.size() > 1:
 		var target := _trail[0]
@@ -651,8 +657,7 @@ func _follow_tick(delta: float, player: Node3D) -> void:
 	var dir := pos - npc.global_position
 	npc.global_position = pos
 	npc.call("play_locomotion", speed)
-	if Vector2(dir.x, dir.z).length() > 0.001:
-		npc.call("face_direction", dir)
+	npc.call("steer", dir, delta)
 
 
 func _to_office() -> void:

@@ -7,7 +7,7 @@ class_name PlayerController
 @export var walk_speed: float = 2.4
 @export var sprint_speed: float = 3.6
 @export var crouch_speed: float = 0.9
-@export var acceleration: float = 10.0
+@export var acceleration: float = 8.0
 @export var mouse_sensitivity: float = 0.0022
 @export var pitch_limit: float = 1.4
 @export var standing_height: float = 1.7
@@ -15,7 +15,6 @@ class_name PlayerController
 @export var crouch_transition: float = 8.0
 @export var bob_enabled: bool = true
 @export var bob_amount: float = 0.025
-@export var bob_frequency: float = 8.0
 @export var interact_range: float = 2.4
 @export var gravity: float = 18.0
 @export var max_step_height: float = 0.45
@@ -36,8 +35,14 @@ class_name PlayerController
 @onready var flashlight: SpotLight3D = $Head/Camera3D/Flashlight
 
 var _pitch: float = 0.0
-var _bob_time: float = 0.0
-var _step_dist: float = 0.4
+var _stride: float = 0.6       # steps walked; a foot lands on every whole number
+var _bob_blend: float = 0.0    # 0 standing .. 1 walking, eased so the head never snaps
+var _sprinting: bool = false
+# The camera is drawn between physics ticks, or it judders on 120 Hz screens.
+var _tick_from: Vector3 = Vector3.ZERO
+var _tick_to: Vector3 = Vector3.INF
+var _ledge: Vector3 = Vector3.ZERO   # what is left of a step up / down to glide over
+var _focused: bool = false
 var _target_height: float = standing_height
 var _base_camera_y: float = 0.0
 var _is_crouching: bool = false
@@ -106,6 +111,7 @@ func punch_fov(delta_fov: float = 8.0, duration: float = 0.22) -> void:
 	camera.fov = _base_fov + delta_fov
 	_fov_tween = create_tween()
 	_fov_tween.tween_property(camera, "fov", _base_fov, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_fov_tween.tween_callback(func (): _fov_punch = 0.0)
 
 
 func set_base_fov(fov: float) -> void:
@@ -128,6 +134,7 @@ func reset_camera_fx() -> void:
 	_look_locked = false
 	_bob_mul = 1.0
 	_stair_vertigo = 0.0
+	_focused = false
 	if _fov_tween:
 		_fov_tween.kill()
 		_fov_tween = null
@@ -212,12 +219,14 @@ func zoom_to(at: Vector3, half: float, duration: float) -> void:
 
 func focus_release() -> void:
 	_tween_focus(_base_fov, 0.0, 0.5)
+	_focused = false
 
 
 func _tween_focus(fov: float, light: float, duration: float) -> void:
 	if _fov_tween:
 		_fov_tween.kill()
 	_fov_punch = 0.0
+	_focused = true
 	_fov_tween = create_tween()
 	_fov_tween.tween_property(camera, "fov", fov, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	if _face_light:
@@ -250,7 +259,7 @@ func tween_eye_height(target_y: float, duration: float = 0.8) -> void:
 	if _eye_tween:
 		_eye_tween.kill()
 	_look_locked = true
-	var start := head.position.y
+	var start := _base_camera_y
 	var apply := func (y: float):
 		_base_camera_y = y
 		head.position.y = y
@@ -413,6 +422,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_interact()
 
 func _physics_process(delta: float) -> void:
+	_tick_from = global_position
+	var grounded := is_on_floor()
+	_sprinting = false
+	_move(delta)
+	var moved := global_position - _tick_from
+	if grounded and absf(moved.y) > 0.07 and moved.length() < 1.0:
+		_ledge -= moved
+		_tick_from = global_position
+	_tick_to = global_position
+
+
+func _move(delta: float) -> void:
 	if _respawn_lock > 0.0:
 		_respawn_lock -= delta
 		velocity = Vector3.ZERO
@@ -466,22 +487,22 @@ func _physics_process(delta: float) -> void:
 	var speed := walk_speed
 	if _is_crouching:
 		speed = crouch_speed
-	elif Input.is_action_pressed("sprint"):
+	elif Input.is_action_pressed("sprint") and wish != Vector3.ZERO:
+		_sprinting = true
 		speed = sprint_speed
 
-	var target_vel := wish * speed
-	velocity.x = move_toward(velocity.x, target_vel.x, acceleration * delta * maxf(speed, 1.0))
-	velocity.z = move_toward(velocity.z, target_vel.z, acceleration * delta * maxf(speed, 1.0))
+	var flat := Vector2(velocity.x, velocity.z).move_toward(Vector2(wish.x, wish.z) * speed, acceleration * delta * maxf(speed, 1.0))
+	velocity.x = flat.x
+	velocity.z = flat.y
 
 	if wish.length() > 0.1:
 		_try_step_up(wish)
 
 	move_and_slide()
 
-	_update_camera_bob(delta, wish.length() > 0.1 and is_on_floor())
-
 
 func _process(delta: float) -> void:
+	_update_head(delta)
 	_update_camera_shake(delta)
 	_update_stair_vertigo(delta)
 	_update_flashlight_sway(delta)
@@ -493,13 +514,14 @@ func _update_stair_vertigo(delta: float) -> void:
 		want = 1.0
 	_stair_vertigo = move_toward(_stair_vertigo, want, delta * 1.8)
 	if _stair_vertigo > 0.01:
-		var roll := deg_to_rad(3.5) * _stair_vertigo * signf(sin(Time.get_ticks_msec() * 0.001))
+		var roll := deg_to_rad(3.5) * _stair_vertigo * sin(Time.get_ticks_msec() * 0.001)
 		if camera and absf(_view_roll) < 0.01:
 			camera.rotation.z = roll
-		if camera and absf(_fov_punch) < 0.01:
-			camera.fov = lerpf(camera.fov, _base_fov + 6.0 * _stair_vertigo, 1.0 - exp(-6.0 * delta))
 	elif camera and absf(_view_roll) < 0.01 and absf(_fov_punch) < 0.01:
 		camera.rotation.z = move_toward(camera.rotation.z, 0.0, delta * 4.0)
+	# Wider on the stairs and when running; tweens (punch, dialogue zoom) go first.
+	if camera and not _focused and (_fov_tween == null or not _fov_tween.is_running()):
+		camera.fov = lerpf(camera.fov, _base_fov + 6.0 * _stair_vertigo + (4.0 if _sprinting else 0.0), 1.0 - exp(-6.0 * delta))
 
 
 func _update_flashlight_sway(delta: float) -> void:
@@ -507,7 +529,7 @@ func _update_flashlight_sway(delta: float) -> void:
 		return
 	if flashlight.has_method("set_sway"):
 		var moving := horizontal_speed() > 0.15 and not _story_locked
-		flashlight.call("set_sway", moving, delta, _bob_time)
+		flashlight.call("set_sway", moving, delta, _stride * 3.5)
 
 
 func _update_camera_shake(delta: float) -> void:
@@ -569,34 +591,34 @@ func _try_step_up(dir: Vector3) -> void:
 	velocity.y = 0.0
 
 func _handle_crouch(delta: float) -> void:
-	_is_crouching = Input.is_action_pressed("crouch")
-	_target_height = crouch_height if _is_crouching else standing_height
 	var current := _get_capsule_height()
+	# Under something low you stay down until there is room to stand.
+	_is_crouching = Input.is_action_pressed("crouch") or (current < standing_height - 0.01
+		and test_move(global_transform, Vector3.UP * (standing_height - current)))
+	_target_height = crouch_height if _is_crouching else standing_height
 	var next := move_toward(current, _target_height, crouch_transition * delta)
 	_apply_capsule_height(next)
-	_base_camera_y = next * 0.92
 
-func _update_camera_bob(delta: float, moving: bool) -> void:
-	var bob_offset := 0.0
-	if bob_enabled and moving:
-		_bob_time += delta * bob_frequency * _bob_mul * (sprint_speed / walk_speed if Input.is_action_pressed("sprint") and not _is_crouching else 1.0)
-		bob_offset = sin(_bob_time) * bob_amount * _bob_mul
-		if _bob_time > TAU:
-			_bob_time = fmod(_bob_time, TAU)
-		# Steps by distance travelled, not by bob phase: a natural stride
-		# (longer when sprinting, short when crouching).
-		var stride := 1.05
-		if _is_crouching:
-			stride = 0.55
-		elif Input.is_action_pressed("sprint"):
-			stride = 1.35
-		_step_dist += horizontal_speed() * delta
-		if _step_dist >= stride:
-			_step_dist = 0.0
+## Eye height, bob and footsteps, every drawn frame.
+func _update_head(delta: float) -> void:
+	var speed := horizontal_speed() if not _story_locked and is_on_floor() else 0.0
+	if not _story_locked and (_eye_tween == null or not _eye_tween.is_running()):
+		_base_camera_y = lerpf(_base_camera_y, _target_height * 0.92, 1.0 - exp(-11.0 * delta))
+	if speed > 0.3:
+		var before := floorf(_stride)
+		_stride += speed * delta / (0.55 if _is_crouching else (1.35 if _sprinting else 1.05))
+		if floorf(_stride) > before:
 			_play_footstep(_surface_underfoot())
-	else:
-		_bob_time = 0.0
-	head.position.y = _base_camera_y + bob_offset
+	_bob_blend = lerpf(_bob_blend, clampf(speed / walk_speed, 0.0, 1.3), 1.0 - exp(-9.0 * delta))
+	var amount := bob_amount * _bob_blend * _bob_mul if bob_enabled else 0.0
+	_ledge *= exp(-13.0 * delta)
+	var behind := _ledge
+	if global_position == _tick_to:   # not when something else just moved the player
+		behind += (_tick_from - _tick_to) * (1.0 - Engine.get_physics_interpolation_fraction())
+	# Lowest when the foot lands; sways to a new side on every step.
+	head.position = Vector3(sin(_stride * PI) * amount * 0.6, _base_camera_y - cos(_stride * TAU) * amount, 0.0) \
+		+ global_basis.inverse() * behind
+
 
 func _try_interact() -> void:
 	# Prefer smoking with E when cigs are selected in the courtyard.
@@ -619,7 +641,7 @@ func _play_footstep(surface_material_id: String) -> void:
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
 		ga.call("footstep", surface_material_id,
-			Input.is_action_pressed("sprint") and not _is_crouching, _is_crouching)
+			_sprinting, _is_crouching)
 
 func _surface_underfoot() -> String:
 	var space := get_world_3d().direct_space_state

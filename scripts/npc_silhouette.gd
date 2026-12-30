@@ -179,11 +179,13 @@ func play_locomotion(speed: float) -> void:
 	if _crumpled:
 		return
 	var next := "idle"
-	if speed > 3.2:
+	if speed > 2.2:
 		next = "run"
 	elif speed > 0.15:
 		next = "walk"
 	if next == _locomotion and _anim and _anim.is_playing():
+		if _react_busy <= 0.0:
+			_match_stride(speed)
 		return
 	_locomotion = next
 	_react_busy = 0.0
@@ -297,6 +299,12 @@ func face_direction(dir: Vector3) -> void:
 	dir = dir.normalized()
 	# Models face +Z; yaw so +Z aligns with movement/look.
 	rotation.y = atan2(dir.x, dir.z)
+
+
+## Turn towards `dir` over a few frames, for anyone on the move.
+func steer(dir: Vector3, delta: float) -> void:
+	if Vector2(dir.x, dir.z).length_squared() > 0.000001:
+		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-9.0 * delta))
 
 
 func face_toward(world_pos: Vector3) -> void:

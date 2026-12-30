@@ -63,7 +63,7 @@ func _build_environment() -> void:
 	env.ssao_intensity = 2.4
 	env.ssao_power = 1.6
 	env.ssao_detail = 0.6
-	env.ssao_light_affect = 0.15
+	env.ssao_light_affect = 0.45   # lamps are nearly all the light there is indoors
 	env.ssil_enabled = true
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 1.6

@@ -127,10 +127,9 @@ func _spine(y: float) -> Dictionary:
 func _x_ring(side: float, x: float, r: float, flat := 1.0) -> Dictionary:
 	var s := ".L" if side > 0.0 else ".R"
 	var w := {"UpperArm" + s: 1.0}
-	if x < 0.13:
-		w = {"Chest": 1.0}
-	elif x < 0.18:
-		w = {"Chest": 0.5, "UpperArm" + s: 0.5}
+	if x < 0.24:   # a soft shoulder: one hard joint folds up into a point
+		var t := smoothstep(0.09, 0.24, x)
+		w = {"Chest": 1.0 - t, "UpperArm" + s: t}
 	elif x > 0.7:
 		w = {"Middle2" + s: 1.0} if _bind.has("Middle2" + s) else {"Wrist" + s: 1.0}
 	elif x > 0.565:
@@ -145,7 +144,7 @@ func _x_ring(side: float, x: float, r: float, flat := 1.0) -> Dictionary:
 
 func _arm(side: float, sleeve: float, width: float) -> void:
 	var cloth := []
-	for k in [[0.1, 0.028], [0.15, 0.045], [0.2, 0.054], [0.26, 0.055], [0.334, 0.05], [0.44, 0.048], [0.56, 0.042]]:
+	for k in [[0.1, 0.028], [0.14, 0.041], [0.17, 0.048], [0.2, 0.052], [0.26, 0.055], [0.334, 0.05], [0.44, 0.048], [0.56, 0.042]]:
 		if float(k[0]) < sleeve - 0.02:
 			cloth.append(_x_ring(side, k[0], float(k[1]) * width))
 	cloth.append(_x_ring(side, sleeve, 0.043 if sleeve > 0.5 else 0.058))
@@ -153,7 +152,9 @@ func _arm(side: float, sleeve: float, width: float) -> void:
 	# Bare arm from inside the sleeve, then a mitten hand with a thumb.
 	var skin := []
 	for k in [[0.18, 0.046, 1.0], [0.3, 0.043, 1.0], [0.4, 0.042, 1.0], [0.56, 0.029, 1.0]]:
-		if float(k[0]) > sleeve - 0.12:
+		if skin.is_empty() and float(k[0]) > sleeve:   # starts just inside the cuff
+			skin.append(_x_ring(side, sleeve - 0.03, 0.04 if sleeve < 0.5 else 0.03))
+		if float(k[0]) > sleeve:
 			skin.append(_x_ring(side, k[0], k[1], k[2]))
 	_tube(skin, OCT, R_SKIN, false)
 	var hand := []

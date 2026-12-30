@@ -153,7 +153,7 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 	var d := height / (CROWN_Y - NECK_Y) * float(cfg.get("head_scale", 1.0))
 	var center := (lo + hi) * 0.5
 	var head_root := Transform3D(Basis.from_scale(Vector3.ONE * d),
-		Vector3(center.x, lo.y - (NECK_Y + 0.33) * d, center.z))
+		Vector3(center.x, lo.y - (NECK_Y + 0.55) * d, center.z))
 	# Pack bodies end in a neck ring: stand the head's own ring on it.
 	var bind := skel.get_bone_global_rest(bone).affine_inverse()
 	var face_mesh: Mesh = _head_mesh() if neck == Vector3.ZERO else load(LOOK_DIR + "head_pack.res")
