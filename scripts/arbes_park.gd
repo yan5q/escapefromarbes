@@ -85,9 +85,11 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 		_block(p, foot_y, q, 0.0, Vector3(0.45, 0.85, 0.45), Color(0.08, 0.09, 0.08), 0.15)
 		solid.call(q, Vector3(0.45, 1.0, 0.45), 0.0)
 	# Low black railing along the streets, open where a path comes in.
+	var cut := ArbesStreets.Cutout.new()
 	for i in EDGE.size():
-		_railing(p, foot_y, body, EDGE[i], EDGE[(i + 1) % EDGE.size()])
+		_railing(cut, foot_y, body, EDGE[i], EDGE[(i + 1) % EDGE.size()])
 	ArbesStreets._place(root, "Park", p.st.commit(), foot_y, 0.1, layers)
+	cut.place(root, "ParkRailing", layers)
 
 	var name_plate := ArbesStreets._label(root, "JAKUB ARBES\n1840 — 1914", Vector3.ZERO, 40, Color(0.2, 0.17, 0.13), layers)
 	name_plate.transform = Transform3D(Basis(Vector3.UP, atan2(face.x, face.y)),
@@ -114,6 +116,7 @@ static func _flat(p: ArbesStreets.Paint, col: Color, pts: Array, y: float) -> vo
 
 
 static func _circle(at: Vector2, r: float, n := 32) -> Array:
+	n = mini(n, 16)
 	var out: Array = []
 	for i in n:
 		out.append(at + Vector2.from_angle(TAU * i / n) * r)
@@ -155,6 +158,7 @@ static func _ground(p: ArbesStreets.Paint, foot_y: float) -> void:
 
 ## A turned stone piece: rings of [radius, height] joined by facets.
 static func _turned(p: ArbesStreets.Paint, col: Color, at: Vector3, profile: Array, n := 24) -> void:
+	n = mini(n, 8)   # PS1: round things are a handful of flat sides
 	for k in profile.size() - 1:
 		var lo: Vector2 = profile[k]
 		var hi: Vector2 = profile[k + 1]
@@ -252,16 +256,14 @@ static func _lamp(p: ArbesStreets.Paint, root: Node3D, foot_y: float, at: Vector
 	root.add_child(l)
 
 
-static func _railing(p: ArbesStreets.Paint, foot_y: float, body: StaticBody3D, a: Vector2, b: Vector2) -> void:
-	var iron := Color(0.07, 0.08, 0.08)
+static func _railing(cut: ArbesStreets.Cutout, foot_y: float, body: StaticBody3D, a: Vector2, b: Vector2) -> void:
 	var n := int(a.distance_to(b) / 2.5)
 	var step := (b - a) / n
 	for i in n:
 		var m := a + step * (i + 0.5)
 		if _near_path(m) or _near_path(a + step * i) or _near_path(a + step * (i + 1)):
 			continue
-		for y in [0.35, 0.8]:
-			_block(p, foot_y, m, step.angle(), Vector3(step.length(), 0.04, 0.03), iron, y)
-		for k in 5:
-			_block(p, foot_y, a + step * (i + k / 5.0), step.angle(), Vector3(0.025, 0.84, 0.025), iron, 0.0)
+		var s0 := a + step * i
+		var s1 := a + step * (i + 1)
+		cut.run(ArbesStreets.Cutout.PARK, Vector3(s0.x, foot_y, s0.y), Vector3(s1.x, foot_y, s1.y), 0.9)
 		ArbesStreets._shape(body, Vector3(step.length(), 0.9, 0.08), Transform3D(Basis(Vector3.UP, -step.angle()), Vector3(m.x, foot_y + 0.45, m.y)))
