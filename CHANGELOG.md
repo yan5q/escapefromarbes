@@ -1,5 +1,11 @@
 # Co je nového
 
+## 30. 12. 2026: Éčko u dveří
+
+- **Hint u dveří:** když míříš na dveře, pod kurzorem je „E open“ / „E close“, u kanclu „E jam the screwdriver in“ a „E kick“. Po vykopnutí kanclu hint u dveří zmizí. Žebřík na střechu a Mario na zábradlí ho mají pořád.
+- **Předměty bez hotbaru:** šroubovák, klíče, cigarety i plechovka pro Patrika se na E použijí samy, stačí je mít u sebe.
+- Na dvoře E při míření na dveře otevře dveře, místo aby sis zapálil.
+
 ## 30. 12. 2026: Opravy
 
 - **Šroubovák:** Patrik jde oslovit, ať míříš na kteroukoli část těla, a dá ti šroubovák i bez zastávky v ThinkHome. Na dveře kanceláře ho stačí mít u sebe, nemusí být vybraný.

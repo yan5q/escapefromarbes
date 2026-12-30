@@ -114,6 +114,14 @@ func lodge_screwdriver() -> void:
 	locked_message = "screwdriver is in. kick it."
 
 
+## "E  open" under the crosshair. The story decides how long doors explain themselves.
+func interact_hint() -> String:
+	var story := get_tree().get_first_node_in_group("story_director")
+	if story != null and story.has_method("door_hint"):
+		return str(story.call("door_hint", self))
+	return "close" if _open else "open"
+
+
 func interact(player: Node = null) -> void:
 	var story := get_tree().get_first_node_in_group("story_director")
 	if story != null and story.has_method("on_door_interact"):

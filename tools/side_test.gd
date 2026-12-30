@@ -99,10 +99,9 @@ func _run() -> void:
 	await _frames(5)
 
 	# Patrik
-	story.on_npc_interact("patrik", story._patrik, story._player)
-	_check(story._quests.state("patrik") == "active", "patrik needs the can selected")
-	var items: Array = story._inv.get_items()
-	story._inv.select_slot(items.find("energy"))
+	# The can doesn't have to be the selected item.
+	story._inv.select_slot(story._inv.get_items().find(""))
+	_check(story._inv.get_selected_id() != "energy", "can not in hand")
 	story.on_npc_interact("patrik", story._patrik, story._player)
 	await _advance_until(story, func(): return story._quests.state("patrik") == "done")
 	_check(story._quests.state("patrik") == "done" and not story._inv.has_item("energy"), "patrik awake")
