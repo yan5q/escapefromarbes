@@ -59,11 +59,12 @@ func _make_car(lane: int, foot_y: float, layers: int) -> Dictionary:
 	hum.stream = _engine_sound()
 	hum.unit_size = 5.0
 	hum.max_distance = 55.0
-	hum.volume_db = -4.0
+	hum.volume_db = -16.0
 	node.add_child(hum)
 	var horn := AudioStreamPlayer3D.new()
 	horn.stream = _horn_sound()
 	horn.unit_size = 14.0
+	horn.volume_db = -9.0
 	horn.max_distance = 90.0
 	node.add_child(horn)
 	return {"node": node, "body": body, "hum": hum, "horn": horn, "lane": lane, "s": -1.0, "honked": false}

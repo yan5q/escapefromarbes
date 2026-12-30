@@ -49,11 +49,11 @@ func _run() -> void:
 	await _wait(60)
 
 	var ql = get_first_node_in_group("quest_log")
-	ql._refresh()
-	ql.visible = true
+	var pm = get_first_node_in_group("pause_menu")
+	pm.pause(pm._tab_index("journal"))
 	await _wait(10)
 	await _snap("journal")
-	ql.visible = false
+	pm.resume()
 
 	var map = get_first_node_in_group("building_map")
 	map.visible = true

@@ -11,7 +11,13 @@ signal changed
 const SIDE_TOTAL := 4   # all four break the loop (docs/STORY.md)
 ## Quests that don't count toward the four (Mario's roof pics).
 const OPTIONAL := ["mario"]
-const C_DONE := Color(0.5, 0.48, 0.45)
+## Ink on the notebook's paper (the page itself is drawn by the pause menu).
+const C_DONE := Color(0.47, 0.43, 0.36)
+const HAND := "res://assets/fonts/SpecialElite-Regular.ttf"
+const PAGE_W := 400.0
+const C_INK := Color(0.13, 0.13, 0.2)
+const C_PENCIL := Color(0.31, 0.29, 0.27)
+const C_PEN := Color(0.58, 0.1, 0.09)
 
 var chapter := 1
 var chapter_title := "The night shift"
@@ -21,7 +27,6 @@ var quests := {}
 ## Map marks the player has learned about: ["2:room_6b", ...]
 var marks: Array[String] = []
 
-var _root: Control
 var _list: VBoxContainer
 var _order := 0
 
@@ -30,7 +35,6 @@ func _ready() -> void:
 	layer = 60
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("quest_log")
-	_build()
 	visible = false
 
 
@@ -108,8 +112,6 @@ func from_dict(d: Dictionary) -> void:
 
 func _changed() -> void:
 	changed.emit()
-	if visible:
-		_refresh()
 
 
 func _toast(text: String) -> void:
@@ -120,42 +122,13 @@ func _toast(text: String) -> void:
 
 # --- Journal UI ------------------------------------------------------------------
 
-## The pause menu's Journal tab lays the journal out in its own container.
+## The pause menu's Notebook tab lays it out on its two pages.
 ## (J opens the pause menu on that tab; this layer never shows itself.)
-func render_into(box: VBoxContainer) -> void:
-	var own := _list
-	_list = box
-	_refresh()
-	_list = own
-
-
-func _build() -> void:
-	_root = Control.new()
-	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_root)
-	var wash := ColorRect.new()
-	wash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	wash.color = Color(0.02, 0.02, 0.03, 0.93)
-	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(wash)
-	_list = VBoxContainer.new()
-	_list.position = Vector2(96, 72)
-	_list.custom_minimum_size = Vector2(720, 0)
-	_list.add_theme_constant_override("separation", 0)
-	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_list)
-	var foot := HBoxContainer.new()
-	# Bottom right, clear of the hotbar (bottom left) and the FPS line.
-	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	foot.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	foot.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	foot.offset_right = -96
-	foot.offset_bottom = -48
-	foot.add_theme_constant_override("separation", 8)
-	foot.add_child(PixelUI.label("J", 2, PixelUI.C_ACCENT))
-	foot.add_child(PixelUI.label("close", 2, PixelUI.C_DIM))
-	_root.add_child(foot)
+func render_into(left: VBoxContainer, right: VBoxContainer) -> void:
+	_list = left
+	_write_now()
+	_list = right
+	_write_quests()
 
 
 func _gap(h: float) -> void:
@@ -164,34 +137,33 @@ func _gap(h: float) -> void:
 	_list.add_child(g)
 
 
-func _line(text: String, scale: int, col: Color, indent: float = 0.0) -> Label:
-	var l := PixelUI.label(text, scale, col)
+## A line written by hand on the page.
+func _line(text: String, size: int, col: Color, indent := 0.0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_theme_font_override("font", load(HAND))
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(720 - indent, 0)
-	if indent > 0.0:
-		var m := MarginContainer.new()
-		m.add_theme_constant_override("margin_left", int(indent))
-		m.add_child(l)
-		_list.add_child(m)
-	else:
-		_list.add_child(l)
+	l.custom_minimum_size = Vector2(PAGE_W - indent, 0)
+	var m := MarginContainer.new()
+	m.add_theme_constant_override("margin_left", int(indent))
+	m.add_child(l)
+	_list.add_child(m)
 	return l
 
 
-func _marker_row(text: String, col: Color, mark_col: Color) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	var pad := MarginContainer.new()
-	pad.add_theme_constant_override("margin_top", 10)
-	var mark := ColorRect.new()
-	mark.custom_minimum_size = Vector2(6, 6)
-	mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	mark.color = mark_col
-	pad.add_child(mark)
-	row.add_child(pad)
-	var l := PixelUI.label(text, 3, col)
-	row.add_child(l)
-	_list.add_child(row)
+## A note with a hand-drawn box in front, ticked and struck out when done.
+func _note(text: String, done: bool) -> void:
+	var l := _line(text, 23, C_DONE if done else C_INK, 32)
+	l.draw.connect(func ():
+		var pen := C_DONE if done else C_INK
+		l.draw_polyline(PackedVector2Array([Vector2(-31, 6), Vector2(-15, 5), Vector2(-14, 21), Vector2(-30, 22), Vector2(-31, 5)]), pen, 1.8, true)
+		if done:
+			l.draw_polyline(PackedVector2Array([Vector2(-28, 13), Vector2(-23, 19), Vector2(-9, 0)]), C_PEN, 2.6, true)
+			var w := l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x
+			l.draw_line(Vector2(-2, 15), Vector2(minf(w, l.size.x) + 5, 12), C_DONE, 1.8, true))
 
 
 func _sentence(text: String) -> String:
@@ -199,23 +171,31 @@ func _sentence(text: String) -> String:
 	return t.substr(0, 1).to_upper() + t.substr(1) if t != "" else t
 
 
-func _refresh() -> void:
+func _clear_page() -> void:
 	for c in _list.get_children():
 		c.queue_free()
-	_line("Chapter %d" % chapter, 2, PixelUI.C_DIM)
-	_gap(4)
-	_line(chapter_title, 5, PixelUI.C_TEXT)
-	_gap(36)
 
-	_line("Current", 2, PixelUI.C_DIM)
-	_gap(8)
-	_marker_row(_sentence(main_step) if main_step != "" else "Get home", PixelUI.C_TEXT, PixelUI.C_ACCENT)
-	_gap(36)
 
-	_line("Quests   %d / %d" % [done_count(), SIDE_TOTAL], 2, PixelUI.C_DIM)
-	_gap(8)
+func _write_now() -> void:
+	_clear_page()
+	_line("chapter %d" % chapter, 17, C_PENCIL)
+	_line(chapter_title, 32, C_INK)
+	_gap(30)
+	_line("now:", 20, C_PEN)
+	_gap(6)
+	var l := _line(_sentence(main_step) if main_step != "" else "Get home.", 26, C_INK)
+	l.draw.connect(func ():      # underlined twice, in red
+		var w := minf(l.get_theme_font("font").get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x, l.size.x)
+		l.draw_line(Vector2(0, l.size.y + 3), Vector2(w, l.size.y + 1), C_PEN, 2.0, true)
+		l.draw_line(Vector2(6, l.size.y + 7), Vector2(w * 0.8, l.size.y + 6), C_PEN, 1.6, true))
+
+
+func _write_quests() -> void:
+	_clear_page()
+	_line("things people want    %d / %d" % [done_count(), SIDE_TOTAL], 17, C_PENCIL)
+	_gap(16)
 	if quests.is_empty():
-		_line("Nothing yet. Somebody in this building always needs something.", 2, C_DONE)
+		_line("Nothing yet. Somebody in this building always needs something.", 20, C_DONE)
 		return
 	var ids := quests.keys()
 	# Active first (in the order they were picked up), finished below.
@@ -228,10 +208,10 @@ func _refresh() -> void:
 	for id in ids:
 		var q: Dictionary = quests[id]
 		var done: bool = q["state"] == "done"
-		_marker_row(str(q["title"]), C_DONE if done else PixelUI.C_TEXT,
-				Color(0, 0, 0, 0) if done else PixelUI.C_ACCENT)
-		var sub := "Done" if done else _sentence(str(q["step"]))
-		if str(q["giver"]) != "":
-			sub = str(q["giver"]) + "  —  " + sub
-		_line(sub, 2, C_DONE if done else PixelUI.C_DIM, 18)
-		_gap(18)
+		_note(str(q["title"]), done)
+		if not done:
+			var sub := _sentence(str(q["step"]))
+			if str(q["giver"]) != "":
+				sub = str(q["giver"]) + ": " + sub
+			_line(sub, 18, C_PENCIL, 32)
+		_gap(12)

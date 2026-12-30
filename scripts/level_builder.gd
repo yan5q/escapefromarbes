@@ -1824,8 +1824,7 @@ func _build_entrance_stair_lantern(parent: Node3D, room: Dictionary, openings: D
 	var d: float = room["depth"]
 	var rise: float = landing_y - floor_y
 	var bottom_landing: float = d * 0.58
-	var run_length: float = minf(d * 0.32, rise / tan(deg_to_rad(38.0)))
-	run_length = maxf(run_length, rise / tan(deg_to_rad(48.0)))
+	var run_length: float = _entrance_run(rise)
 	var z_stair_south: float = z + d - bottom_landing
 	var z_stair_north: float = z_stair_south - run_length
 	var x_center: float = x + w * 0.5
@@ -2654,89 +2653,67 @@ func _build_room_side(parent: Node3D, room: Dictionary, side: String, floor_y: f
 				room_id, tail_segs, tail_span, false)
 
 
+## Length on plan of the entrance flight: an ordinary house stair, about 32 degrees.
+func _entrance_run(rise: float) -> float:
+	return rise / tan(deg_to_rad(32.0))
+
+
 func _build_entrance_stairs(parent: Node3D, x: float, z: float, w: float, d: float,
 		floor_y: float, landing_y: float) -> void:
-	## Steep straight flight: south (street) → north (upper entrance landing).
-	## Thick raised side blocks run wall-to-wall; only the center is the walkway.
-	## Newel posts + ball finials at bottom/top (old Prague entrance).
+	## Straight flight from the street door up to the upper entrance landing:
+	## plain steps from wall to wall with an iron handrail on both sides.
 	## Uses the same stair textures as the main switchback stairwell.
 	var mat_tread := _get_material("stairs_tread")
 	var mat_landing := _get_material("stairs_landing")
-	var mat_side := _get_material("stairs")
+	var iron := _get_material("lantern_metal")
 	var rise: float = landing_y - floor_y
-	var bottom_landing: float = d * 0.58
-	var run_length: float = minf(d * 0.32, rise / tan(deg_to_rad(38.0)))  # ~38° — clearly steep
-	run_length = maxf(run_length, rise / tan(deg_to_rad(48.0)))            # but still walkable
-	var steps := 7
+	var run: float = _entrance_run(rise)
+	var steps := 10
 	var step_h: float = rise / float(steps)
-	var step_d: float = run_length / float(steps)
-	# Narrow center flight; leftover width becomes thick side blocks to each wall.
-	var stair_width: float = minf(w * 0.42, 2.2)
-	var side_w: float = (w - stair_width) * 0.5
+	var step_d: float = run / float(steps)
 	var x_center: float = x + w * 0.5
-	var x_left_block: float = x + side_w * 0.5
-	var x_right_block: float = x + w - side_w * 0.5
-	var z_stair_south: float = z + d - bottom_landing
-	var z_stair_north: float = z_stair_south - run_length
+	var z_south: float = z + d - d * 0.58
+	var z_north: float = z_south - run
 	# Carry the landing into upper_entrance so you can actually walk off the top.
 	var z_top_landing: float = z - 1.1
-	var cheek_h: float = 0.72
-	var rail_t: float = 0.12
 
 	for i in steps:
-		var t: float = float(i) + 0.5
-		var step_y: float = floor_y + step_h * t
-		var step_z: float = z_stair_south - step_d * t
-		_add_box(parent,
-			Vector3(x_center, step_y, step_z),
-			Vector3(stair_width, step_h, step_d), mat_tread, false, "stairs")
-		# Thick side blocks sit on the ground and rise with each tread (no air gap).
-		var tread_top: float = floor_y + step_h * float(i + 1)
-		var cheek_top: float = tread_top + cheek_h
-		var cheek_height: float = cheek_top - floor_y
-		var cheek_y: float = floor_y + cheek_height * 0.5
-		_add_box(parent,
-			Vector3(x_left_block, cheek_y, step_z),
-			Vector3(side_w, cheek_height, step_d * 1.02), mat_side, true, "stairs")
-		_add_box(parent,
-			Vector3(x_right_block, cheek_y, step_z),
-			Vector3(side_w, cheek_height, step_d * 1.02), mat_side, true, "stairs")
-		# Cap rail along the inner edge of each block (toward the walkway)
-		var rail_y: float = cheek_top + rail_t * 0.5
-		var rail_w: float = minf(0.22, side_w * 0.35)
-		_add_box(parent,
-			Vector3(x + side_w - rail_w * 0.5, rail_y, step_z),
-			Vector3(rail_w, rail_t, step_d * 1.02), mat_side, false, "stairs")
-		_add_box(parent,
-			Vector3(x + w - side_w + rail_w * 0.5, rail_y, step_z),
-			Vector3(rail_w, rail_t, step_d * 1.02), mat_side, false, "stairs")
-
-	_add_stair_ramp(parent,
-		x_center - stair_width * 0.5, x_center + stair_width * 0.5,
-		z_stair_south, floor_y,
-		z_stair_north, landing_y,
-		"stairs")
-
+		var top: float = floor_y + step_h * float(i + 1)
+		var step_z: float = z_south - step_d * (float(i) + 0.5)
+		_add_box(parent, Vector3(x_center, (floor_y + top) * 0.5, step_z),
+			Vector3(w, top - floor_y, step_d), mat_landing, false, "stairs")
+		# The tread overhangs its riser a little.
+		_add_box(parent, Vector3(x_center, top - 0.02, step_z + 0.02),
+			Vector3(w, 0.05, step_d + 0.04), mat_tread, false, "stairs")
+	_add_stair_ramp(parent, x, x + w, z_south, floor_y, z_north, landing_y, "stairs")
 	# Top landing bridging into upper_entrance (full width, corridor height)
-	var top_depth: float = z_stair_north - z_top_landing
-	_add_box(parent,
-		Vector3(x_center, landing_y - 0.05, (z_stair_north + z_top_landing) * 0.5),
-		Vector3(w * 0.98, 0.1, top_depth), mat_landing, true, "stairs")
+	_add_box(parent, Vector3(x_center, landing_y - 0.05, (z_north + z_top_landing) * 0.5),
+		Vector3(w * 0.98, 0.1, z_north - z_top_landing), mat_landing, true, "stairs")
 
-	# Newel posts + ball finials sit on the inner corners of the thick sides
-	var post_w: float = 0.28
-	var post_h: float = cheek_h + 0.4
-	var ball_r: float = 0.16
-	var x_left_post: float = x + side_w - post_w * 0.35
-	var x_right_post: float = x + w - side_w + post_w * 0.35
-	_add_newel_with_ball(parent, Vector3(x_left_post, floor_y, z_stair_south + 0.1),
-		post_w, post_h, ball_r, mat_side)
-	_add_newel_with_ball(parent, Vector3(x_right_post, floor_y, z_stair_south + 0.1),
-		post_w, post_h, ball_r, mat_side)
-	_add_newel_with_ball(parent, Vector3(x_left_post, landing_y, z_stair_north - 0.06),
-		post_w, post_h * 0.85, ball_r * 0.9, mat_side)
-	_add_newel_with_ball(parent, Vector3(x_right_post, landing_y, z_stair_north - 0.06),
-		post_w, post_h * 0.85, ball_r * 0.9, mat_side)
+	# Handrails: a round bar along each wall, level for a hand's width at the ends.
+	for side in [-1.0, 1.0]:
+		var rx: float = x_center + side * (w * 0.5 - 0.2)
+		var pts := [Vector3(rx, floor_y + 0.92, z_south + 0.35), Vector3(rx, floor_y + 0.92, z_south),
+			Vector3(rx, landing_y + 0.92, z_north), Vector3(rx, landing_y + 0.92, z_north - 0.35)]
+		for i in 3:
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var bar := MeshInstance3D.new()
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.026
+			cyl.bottom_radius = 0.026
+			cyl.height = a.distance_to(b) + 0.02
+			cyl.radial_segments = 8
+			cyl.rings = 1
+			bar.mesh = cyl
+			bar.material_override = iron
+			bar.position = (a + b) * 0.5
+			bar.rotation.x = atan2(b.z - a.z, b.y - a.y)
+			parent.add_child(bar)
+		for t in [0.05, 0.5, 0.95]:
+			var at: Vector3 = (pts[1] as Vector3).lerp(pts[2], t)
+			_add_box(parent, at + Vector3(side * 0.09, -0.05, 0.0), Vector3(0.18, 0.025, 0.03), iron, false, "stairs")
+
 
 func _build_outer_facade(parent: Node3D, side: String, x: float, z: float, w: float, d: float,
 		floor_y: float, wall_h: float, room_mat: Material, mat_id: String, room_id: String,
@@ -4343,11 +4320,9 @@ func _build_surrounding_city() -> void:
 	var ring := PackedVector2Array()
 	for q in odata.get("block", []):
 		ring.append(Vector2(float(q[0]), float(q[1])))
-	# The school's own yard and V Botanice lie at street level, not on this deck.
-	var kept := Geometry2D.clip_polygons(ring, ArbesStreets.SCHOOL_CORNER)
-	if not kept.is_empty():
-		ring = kept[0]
-	kept = Geometry2D.clip_polygons(ring, SchoolCourt.STREET_WING)
+	# Only the strip beside the house is this high: the school's court, the lane
+	# and the neighbours' gardens lie lower (BackYards, SchoolCourt).
+	var kept := Geometry2D.intersect_polygons(ring, BackYards.HIGH_GROUND)
 	if not kept.is_empty():
 		ring = kept[0]
 	if ring.size() >= 3:
@@ -4374,7 +4349,7 @@ func _build_surrounding_city() -> void:
 		ground.set_meta("no_batch", true)
 		ground.set_meta("exterior_lit", true)
 		parent.add_child(ground)
-	OsmCity.sprite_trees(parent, deck_top, SchoolCourt.trees(), LAYER_EXTERIOR)
+	OsmCity.sprite_trees(parent, foot_y + SchoolCourt.LEVEL, SchoolCourt.trees(), LAYER_EXTERIOR)
 	_build_front_steps(parent, foot_y)
 	StreetFacade.build(parent, _street_windows, floor_height, foot_y, -entrance_drop,
 		entrance_door_width, entrance_door_height, _make_copper_material())

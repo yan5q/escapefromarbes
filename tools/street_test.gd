@@ -81,7 +81,7 @@ func _run() -> void:
 		var w := ArbesStreets._school_frame(0.0) * Vector3(q.x, 0, q.y)
 		court.append(Vector2(w.x, w.z))
 	_check(await _follow(court), "round the school court")
-	_check(_player.global_position.y > -1.3 and _back_rooms_visible(), "up on the court, back of the house showing")
+	_check(_player.global_position.y < -2.3 and _back_rooms_visible(), "the court lies below the Arbes yard, back of the house showing")
 	_check(await _follow([Vector2(-33.4, 9.3), Vector2(-44.3, 24.9), Vector2(-47.2, 29.0), Vector2(-49.8, 30.1)]), "and out again")
 	_check(await _follow([Vector2(-48.0, 31.5),
 		Vector2(-41.6, 45.6), Vector2(-34.0, 49.0), Vector2(9.0, 49.8), Vector2(13.585, 51.0)]), "back to the house on foot")

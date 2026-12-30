@@ -475,12 +475,12 @@ func _advance_typewriter(delta: float) -> void:
 var _babble_n := 0
 
 
-## Undertale-style talking: a blip every other letter, pitched per speaker.
+## Undertale-style talking: a soft blip every third letter, pitched per speaker.
 func _babble(ch: String) -> void:
 	if ch == " " or ch in ".,?!;:—…-'\"()":
 		return
 	_babble_n += 1
-	if _babble_n % 2 != 0:
+	if _babble_n % 3 != 1:
 		return
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga and ga.has_method("blip"):

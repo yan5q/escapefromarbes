@@ -758,10 +758,7 @@ func try_use_selected_item(_player: Node) -> bool:
 
 
 func _in_courtyard() -> bool:
-	return (
-		_player_in_room(0, "courtyard") or _player_in_room(0, "courtyard_west")
-		or _player_in_room(0, "courtyard_spur") or _player_in_room(0, "courtyard_link")
-	)
+	return _player_in_room(0, "courtyard")
 
 
 func _finish_smoke() -> void:

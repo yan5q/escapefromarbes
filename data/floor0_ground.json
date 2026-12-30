@@ -67,33 +67,6 @@
       "note": "Open hall (was filamentor_east): from ground_lvl_corridor_vert north to ne_corridor / think wing and the filamentor door."
     },
     {
-      "id": "courtyard_spur",
-      "x": 0.0,
-      "z": -2.6,
-      "width": 9.23,
-      "depth": 11.115,
-      "material_id": "courtyard_exterior",
-      "note": "Open-air strip west of mmjvertex; extends north for a scenic overlook"
-    },
-    {
-      "id": "courtyard_west",
-      "x": 0.0,
-      "z": 8.515,
-      "width": 9.23,
-      "depth": 8.515,
-      "material_id": "courtyard_exterior",
-      "note": "Open-air strip west of thinkhome — continues the courtyard north"
-    },
-    {
-      "id": "courtyard_link",
-      "x": 0.0,
-      "z": 17.03,
-      "width": 6.37,
-      "depth": 1.56,
-      "material_id": "courtyard_exterior",
-      "note": "Joins west strip into main courtyard, north of kitchen"
-    },
-    {
       "id": "kitchen",
       "x": 0.0,
       "z": 18.59,
@@ -290,34 +263,6 @@
       "height": 2.9,
       "along_frac": 0.5,
       "note": "Large glass office double doors from think corridor"
-    },
-    {
-      "rooms": [
-        "courtyard_spur",
-        "courtyard_west"
-      ],
-      "type": "open"
-    },
-    {
-      "rooms": [
-        "courtyard_west",
-        "courtyard_link"
-      ],
-      "type": "open"
-    },
-    {
-      "rooms": [
-        "courtyard_west",
-        "courtyard"
-      ],
-      "type": "open"
-    },
-    {
-      "rooms": [
-        "courtyard_link",
-        "courtyard"
-      ],
-      "type": "open"
     },
     {
       "rooms": [

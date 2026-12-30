@@ -384,7 +384,7 @@ func _cine_process(delta: float) -> void:
 			var x := go_t * go_t * 0.75
 			_bus.position.x = 13.0 - x      # off to the left, along the front of the station
 			_bus_hum.pitch_scale = 0.5 + minf(go_t * 0.09, 0.35)
-			_bus_hum.volume_db = -6.0 - maxf(x - 9.0, 0.0) * 0.5
+			_bus_hum.volume_db = -27.0 + minf(go_t, 3.0) - maxf(x - 9.0, 0.0) * 0.5
 			_cam.position = STATION + Vector3(7.0 - _pt * 0.12, 1.75, 23.6)
 			look_at_p = STATION + Vector3(9.5 - minf(x, 18.0) * 0.5, 3.6, 8.0)
 			if _pt >= SHOT_BUS:
@@ -462,7 +462,7 @@ func _cross(delta: float) -> Vector3:
 			_car.visible = true
 			_car_hum.play()
 		_car.position = Vector3(x, 0.0, CAR_Z)
-		_car_hum.volume_db = clampf(2.0 - gap * 0.55, -45.0, 2.0)
+		_car_hum.volume_db = clampf(-14.0 - gap * 0.55, -50.0, -14.0)
 		_car_hum.pitch_scale = 1.5 if x > pos.x else 1.15
 		if _pt > CAR_AT - 1.25 and not _car.has_meta("honked"):
 			_car.set_meta("honked", true)
@@ -642,6 +642,7 @@ func _build_world() -> void:
 		_bus.rotation.y = PI
 		_bus_hum = AudioStreamPlayer.new()
 		_bus_hum.stream = Traffic._engine_sound()
+		_bus_hum.volume_db = -27.0
 		_world.add_child(_bus_hum)
 	else:
 		_tram_stop(s0)
@@ -775,7 +776,7 @@ func _near_miss_car(foot_y: float) -> void:
 	_world.add_child(_car_hum)
 	_car_horn = AudioStreamPlayer.new()
 	_car_horn.stream = Traffic._horn_sound()
-	_car_horn.volume_db = 2.0
+	_car_horn.volume_db = -12.0
 	_world.add_child(_car_horn)
 
 

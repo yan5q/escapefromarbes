@@ -14,11 +14,6 @@ const EAVES := 22.0
 const SCHOOL_TOP := 17.1       # eaves as drawn in _school, stretched to EAVES
 const DOOR_BAY := 2
 const GATE_BAY := 16
-## Everything on the V Botanice side of a line running inside the school walls.
-const SCHOOL_CORNER := [
-	Vector2(-70.28, -30.75), Vector2(-73.5, -40.3), Vector2(-61.5, -49.0), Vector2(-57.0, -44.0), Vector2(-17.2, -67.0),
-	Vector2(-22.0, -78.5), Vector2(-14.5, -83.0), Vector2(-10.0, -100.0), Vector2(-90.0, -100.0), Vector2(-90.0, -30.75),
-]
 const CAR_COLORS := [
 	Color(0.85, 0.85, 0.84), Color(0.55, 0.57, 0.6), Color(0.62, 0.07, 0.06), Color(0.08, 0.2, 0.48), Color(0.1, 0.1, 0.11),
 	Color(0.88, 0.62, 0.08), Color(0.1, 0.34, 0.2), Color(0.82, 0.32, 0.06), Color(0.3, 0.55, 0.72), Color(0.34, 0.07, 0.13),
@@ -132,6 +127,7 @@ static func build(parent: Node3D, foot_y: float, layers: int) -> void:
 	for n in root.get_children():
 		if n is Node3D and not str(n.name).begins_with("School") and not n is Traffic:
 			n.add_to_group("street_map")
+	BackYards.build(root, foot_y, layers)      # after the loop: always on, seen from the courtyard
 
 
 # --- Walkable ground ----------------------------------------------------------

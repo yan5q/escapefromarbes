@@ -1,11 +1,11 @@
 extends RefCounted
 class_name SchoolCourt
 
-## The court behind SSPŠ: through the gate on Preslova, up the sloping
+## The court behind SSPŠ: through the gate on Preslova, through the
 ## carriageway and out between the school's back wings. Plan points marked
 ## "school" are in the school front's frame (x along the front, z to Preslova).
 
-const LEVEL := 1.795                       # above the street: the block's inner ground
+const LEVEL := 0.15                        # just over the street; the Arbes yard is 1.6 m higher
 const PORTAL_L := 60.3                     # the carriageway's mouth in the back wall (school x)
 const PORTAL_R := 64.2
 const BACK_Z := -20.5
@@ -17,10 +17,8 @@ const EDGE := [
 const LOW_Z := -56.0                       # front of the low building opposite
 const GARDEN := Rect2(28.0, -47.5, 28.0, 21.4)      # x, z, size
 const LOOP := [Vector2(58.4, -24.0), Vector2(26.4, -24.2), Vector2(26.0, -49.4), Vector2(58.2, -49.2), Vector2(58.4, -24.0)]
+const DOOR_BAY := 8                        # window bay of the back door, counted from the gate
 const TREES := [Vector2(41.5, -38.5), Vector2(31.0, -44.5), Vector2(53.0, -31.0)]
-## The school's wing on Preslova, where the carriageway runs below the court's level.
-const STREET_WING := [Vector2(-60.0, 45.0), Vector2(-28.0, 20.0), Vector2(-32.1, 11.4), Vector2(-47.9, -29.6), Vector2(-60.0, -46.0),
-	Vector2(-85.0, -46.0), Vector2(-85.0, -20.0)]
 
 ## Walls of the school's footprint that this and the street front draw instead.
 static func replaces_wall(a: Vector3, b: Vector3) -> bool:
@@ -37,7 +35,8 @@ static func trees() -> Array:
 	var out: Array = []
 	for t in OsmCity.data().get("school_trees", []):
 		var q := back * Vector3(t[0], 0, t[1])
-		if not Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), PackedVector2Array(EDGE)):
+		var roofed := q.x > 20.5 and q.x < 53.5 and q.z < LOW_Z + 1.0 and q.z > LOW_Z - 23.5
+		if not roofed and not Geometry2D.is_point_in_polygon(Vector2(q.x, q.z), PackedVector2Array(EDGE)):
 			out.append(t)
 	for t: Vector2 in TREES:
 		var w := school * Vector3(t.x, 0, t.y)
@@ -122,29 +121,72 @@ static func _carriageway(st: SurfaceTool, holder: Node3D, body: StaticBody3D) ->
 	st.append_from(p.st.commit(), 0, Transform3D.IDENTITY)
 
 
+## The court side is plainer than the street: cream walls, five even rows of
+## white windows between flat pilasters, a tiled roof straight on the eaves.
 static func _back_walls(st: SurfaceTool) -> void:
-	var tall := (ArbesStreets.EAVES - LEVEL) / ArbesStreets.SCHOOL_TOP
-	var stretch := Transform3D(Basis.from_scale(Vector3(1.0, tall, 1.0)), Vector3.ZERO)
-	# Back of the street wing: the bay over the carriageway, then the rest.
-	var bay := Vector2(59.9, BACK_Z)
-	st.append_from(ArbesStreets._wing_mesh(38.9, 14, [2, 6, 10], false), 0, ArbesStreets._frame(bay, Vector2(21.0, -21.4), LEVEL) * stretch)
-	st.append_from(ArbesStreets._wing_mesh(27.4, 10, [3, 7], false), 0, ArbesStreets._frame(Vector2(17.0, -22.9), Vector2(11.7, -49.9), LEVEL) * stretch)
+	for w in [
+		[Vector2(64.6, -20.45), Vector2(21.0, -21.4), 15, Vector2(0.4, 4.3)],
+		[Vector2(21.0, -21.4), Vector2(20.5, -23.6), 0, Vector2.ZERO], [Vector2(20.5, -23.6), Vector2(17.0, -22.9), 1, Vector2.ZERO],
+		[Vector2(17.0, -22.9), Vector2(11.7, -49.9), 10, Vector2.ZERO], [Vector2(11.7, -49.9), Vector2(19.6, -51.5), 3, Vector2.ZERO],
+		[Vector2(19.6, -51.5), Vector2(32.4, -83.0), 12, Vector2.ZERO],
+	]:
+		st.append_from(_court_wall((w[0] as Vector2).distance_to(w[1]), w[2], w[3]), 0, ArbesStreets._frame(w[0], w[1], LEVEL))
+	# Roof of the street wing on this side, its brick chimneys and aerials.
 	var p := ArbesStreets.Paint.new()
-	var eave := 13.2 * tall
-	var top := ArbesStreets.EAVES - LEVEL
-	p.rect(ArbesStreets.OCHRE, 0.0, 0.42, 0.0, 3.3, -0.2, 0.14)
-	p.rect(ArbesStreets.OCHRE, 4.28, 4.72, 0.0, 3.3, -0.2, 0.14)
-	p.rect(ArbesStreets.OCHRE, 0.0, 4.72, 3.25, 4.65 * tall, -0.2, 0.14)
-	p.rect(ArbesStreets.YELLOW, 0.0, 4.72, 4.65 * tall, eave, -0.2, 0.14)
-	p.rect(ArbesStreets.MANSARD, 0.0, 4.72, eave, top, -0.2, 0.1)
-	p.rect(ArbesStreets.CREAM, 0.0, 4.72, 4.62 * tall, 4.62 * tall + 0.3, 0.14, 0.38)
-	for s in [0.2, 4.28]:                  # stone frame of the mouth
-		p.rect(ArbesStreets.CREAM, s, float(s) + 0.24, 0.0, 3.3, 0.14, 0.24)
-	p.rect(ArbesStreets.CREAM, 0.2, 4.52, 3.25, 3.55, 0.14, 0.28)
-	for y in [5.6, 10.0]:
-		for x in [1.3, 3.4]:
-			ArbesStreets._window(p, x, float(y) * tall, 1.2, 2.5, 0.14, false, y > 9.0 and x > 2.0, ArbesStreets.CREAM)
-	st.append_from(p.st.commit(), 0, ArbesStreets._frame(Vector2(64.6, -20.4), bay, LEVEL))
+	var eave := ArbesStreets.EAVES
+	p.face(ArbesStreets.TILE, [Vector3(21.0, eave, -21.9), Vector3(65.0, eave, -20.9), Vector3(65.0, eave + 7.1, -7.0), Vector3(21.0, eave + 7.1, -7.0)], Vector3(0, 1, -0.4))
+	p.rect(Color(0.62, 0.16, 0.13), 21.0, 65.0, eave - 0.05, eave + 0.15, -21.9, -20.5, true)
+	for c in [[56.0, 2.2], [51.0, 1.3], [47.5, 1.9], [41.0, 2.6], [27.0, 1.8]]:
+		var x: float = c[0]
+		p.rect(Color(0.55, 0.38, 0.29), x, x + float(c[1]), eave + 3.0, eave + 8.4, -13.4, -12.2, true)
+		p.rect(Color(0.45, 0.34, 0.29), x - 0.1, x + float(c[1]) + 0.1, eave + 8.4, eave + 8.6, -13.5, -12.1, true)
+	for x in [49.4, 50.2, 50.9]:
+		p.rect(Color(0.5, 0.52, 0.53), x, float(x) + 0.08, eave + 5.0, eave + 11.5, -11.6, -11.5, true)
+		p.rect(ArbesStreets.WHITE, x - 0.12, float(x) + 0.2, eave + 9.4, eave + 11.4, -11.75, -11.55, true)
+	st.append_from(p.st.commit(), 0, Transform3D.IDENTITY)
+
+
+## `gap` is an opening at the foot of the wall, 3.3 m high (the carriageway).
+static func _court_wall(len: float, bays: int, gap: Vector2) -> ArrayMesh:
+	var p := ArbesStreets.Paint.new()
+	var h := ArbesStreets.EAVES - LEVEL
+	var row := h / 5.0
+	var wall := Color(0.8, 0.73, 0.6)
+	var light := Color(0.87, 0.81, 0.69)
+	var z := 0.14
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(len * 100.0)
+	for run in ([[0.0, gap.x], [gap.y, len]] if gap.y > 0.0 else [[0.0, len]]):
+		p.rect(wall, run[0], run[1], 0.0, 3.3, -0.2, z)
+		p.rect(wall.darkened(0.3), run[0], run[1], 0.0, 0.7, z, z + 0.07)
+		var y := 0.8
+		while y < 3.2:      # ashlar joints on the ground floor
+			p.rect(light.darkened(0.04), run[0], run[1], y, y + 0.44, z, z + 0.03)
+			y += 0.5
+	p.rect(wall, 0.0, len, 3.3, h, -0.2, z)
+	if gap.y > 0.0:
+		p.rect(light, gap.x - 0.25, gap.y + 0.25, 3.3, 3.62, z, z + 0.14)
+		for x in [gap.x - 0.25, gap.y]:
+			p.rect(light, x, float(x) + 0.25, 0.0, 3.3, z, z + 0.12)
+	for f in [1, 3, 4]:
+		p.rect(light, 0.0, len, f * row - 0.32, f * row - 0.04, z, z + 0.26)
+	p.rect(light, 0.0, len, h - 0.4, h, z, z + 0.36)
+	if bays > 0:
+		var bay := len / bays
+		for i in bays + 1:      # pilasters through the middle floors
+			var x := clampf(i * bay, 0.24, len - 0.24)
+			p.rect(light, x - 0.24, x + 0.24, row, h - 0.4, z, z + 0.1)
+		for i in bays:
+			var cx := bay * (i + 0.5)
+			for f in 5:
+				if f == 0 and (cx < gap.y + 0.9 or i == DOOR_BAY and gap.y > 0.0):
+					continue
+				var lit := rng.randf() < 0.05
+				ArbesStreets._window(p, cx, f * row + 1.2, minf(1.3, bay * 0.5), 2.15 if f < 4 else 1.95, z, false, lit, light)
+				if f == 1 or f == 2:   # sunk panel under the sill
+					p.rect(wall.darkened(0.07), cx - 0.6, cx + 0.6, f * row + 0.15, f * row + 0.85, z, z + 0.02)
+	p.rect(Color(0.66, 0.52, 0.4), len - 0.3, len - 0.17, 0.2, h, z, z + 0.24)
+	return p.st.commit()
 
 
 static func _rect(p: ArbesStreets.Paint, col: Color, x0: float, x1: float, z0: float, z1: float, y: float) -> void:
@@ -204,55 +246,49 @@ static func _garden(st: SurfaceTool, holder: Node3D, body: StaticBody3D, layers:
 		var s := (b - a).orthogonal().normalized() * 0.75
 		ArbesPark._flat(p, ArbesPark.GRAVEL.darkened(0.1), [a - s, b - s, b + s, a + s], LEVEL + 0.06 + i * 0.0005)
 		ArbesPark._flat(p, ArbesPark.GRAVEL.darkened(0.1), ArbesPark._circle(b, 0.75, 10), LEVEL + 0.0655)
-	# Hexagonal stone ring, a bench by it.
-	var ring := Vector2(41.0, -34.4)
+	# A six-sided bench round the big tree.
+	var trunk: Vector2 = TREES[0]
 	for i in 6:
-		var a := ring + Vector2.from_angle(TAU * i / 6.0) * 1.6
-		var b := ring + Vector2.from_angle(TAU * (i + 1) / 6.0) * 1.6
-		ArbesPark._block(p, LEVEL, (a + b) * 0.5, (b - a).angle(), Vector3(1.75, 0.45, 0.45), ArbesPark.STONE.darkened(0.06 * (i % 3)), 0.0)
-	ArbesPark._flat(p, Color(0.12, 0.1, 0.09), ArbesPark._circle(ring, 1.4, 6), LEVEL + 0.12)
-	_solid(body, ring, Vector3(3.0, 0.5, 3.0))
+		var a := trunk + Vector2.from_angle(TAU * i / 6.0) * 1.5
+		var b := trunk + Vector2.from_angle(TAU * (i + 1) / 6.0) * 1.5
+		ArbesPark._block(p, LEVEL, (a + b) * 0.5, (b - a).angle(), Vector3(1.75, 0.07, 0.5), Color(0.25, 0.4, 0.27) if i % 3 else Color(0.5, 0.36, 0.22), 0.42)
+		ArbesPark._block(p, LEVEL, a, (b - a).angle(), Vector3(0.12, 0.42, 0.4), Color(0.3, 0.22, 0.15), 0.0)
+	_solid(body, trunk, Vector3(2.9, 0.5, 2.9))
+	# The children's wooden house, red bins, a flower pot.
+	var hut := Vector2(47.5, -30.6)
+	var boards := Color(0.66, 0.33, 0.14)
+	for k in 4:
+		ArbesPark._block(p, LEVEL, hut, 0.12, Vector3(2.5, 0.27, 1.9), boards.darkened(0.08 * (k % 2)), k * 0.28)
+	for q in [Vector2(-1.15, -0.85), Vector2(1.15, -0.85), Vector2(1.15, 0.85), Vector2(-1.15, 0.85)]:
+		ArbesPark._block(p, LEVEL, hut + (q as Vector2).rotated(0.12), 0.12, Vector3(0.14, 2.0, 0.14), boards.darkened(0.3), 0.0)
+	for k in 5:
+		ArbesPark._block(p, LEVEL, hut, 0.12, Vector3(3.1, 0.12, 2.5 - k * 0.5), Color(0.24, 0.2, 0.18), 2.0 + k * 0.12)
+	_solid(body, hut, Vector3(2.6, 2.4, 2.0), 0.12)
+	for q in [Vector2(52.6, -39.0), Vector2(44.6, -28.0)]:
+		ArbesPark._block(p, LEVEL, q, 0.3, Vector3(0.45, 0.85, 0.45), Color(0.6, 0.1, 0.09), 0.0)
+	ArbesPark._turned(p, Color(0.7, 0.32, 0.16), Vector3(51.0, LEVEL, -42.0), [Vector2(0.2, 0.0), Vector2(0.32, 0.4), Vector2(0.0, 0.4)], 9)
 	for q in [[Vector2(36.6, -34.2), Vector2(1.0, 0.0)], [Vector2(43.5, -42.0), Vector2(-0.4, 0.9)]]:
 		var face: Vector2 = (q[1] as Vector2).normalized()
 		ArbesPark._bench(p, LEVEL, q[0], face)
 		_solid(body, q[0], Vector3(1.9, 0.9, 0.6), face.angle() + PI * 0.5)
 	for t: Vector2 in TREES:
 		_solid(body, t, Vector3(0.6, 3.0, 0.6))
-	# Greenhouse: white frame, dull glass, a ridge roof.
-	var gx := 49.2
-	var gz := -45.9
-	for x in 8:
-		for z in [gz, gz + 2.8]:
-			p.rect(ArbesStreets.WHITE, gx + x * 0.86, gx + x * 0.86 + 0.06, LEVEL, LEVEL + 1.7, float(z) - 0.03, float(z) + 0.03, true)
-	var glass := Color(0.4, 0.47, 0.5)
-	for z in [[gz, Vector3.FORWARD], [gz + 2.8, Vector3.BACK]]:
-		p.face(glass, [Vector3(gx, LEVEL, z[0]), Vector3(gx + 6.1, LEVEL, z[0]), Vector3(gx + 6.1, LEVEL + 1.7, z[0]), Vector3(gx, LEVEL + 1.7, z[0])], z[1])
-	for x in [[gx, Vector3.LEFT], [gx + 6.1, Vector3.RIGHT]]:
-		p.face(glass, [Vector3(x[0], LEVEL, gz), Vector3(x[0], LEVEL, gz + 2.8), Vector3(x[0], LEVEL + 1.7, gz + 2.8), Vector3(x[0], LEVEL + 2.5, gz + 1.4), Vector3(x[0], LEVEL + 1.7, gz)], x[1])
-	for i in 8:
-		for s in [[gz, gz + 1.4], [gz + 2.8, gz + 1.4]]:
-			var a := Vector3(gx + i * 0.76, LEVEL + 1.7, s[0])
-			var b := Vector3(gx + i * 0.76, LEVEL + 2.5, s[1])
-			p.face(glass.lightened(0.15), [a, a + Vector3(0.68, 0, 0), b + Vector3(0.68, 0, 0), b], Vector3.UP)
-			p.face(ArbesStreets.WHITE, [a + Vector3(0.68, 0, 0), a + Vector3(0.76, 0, 0), b + Vector3(0.76, 0, 0), b + Vector3(0.68, 0, 0)], Vector3.UP)
-	_solid(body, Vector2(gx + 3.05, gz + 1.4), Vector3(6.2, 2.5, 2.9))
-	# Hedge and picket fence towards the parked cars, open towards the school.
-	for e in [[Vector2(x0, z0), Vector2(x1, z0)], [Vector2(x0, z0), Vector2(x0, z1)]]:
+	# Grey picket fence all round (a gap on the school's side), a tall hedge
+	# inside it towards the parked cars.
+	var picket := Color(0.42, 0.43, 0.44)
+	for e in [[Vector2(x0, z0), Vector2(x1, z0)], [Vector2(x0, z0), Vector2(x0, z1)], [Vector2(x1, z0), Vector2(x1, z1)],
+			[Vector2(x0, z1), Vector2(42.6, z1)], [Vector2(45.2, z1), Vector2(x1, z1)]]:
 		var a: Vector2 = e[0]
 		var b: Vector2 = e[1]
 		var d := (b - a).normalized()
-		var inward := Vector2(0, 1) if absf(d.x) > 0.5 else Vector2(1, 0)
-		for y in [0.3, 0.85]:
-			ArbesPark._block(p, LEVEL, (a + b) * 0.5, d.angle(), Vector3(a.distance_to(b), 0.06, 0.04), Color(0.3, 0.24, 0.18), y)
-		for i in int(a.distance_to(b) / 0.28):
-			ArbesPark._block(p, LEVEL, a + d * (0.14 + i * 0.28), d.angle(), Vector3(0.1, 1.08, 0.03), Color(0.36, 0.29, 0.21), 0.0)
-		var m := (a + b) * 0.5 + inward * 0.75
-		var l := a.distance_to(b) - (7.5 if inward.y > 0.5 else 1.0)
-		if inward.y > 0.5:
-			m.x -= 3.2
-		ArbesPark._block(p, LEVEL, m, d.angle(), Vector3(l, 1.25, 0.9), Color(0.11, 0.18, 0.1), 0.0)
-		ArbesPark._block(p, LEVEL, m, d.angle(), Vector3(l - 0.1, 0.06, 0.8), ArbesPark.SNOW, 1.25)
+		for h in [0.25, 0.8]:
+			ArbesPark._block(p, LEVEL, (a + b) * 0.5, d.angle(), Vector3(a.distance_to(b), 0.07, 0.04), picket.darkened(0.2), h)
+		for i in int(a.distance_to(b) / 0.24):
+			ArbesPark._block(p, LEVEL, a + d * (0.12 + i * 0.24), d.angle(), Vector3(0.11, 1.05, 0.03), picket, 0.0)
 		_solid(body, (a + b) * 0.5, Vector3(a.distance_to(b), 1.2, 0.2), d.angle())
+	for h in [[Vector2(40.0, z0 + 0.8), 19.0, 0.0], [Vector2(x0 + 0.8, -38.0), 15.0, PI * 0.5]]:
+		ArbesPark._block(p, LEVEL, h[0], h[2], Vector3(h[1], 1.95, 1.0), Color(0.12, 0.2, 0.1), 0.0)
+		ArbesPark._block(p, LEVEL, h[0], h[2], Vector3(float(h[1]) - 0.1, 0.05, 0.85), ArbesPark.SNOW, 1.95)
 	# A small bust on a post, a lamp.
 	ArbesPark._block(p, LEVEL, Vector2(52.0, -29.4), 0.0, Vector3(0.5, 1.2, 0.5), ArbesPark.STONE, 0.0)
 	ArbesPark._block(p, LEVEL, Vector2(52.0, -29.4), 0.0, Vector3(0.3, 0.4, 0.3), Color(0.2, 0.27, 0.23), 1.2)
@@ -284,7 +320,7 @@ static func _things(st: SurfaceTool, holder: Node3D, body: StaticBody3D, layers:
 		ArbesPark._block(p, LEVEL, q, 0.0, Vector3(1.1, 1.1, 0.8), [Color(0.12, 0.14, 0.13), Color(0.1, 0.25, 0.5), Color(0.75, 0.6, 0.1)][i % 3], 0.06)
 		ArbesPark._block(p, LEVEL, q, 0.0, Vector3(1.14, 0.08, 0.86), Color(0.08, 0.09, 0.09), 1.16)
 	_solid(body, Vector2(54.2, -21.3), Vector3(7.4, 1.25, 0.9))
-	var door := 39.06
+	var door := 64.6 - 43.6 / 15.0 * (DOOR_BAY + 0.5)
 	ArbesPark._block(p, LEVEL, Vector2(door, -20.95), 0.0, Vector3(1.9, 2.75, 0.16), ArbesStreets.CREAM, 0.6)
 	ArbesPark._block(p, LEVEL, Vector2(door, -21.02), 0.0, Vector3(1.5, 2.5, 0.12), ArbesStreets.WOOD, 0.62)
 	ArbesPark._block(p, LEVEL, Vector2(door, -21.08), 0.0, Vector3(1.1, 0.6, 0.06), Color(0.9, 0.72, 0.45, 0.0), 2.3)
@@ -295,20 +331,37 @@ static func _things(st: SurfaceTool, holder: Node3D, body: StaticBody3D, layers:
 	ArbesPark._block(p, LEVEL, Vector2(door - 0.1, -22.75), 0.0, Vector3(3.05, 0.05, 0.05), ArbesStreets.WHITE.darkened(0.2), 1.52)
 	_solid(body, Vector2(door - 0.3, -21.9), Vector3(3.9, 0.6, 1.9))
 	NoteSpot.make(holder, Transform3D(Basis(), Vector3(door, LEVEL + 1.8, -21.05)), Vector3(1.6, 2.6, 0.3), "the back door. it says 'pull'. it lies.")
-	# The low building opposite: pale walls, a flat roof with rooflights.
+	# The low building opposite: pale walls, a wide flat roof with rooflights.
 	var wall := Color(0.8, 0.76, 0.66)
-	p.rect(wall, 22.0, 52.0, LEVEL, LEVEL + 5.6, LOW_Z - 3.4, LOW_Z, true)
+	p.rect(wall, 22.0, 52.0, LEVEL, LEVEL + 5.6, LOW_Z - 22.0, LOW_Z, true)
 	p.rect(wall.darkened(0.3), 22.0, 52.0, LEVEL, LEVEL + 0.6, LOW_Z, LOW_Z + 0.08)
-	p.rect(Color(0.36, 0.29, 0.27), 21.7, 52.3, LEVEL + 5.6, LEVEL + 5.85, LOW_Z - 3.6, LOW_Z + 0.4, true)
-	for x in [27.0, 39.0]:
-		p.rect(Color(0.6, 0.66, 0.7), x, float(x) + 7.0, LEVEL + 5.85, LEVEL + 6.4, LOW_Z - 2.4, LOW_Z - 1.0, true)
+	p.rect(Color(0.2, 0.18, 0.18), 21.7, 52.3, LEVEL + 5.6, LEVEL + 5.85, LOW_Z - 22.2, LOW_Z + 0.4, true)
+	p.rect(Color(0.13, 0.12, 0.14), 21.7, 29.0, LEVEL + 5.85, LEVEL + 5.9, LOW_Z - 22.2, LOW_Z + 0.4, true)
+	for r in [[35.0, 43.0, -7.0], [33.0, 46.0, -16.5]]:
+		p.rect(Color(0.6, 0.66, 0.7), r[0], r[1], LEVEL + 5.85, LEVEL + 6.5, LOW_Z + float(r[2]) - 1.6, LOW_Z + float(r[2]), true)
+		for k in 8:
+			var rx: float = lerpf(r[0], r[1], k / 7.0)
+			p.rect(ArbesStreets.WHITE.darkened(0.25), rx - 0.05, rx + 0.05, LEVEL + 5.85, LEVEL + 6.54, LOW_Z + float(r[2]) - 1.64, LOW_Z + float(r[2]) + 0.04, true)
+	p.rect(Color(0.6, 0.66, 0.7), 24.5, 26.5, LEVEL + 5.9, LEVEL + 6.5, LOW_Z - 17.0, LOW_Z - 5.0, true)
+	# A bright duct across the roof, solar panels.
+	p.rect(Color(0.66, 0.68, 0.7), 30.0, 50.0, LEVEL + 6.0, LEVEL + 6.35, LOW_Z - 11.6, LOW_Z - 11.25, true)
+	p.rect(Color(0.66, 0.68, 0.7), 30.0, 30.35, LEVEL + 6.0, LEVEL + 6.35, LOW_Z - 19.0, LOW_Z - 11.25, true)
+	p.rect(Color(0.08, 0.09, 0.13), 47.5, 50.5, LEVEL + 5.9, LEVEL + 6.6, LOW_Z - 20.0, LOW_Z - 13.0, true)
+	var side := ArbesStreets.Paint.new()     # its gable: three tall windows, a big brown door
+	for x in [3.0, 5.7, 8.4]:
+		ArbesStreets._window(side, x, 1.3, 1.6, 2.9, 0.0, false, false, wall.lightened(0.2))
+	side.rect(wall.lightened(0.2), 12.6, 16.0, 0.0, 3.5, 0.0, 0.1)
+	side.rect(Color(0.2, 0.12, 0.09), 12.85, 15.75, 0.0, 3.25, 0.0, 0.14)
+	for x in [13.55, 14.28, 15.0]:
+		side.rect(Color(0.12, 0.07, 0.05), x, float(x) + 0.05, 0.0, 3.25, 0.0, 0.17)
+	st.append_from(side.st.commit(), 0, ArbesStreets._frame(Vector2(52.0, LOW_Z), Vector2(52.0, LOW_Z - 22.0), LEVEL))
 	var win := ArbesStreets.Paint.new()
 	for i in 9:
 		if i == 4:
 			win.rect(ArbesStreets.WOOD, 14.0, 16.4, 0.0, 2.8, 0.0, 0.1)
 			win.rect(wall.lightened(0.3), 13.8, 16.6, 2.8, 3.0, 0.0, 0.16)
 		else:
-			ArbesStreets._window(win, 1.8 + i * 3.3, 1.2, 1.7, 2.4, 0.0, true, i == 6, ArbesStreets.CREAM)
+			ArbesStreets._window(win, 1.8 + i * 3.3, 1.2, 1.7, 2.7, 0.0, false, i == 6, wall.lightened(0.2))
 	st.append_from(win.st.commit(), 0, Transform3D(Basis(), Vector3(22.0, LEVEL, LOW_Z)))
 	st.append_from(p.st.commit(), 0, Transform3D.IDENTITY)
 	# Parked: the white van in its corner, three cars overnight.
@@ -322,7 +375,7 @@ static func _things(st: SurfaceTool, holder: Node3D, body: StaticBody3D, layers:
 		van.poly(Color(0.05, 0.05, 0.055), StreetFacade._disc(wx, 0.36, 0.36), -1.03, 1.03, true)
 	st.append_from(van.st.commit(), 0, Transform3D(Basis(Vector3.UP, 0.12), Vector3(17.6, LEVEL, -49.0)))
 	_solid(body, Vector2(17.6, -49.0), Vector3(5.4, 2.4, 2.0), -0.12)
-	for c in [[Vector2(28.7, -53.9), PI * 0.5, 3, true], [Vector2(37.1, -53.9), -PI * 0.5, 10, false], [Vector2(19.0, -33.6), 0.39, 6, false]]:
+	for c in [[Vector2(28.7, -53.9), PI * 0.5, 3, true], [Vector2(48.3, -53.9), -PI * 0.5, 9, false], [Vector2(19.0, -33.6), 0.39, 6, false]]:
 		var at := Vector3(c[0].x, LEVEL, c[0].y)
 		st.append_from(ArbesStreets._car_mesh(ArbesStreets.CAR_COLORS[c[2]], c[3]), 0, Transform3D(Basis(Vector3.UP, c[1]), at))
 		_solid(body, c[0], Vector3(4.3, 1.5, 1.75), -float(c[1]))
