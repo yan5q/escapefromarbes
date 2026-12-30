@@ -48,9 +48,6 @@ func _initialize() -> void:
 	inv.call("set_health_visible", true)
 	for id in ["cutter", "keys", "cigarettes", "screwdriver"]:
 		inv.call("give_item", id, false)
-	var mt := root.get_tree().get_first_node_in_group("message_toast")
-	if mt:
-		mt.call("set_brief", "go to your office — 3rd floor, christmas lights")
 	for i in 4:
 		inv.call("select_slot", i)
 		for k in 90:

@@ -8,7 +8,11 @@
 
 ## 30. 12. 2026: Opravy
 
-- **Šroubovák:** Patrik jde oslovit, ať míříš na kteroukoli část těla, a dá ti šroubovák i bez zastávky v ThinkHome. Na dveře kanceláře ho stačí mít u sebe, nemusí být vybraný.
+- **Šroubovák:** Patrik jde oslovit, ať míříš na kteroukoli část těla, a i bez zastávky v ThinkHome ti řekne, ve kterém šuplíku šroubovák je. Na dveře kanceláře ho stačí mít u sebe, nemusí být vybraný.
+- **Práce rukama:** místo pouhého E si věci uděláš sám, zblízka: rozřízneš pásku na krabici s plechovkami, zapojíš kabel do blikajícího portu, vyťukáš kód na dveřích GRINDSETu, prohrabeš Patrikův šuplík, namotáš šňůru vysavače a zapáčíš šroubovák do dveří. Myš nebo WASD, stisk LMB nebo E, Q odejde (`scripts/hand_game.gd`).
+- **Věci z questů** leží tam, kde dávají smysl: klíče na stolku u gauče, šroubovák v šuplíku, nůž na stole, vysavač u zdi v rozsvícené místnosti. To, co zrovna potřebuješ, jemně svítí, u zaměřovače stojí, co udělá E.
+- **Míň textu na obrazovce:** nahoře už není nic, ani úkol, ani ovládání. Co a kde máš dělat, o kolik pater výš nebo níž to je, i ovládání najdeš v notesu (J), mapa cíl zakroužkuje. Hlášky chodí po jedné, ne tři nad sebou.
+- **Věci v ruce:** ruku teď má každá věc, i šroubovák, plechovka a vysavač (`tools/make_held_sprites.py`).
 - **Celá obrazovka:** změna nastavení v menu už hru nepřepne zpátky do okna.
 - **Dvůr:** zahrada vedle přístavku je zase za plotem a domy pod sebou mají sokl, takže nelevitují.
 - **Lekačka u cigarety:** všechno za půl vteřiny. Rána na okno, baterka zhasne, pohled se škubne a na sklo narazí příšera s jelení lebkou, parožím a drápy (`scripts/creature.gd`, vlastní model). Ve sklepě stojí tatáž a rozběhne se po tobě. Kdo to doopravdy je, se hráč dozví až ve finále.

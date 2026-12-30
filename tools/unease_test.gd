@@ -32,7 +32,7 @@ func _run() -> void:
 	var energy := func() -> float:
 		var sum := 0.0
 		for l in st._level.find_children("*", "OmniLight3D", true, false):
-			if l.get_script() == null:
+			if l.get_script() == null and not l.get_parent() is QuestHighlight:
 				sum += l.light_energy
 		return sum
 	var before: float = energy.call()

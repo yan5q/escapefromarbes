@@ -845,8 +845,8 @@ func _build_thinkhome_furniture(parent: Node3D, x: float, z: float, w: float, d:
 	var board_cz := z + inset + 0.06
 	_add_whiteboard(parent, Vector3(board_cx, board_cy, board_cz), board_w, board_h, 0.0)
 
-	# Bloody cardboard cutter dropped on the floor near the desks.
-	_add_cardboard_cutter(parent, Vector3(x + w * 0.48, floor_y, z + d * 0.55),
+	# Bloody cardboard cutter left on the desk by the door.
+	_add_cardboard_cutter(parent, Vector3(desk_x + 0.28, floor_y + 0.75, desk_z1),
 		deg_to_rad(-52.0))
 
 
@@ -921,18 +921,15 @@ func _add_whiteboard(parent: Node3D, pos: Vector3, width: float, height: float,
 
 
 func _add_cardboard_cutter(parent: Node3D, pos: Vector3, yaw: float) -> void:
-	## Oversized utility knife on the floor — plastic handle + bloody sliding blade.
+	## Oversized utility knife — plastic handle + bloody sliding blade.
 	var blade_mat := _get_material("cutter_blade")
 	var handle_mat := _get_material("cutter_handle")
 	var node := Node3D.new()
 	node.name = "BloodyCardboardCutter"
 	node.position = pos
 	node.rotation.y = yaw
-	# Lie flat on the floor (blade along local X), slightly askew.
-	node.rotation.x = deg_to_rad(2.0)
-	node.rotation.z = deg_to_rad(8.0)
 	parent.add_child(node)
-	var s := 3.4  # prop scale — readable from across the room
+	var s := 1.7  # prop scale, the highlight does the rest
 	# Handle body
 	_add_box(node, Vector3(-0.04 * s, 0.012 * s, 0.0),
 		Vector3(0.11 * s, 0.022 * s, 0.032 * s), handle_mat, false, "cutter_handle")

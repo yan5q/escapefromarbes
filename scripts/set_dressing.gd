@@ -142,7 +142,7 @@ func _room_layer(mat_id: String) -> int:
 ## Floor spots the story builds on later (x, z, w, d in world metres): a
 ## collider stands there while the room is dressed so nothing lands on it.
 const STORY_RESERVE := {
-	"1/room_9": Rect2(0.1, 42.7, 1.7, 1.5),   # startup fridge
+	"1/room_9": Rect2(0.1, 42.7, 1.7, 1.5),   # GRINDSET's trolley with the box of cans
 }
 const STORY_ROOMS := ["3/room_1", "2/room_6b", "2/room_5", "0/thinkhome"]
 

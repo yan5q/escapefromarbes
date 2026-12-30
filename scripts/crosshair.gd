@@ -60,7 +60,7 @@ func set_danger(active: bool) -> void:
 func _process(delta: float) -> void:
 	# Not across the face of whoever is talking.
 	var dlg := get_tree().get_first_node_in_group("dialogue_box") as DialogueBox
-	visible = dlg == null or not dlg.is_open()
+	visible = (dlg == null or not dlg.is_open()) and not HandGame.running(self)
 	if not visible:
 		return
 	_time += delta

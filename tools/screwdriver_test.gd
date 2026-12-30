@@ -4,6 +4,8 @@ extends SceneTree
 ## aiming the real interact ray and pressing the real E.
 ##   godot --headless --path . --script tools/screwdriver_test.gd
 
+const HANDS := preload("res://tools/hand_solver.gd")
+
 var _fails := 0
 var st: Node
 var p: CharacterBody3D
@@ -88,7 +90,17 @@ func _run() -> void:
 				break
 			await _press_e()
 			await _frames(10)
-		_check(int(st.phase) == st.Phase.HAS_SCREWDRIVER and st._inv.has_item("screwdriver"), "Patrik hands it over")
+		_check(st._patrik_told and not st._inv.has_item("screwdriver"), "Patrik says which drawer")
+		var dr: Node3D = st._drawer
+		p.global_position = dr.global_position + dr.global_basis.z * 1.25 + Vector3(0, 0.1, 0)
+		await _frames(40)
+		_check(dr.get_node_or_null("QuestHighlight") != null, "the drawers are highlighted")
+		await _aim(dr.global_position + Vector3(0, 0.5, 0))
+		_check(p.interact_hint() == "open the top drawer", "prompt: " + p.interact_hint())
+		await _press_e()
+		await HANDS.solve(self)
+		await _frames(40)
+		_check(int(st.phase) == st.Phase.HAS_SCREWDRIVER and st._inv.has_item("screwdriver"), "dug out of the drawer")
 
 		# The office: any slot selected, E lodges, E kicks.
 		st._inv.select_slot(3)
@@ -97,21 +109,19 @@ func _run() -> void:
 		await _frames(20)
 		await _aim(Vector3(a.x + 0.3, 15.6, a.z))
 		await _press_e()
-		_check(st._office_door.is_screwdriver_lodged(), "E lodges the screwdriver")
+		await HANDS.solve(self)
+		_check(st._office_door.is_screwdriver_lodged(), "the screwdriver is wedged in")
 		await _frames(30)
 		await _aim(Vector3(a.x + 0.3, 15.6, a.z))
 		await _press_e()
 		await _frames(90)
 		_check(int(st.phase) == st.Phase.KEYS_INSIDE and st._office_door._open, "E kicks the door open")
 		var k: Node3D = st._level.get_node_or_null("OfficeKeys")
-		_check(k != null, "the keys are on the floor")
+		_check(k != null, "the keys are in the office")
 		if k:
-			p.rotation.y = 0.0
-			await _aim(k.global_position)
-			Input.action_press("move_forward")
-			await _frames(25)
-			Input.action_release("move_forward")
-			await _frames(10)
+			p.global_position = k.global_position + Vector3(-1.2, 0.1, 0)
+			p.global_position.y = 14.5
+			await _frames(20)
 			await _aim(k.global_position + Vector3(0, 0.03, 0))
 			await _press_e()
 			await _frames(20)

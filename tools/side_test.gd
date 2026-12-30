@@ -3,6 +3,8 @@ extends SceneTree
 ## Dev test: chapter 2 side quests end to end + save round trip.
 ##   godot --headless --path . --script tools/side_test.gd
 
+const HANDS := preload("res://tools/hand_solver.gd")
+
 var _fails := 0
 
 
@@ -67,11 +69,21 @@ func _run() -> void:
 	_check(net != null, "net box in cellar " + str(story._net_room))
 	_check(story._vac_pickup != null, "vacuum spawned at " + str(story._vac_spot))
 	_check(story._startup_door != null and story._startup_door.locked, "startup door locked")
-	_check(story._fridge != null, "fridge built")
+	_check(story._can_box != null, "box of cans built")
 	print("advice: ", story._side_advice())
+
+	_check(net.get_node_or_null("QuestHighlight") != null and story._vac_pickup.get_node_or_null("QuestHighlight") != null, "net box and vacuum highlighted")
+	_check(story._can_box.get_node_or_null("QuestHighlight") == null, "the box of cans is not, yet")
+	var vb: Dictionary = story._room_bounds(int(story._vac_spot[0]), str(story._vac_spot[1]))
+	var vp: Vector3 = story._vac_pickup.global_position
+	var edge: float = minf(minf(vp.x - vb["min_x"], vb["max_x"] - vp.x), minf(vp.z - vb["min_z"], vb["max_z"] - vp.z))
+	_check(edge > 0.3 and edge < 0.8, "the vacuum stands by a wall (%.2f m)" % edge)
 
 	# Internet
 	story.on_prop_interact("net_box", net)
+	_check(await HANDS.leave(self) and not bool(story._side.get("net_fixed", false)) and not story._player_locked, "Q walks away from the cable")
+	story.on_prop_interact("net_box", net)
+	await HANDS.solve(self)
 	_check(bool(story._side.get("net_fixed", false)), "cable plugged")
 	story.on_npc_interact("petr", story._petr, story._player)
 	await _advance_until(story, func(): return story._quests.state("internet") == "done")
@@ -80,6 +92,7 @@ func _run() -> void:
 
 	# Vacuum
 	story._vac_pickup.interact(story._player)
+	await HANDS.solve(self)
 	await create_timer(0.8).timeout
 	_check(story._inv.has_item("vacuum"), "vacuum in inventory")
 	print("advice: ", story._side_advice())
@@ -90,9 +103,13 @@ func _run() -> void:
 
 	# Startup
 	story._startup_door.interact(story._player)
-	await create_timer(2.6).timeout
+	await HANDS.solve(self)
 	_check(not story._startup_door.locked, "keypad 0447 opened the startup")
-	story.on_prop_interact("startup_fridge", story._fridge)
+	await _frames(30)
+	_check(story._can_box.get_node_or_null("QuestHighlight") != null, "the box of cans is highlighted")
+	story.on_prop_interact("startup_box", story._can_spot)
+	await HANDS.solve(self, true)   # with the keyboard
+	_check(story._can_box.has_meta("open"), "the box is cut open")
 	_check(story._inv.has_item("energy"), "energy drink taken")
 	_check(story._quests.state("startup") == "done", "startup done")
 	_check(str(story._brief_text).begins_with("wake patrik"), "brief moved on from GRINDSET: " + str(story._brief_text))
@@ -127,6 +144,7 @@ func _run() -> void:
 	story = _story()
 	_check(story._quests.done_count() == 5, "restored 5/5")
 	_check(not story._startup_door.locked, "restored startup open")
+	_check(story._can_box.has_meta("open"), "restored box still open")
 	_check(story._vac_pickup == null, "restored vacuum gone")
 	_check(bool(story._side.get("patrik_awake", false)), "restored patrik awake")
 

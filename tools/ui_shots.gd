@@ -68,7 +68,6 @@ func _run() -> void:
 		hb.call("select_slot", 1)
 	var toast := get_first_node_in_group("message_toast")
 	if toast:
-		toast.call("set_brief", "go to your office — 3rd floor, christmas lights")
 		toast.call("show_message", "Picked up: keys")
 	for i in 60:
 		await process_frame

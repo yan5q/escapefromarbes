@@ -68,6 +68,7 @@ var _office_cutscene: OfficeWorkCutscene
 var _office_couch: Node3D
 var _thinkhome_hint_done: bool = false
 var _patrik_thought_done: bool = false
+var _patrik_told: bool = false   # he said which drawer
 var _five_am_thought: bool = false
 var _mr_t_search_thought: bool = false
 var _was_in_courtyard_locked: bool = false
@@ -127,7 +128,7 @@ const HINTS := {
 		[0, "thinkhome"]],
 	Phase.THINKHOME_DONE: [
 		"no screwdriver here. patrik always has stuff. or ask petr again.",
-		"patrik. 2nd floor, room 5, durgo aqua. he's asleep on the floor.",
+		"patrik. 2nd floor, room 5, durgo aqua. asleep on the floor. his grey drawers are by the desk.",
 		[2, "room_5"]],
 	Phase.HAS_SCREWDRIVER: [
 		"got the screwdriver. back to the office.",
@@ -135,7 +136,7 @@ const HINTS := {
 		[3, "room_1"]],
 	Phase.KEYS_INSIDE: [
 		"door's open. keys. in there somewhere.",
-		"the keys fell on the floor in my office. right by the door. 3rd floor.",
+		"my keys. on the low table by the couch, in my office. 3rd floor.",
 		[3, "room_1"]],
 	Phase.HAS_KEYS: [
 		"keys. main door. home.",
@@ -172,7 +173,7 @@ const SIDE_QUESTS := [
 	["vacuum", "The vacuum", "Petr",
 		"find the building's yellow vacuum and bring it to petr (2nd floor, sablík do senátu)."],
 	["startup", "Energy drinks", "Patrik",
-		"GRINDSET office, 1st floor, west end. keypad on the door. take an energy drink from their fridge."],
+		"GRINDSET office, 1st floor, west end. keypad on the door. cut open the box of cans, take one."],
 	["patrik", "Wake Patrik", "Patrik",
 		"bring the can back to patrik in durgo aqua (2nd floor, room 5). E on him."],
 	["mario", "Roof pics", "Mario",
@@ -290,13 +291,14 @@ func _boot() -> void:
 		_toast("...where was i.")
 		set_process(true)
 		return
-	# Arrive with keys in hand — they'll stay in the office lock once you sit.
+	# Arrive with keys in hand — they go on the table once you sit.
 	if _inv:
 		_inv.give_item("keys", true, 0)
 		_inv.set_bar_visible(true)
 	await _wait_for_reveal()
 	_toast("alright... back to the office. third floor, christmas lights.")
-	_set_brief("go to your office — 3rd floor, christmas lights")
+	_set_brief("go to your office — the one with christmas lights")
+	_toast("everything i have to do is in my notebook. (J)")
 	set_process(true)
 
 
@@ -349,6 +351,7 @@ func _process(delta: float) -> void:
 	if _player == null or phase == Phase.ENDING or phase == Phase.LOOP_RESET:
 		return
 	_update_stairwell_state()
+	_sync_guidance(delta)
 	if chapter >= 2 and str(_side.get("clock", "")) == "":
 		_update_flicker(delta)
 		_update_torch_flicker(delta)
@@ -479,7 +482,7 @@ func door_hint(door: Door) -> String:
 		return ""
 	if _office_handle_broken and _is_office_door(door):
 		if door.is_screwdriver_lodged():
-			return "kick"
+			return "kick it"
 		if _inv != null and _inv.has_item("screwdriver"):
 			return "jam the screwdriver in"
 	return plain
@@ -544,10 +547,7 @@ func try_use_item_on_door(door: Door, item_id: String, _player: Node) -> bool:
 	if _is_office_door(door) and item_id == "screwdriver" and _office_handle_broken:
 		if door.is_screwdriver_lodged():
 			return false
-		door.lodge_screwdriver()
-		_toast("ok... lodged it between the door flights. now kick. (E)")
-		_set_brief("kick the office door — E")
-		_on_screwdriver_tried()
+		_pry_door(door)
 		return true
 
 	if _is_office_door(door) and item_id == "keys" and _office_handle_broken:
@@ -569,6 +569,19 @@ func try_use_item_on_door(door: Door, item_id: String, _player: Node) -> bool:
 	return false
 
 
+func _pry_door(door: Door) -> void:
+	# Straight at the gap between the two leaves, from the side you stand on.
+	var at := door.get_anchor_position()
+	var to := _player.global_position - at
+	var out := Vector3(signf(to.x), 0, 0) if absf(to.x) > absf(to.z) else Vector3(0, 0, signf(to.z))
+	at.y = _player.global_position.y + 1.1
+	if not await HandGame.play(self, "pry", null, Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), at + out * 0.05)):
+		return
+	door.lodge_screwdriver()
+	_set_brief("kick the office door — E")
+	_on_screwdriver_tried()
+
+
 func on_door_kicked(door: Door) -> void:
 	if _is_free_roam():
 		return
@@ -588,8 +601,8 @@ func on_door_kicked(door: Door) -> void:
 			(d as Door).set_locked_state(false)
 	if phase == Phase.HAS_SCREWDRIVER:
 		phase = Phase.KEYS_INSIDE
-		_spawn_office_keys(door)
-		_set_brief("grab your keys — on the floor by the door")
+		_place_office_keys(true)
+		_set_brief("grab your keys — on the table by the couch")
 		get_tree().create_timer(2.2).timeout.connect(
 			func (): _toast("...nobody came. nobody's even awake."),
 			CONNECT_ONE_SHOT
@@ -638,24 +651,26 @@ func on_item_picked(item_id: String) -> void:
 		_side["vac_taken"] = true
 		if _quests:
 			_quests.update("vacuum", "got it. bring it to petr (2nd floor, sablík do senátu).")
-		_toast("...it's warm. like it's been running all night.")
 		if _quests and _quests.state("vacuum") == "active":
 			_refresh_side_brief.call_deferred()   # the item lands in the inventory after this call
-		if _quests and _quests.state("vacuum") == "":
-			_toast("the building's vacuum. someone'll want this back.")
 		return
 	if _is_free_roam():
 		return
-	if item_id == "cutter":
+	if item_id == "screwdriver":
+		phase = Phase.HAS_SCREWDRIVER
+		if _inv:
+			_inv.set_bar_visible(true)
+		_set_brief("back to your office — wedge the screwdriver in the door, then kick")
+		_checkpoint()
+	elif item_id == "cutter":
 		_cutter_taken = true
-		_toast("okay weird... but maybe useful")
 		# Keep Patrik objective; cutter is optional for the good ending.
 	elif item_id == "keys" and phase == Phase.ENDING:
 		_set_brief("main door — use the keys and get out")
 	elif item_id == "keys" and phase == Phase.KEYS_INSIDE:
 		phase = Phase.HAS_KEYS
 		_toast("there you are. okay. home.")
-		_set_brief("main door — ground floor, use the keys")
+		_set_brief("go home — keys, main door")
 		_checkpoint()
 
 
@@ -670,15 +685,15 @@ func _begin_office_coding() -> void:
 	_work_timer = 12.0
 	_work_type_cd = 1.2
 	_set_player_locked(true)
-	# Canon: leave keys in the office door lock from the inside before sitting.
+	# Canon: the keys go on the table by the couch, and that is where they stay.
 	if _inv and _inv.has_item("keys"):
 		_inv.remove_item("keys")
 	if _inv:
 		_inv.set_bar_visible(false)
-	_toast("keys in the lock. from the inside.")
+	_place_office_keys(false)
 	_set_brief("finish the ticket")
 	_queue_lines([
-		{"s": "you", "t": "keys stay in the lock. from the inside. always."},
+		{"s": "you", "t": "keys on the table. always. or i lose them."},
 		{"s": "you", "t": "one more ticket. then a cig. then home."},
 		{"s": "you", "t": "the building hums. servers. pipes. something else."},
 	])
@@ -710,7 +725,7 @@ func _finish_work() -> void:
 		_inv.give_item("cigarettes", true, 3)
 		_inv.set_bar_visible(false)
 	_toast("need a cigarette. courtyard. now.")
-	_set_brief("go smoke in the courtyard — E to light up")
+	_set_brief("go smoke — courtyard, out the back")
 	_work_timer = 0.0
 	_set_office_couch_enabled(true)
 	_checkpoint()
@@ -833,8 +848,8 @@ func _update_search_hints() -> void:
 		_thinkhome_hint_done = true
 		if phase >= Phase.MET_PETR:
 			phase = Phase.THINKHOME_DONE
-		_toast("screwdriver? nowhere. but that cardboard cutter is glowing weird as hell...")
-		_set_brief("Patrik — floor 2, room 5 — ask for a screwdriver")
+		_toast("no screwdriver. just that cutter on the desk. is that... blood?")
+		_set_brief("ask patrik for a screwdriver — durgo aqua, room 5")
 		_mark(2, "room_5")
 		_checkpoint()
 		if not _patrik_thought_done:
@@ -853,11 +868,11 @@ func _update_petr_hunt_hints() -> void:
 		return
 	if _was_in_courtyard_locked:
 		_was_in_courtyard_locked = false
-		_set_brief("SablikDoSenatu — talk to Petr" if _floor2_petr_hint else "find someone still in the building")
+		_set_brief("talk to petr — sablík do senátu" if _floor2_petr_hint else "find someone who's still here — try the 2nd floor")
 	if not _floor2_petr_hint and _player_floor() == 2:
 		_floor2_petr_hint = true
 		_toast("maybe SablikDoSenatu office?")
-		_set_brief("SablikDoSenatu — talk to Petr")
+		_set_brief("talk to petr — sablík do senátu")
 		_mark(2, "room_6b")
 
 
@@ -874,7 +889,7 @@ func _break_office_handle() -> void:
 	else:
 		# Fallback: still mark sealed + toast so progression isn't softlocked.
 		_toast("kurva... handle just broke. whatever, i fix it later.")
-	_set_brief("courtyard — go smoke (E)")
+	_set_brief("go smoke — courtyard, out the back")
 	if _office_door and _player:
 		_cinematic_look(_door_world_pos(_office_door))
 		var away := _player.global_position - _door_world_pos(_office_door)
@@ -1112,7 +1127,7 @@ func _start_confrontation(from_below: bool) -> void:
 		_queue_lines([
 			{"s": "Mr. T", "t": "you. what are you doing here at this hour?"},
 			{"s": "you", "t": "leaving. it's morning. finally."},
-			{"s": "Mr. T", "t": "the startup's door is wide open. their fridge too. and the basement light's on."},
+			{"s": "Mr. T", "t": "the startup's door is wide open. somebody cut a box open. and the basement light's on."},
 			{"s": "Mr. T", "t": "nobody leaves before i've done my round."},
 		])
 	else:
@@ -1943,6 +1958,9 @@ func _run_patrik_dialogue(npc: Node) -> void:
 	if phase >= Phase.HAS_SCREWDRIVER:
 		_toast("Patrik: go. before five.")
 		return
+	if _patrik_told:
+		_toast("Patrik: ...drawers. grey. top one. zzz.")
+		return
 	npc.set_interactable(false)
 	_queue_lines([
 		{"s": "you", "t": "patrik. wake up."},
@@ -1951,7 +1969,8 @@ func _run_patrik_dialogue(npc: Node) -> void:
 		{"s": "Patrik", "t": "hah. no. not mine. but — your office?"},
 		{"s": "you", "t": "yeah."},
 		{"s": "Patrik", "t": "screwdriver. jam it between the flights. kick hard."},
-		{"s": "you", "t": "thanks—"},
+		{"s": "you", "t": "you have one?"},
+		{"s": "Patrik", "t": "grey drawers, by my desk. top one. put it back."},
 		{"s": "Patrik", "t": "go. what time is it... 4:47? huh. it's been quarter to five for an unhealthy amount of time."},
 		{"s": "you", "t": "..."},
 	])
@@ -1998,7 +2017,7 @@ func _pump_dialogue() -> void:
 			_petr.call("set_interactable", true)
 		_set_player_locked(false)
 		_toast("thinkhome... screwdriver... okay")
-		_set_brief("thinkhome — look for a screwdriver")
+		_set_brief("look for a screwdriver — thinkhome, end of the east hall")
 		_mark(0, "thinkhome")
 		_checkpoint()
 		_pump_dialogue()
@@ -2006,16 +2025,14 @@ func _pump_dialogue() -> void:
 	if speaker == "__SET_PATRIK__":
 		if _dialogue and _dialogue.has_method("close"):
 			_dialogue.close()
-		if _inv:
-			_inv.set_bar_visible(true)
-			_inv.give_item("screwdriver", true)
-		phase = Phase.HAS_SCREWDRIVER
+		_patrik_told = true
+		phase = Phase.THINKHOME_DONE
 		_thinkhome_hint_done = true
 		_dialogue_busy = false
 		if _patrik and _patrik.has_method("set_interactable"):
 			_patrik.call("set_interactable", true)
 		_set_player_locked(false)
-		_set_brief("your office, 3rd floor — E on the door, then E again to kick")
+		_set_brief("get the screwdriver — patrik's grey drawers, the top one")
 		_checkpoint()
 		_pump_dialogue()
 		return
@@ -2479,17 +2496,13 @@ func _set_brief(text: String) -> void:
 	_brief_text = text
 	if _quests:
 		_quests.set_main_step(text)
-	var toast := get_tree().get_first_node_in_group("message_toast")
-	if toast != null and toast.has_method("set_brief"):
-		toast.set_brief(text)
 	_pulse_brief_target(text)
 
 
 func _clear_brief() -> void:
 	_brief_text = ""
-	var toast := get_tree().get_first_node_in_group("message_toast")
-	if toast != null and toast.has_method("clear_brief"):
-		toast.clear_brief()
+	if _quests:
+		_quests.set_main_step("")
 
 
 func _cinematic_look(pos: Vector3, duration: float = 0.55, pitch: float = 0.0) -> void:
@@ -2584,6 +2597,7 @@ func _snapshot() -> Dictionary:
 			"cutter_taken": _cutter_taken,
 			"thinkhome_hint_done": _thinkhome_hint_done,
 			"patrik_thought_done": _patrik_thought_done,
+			"patrik_told": _patrik_told,
 			"floor2_petr_hint": _floor2_petr_hint,
 			"was_in_courtyard_locked": _was_in_courtyard_locked,
 			"side": _side.duplicate(),
@@ -2610,6 +2624,11 @@ func _restore(data: Dictionary) -> bool:
 	_cutter_taken = bool(flags.get("cutter_taken", false))
 	_thinkhome_hint_done = bool(flags.get("thinkhome_hint_done", false)) or ph >= Phase.THINKHOME_DONE
 	_patrik_thought_done = bool(flags.get("patrik_thought_done", false))
+	_patrik_told = bool(flags.get("patrik_told", false))
+	if ph >= Phase.HAS_SCREWDRIVER or chapter >= 2:
+		_open_drawer(false)
+	if chapter == 1 and ph < Phase.HAS_KEYS:
+		_place_office_keys(false)
 	_floor2_petr_hint = bool(flags.get("floor2_petr_hint", false))
 	_was_in_courtyard_locked = bool(flags.get("was_in_courtyard_locked", false))
 	if _cutter_taken and is_instance_valid(_cutter_pickup):
@@ -2679,6 +2698,74 @@ func _update_stuck_hints(delta: float) -> void:
 	_hint_level += 1
 
 
+var _guide_t := 0.0
+
+## Twice a second: light up what the current step needs (and nothing else), put
+## the prompt by the crosshair, say how to get there and ring it on the map.
+## Reads only the story's state, so it is right after a load as well.
+func _sync_guidance(delta: float) -> void:
+	_guide_t -= delta
+	if _guide_t > 0.0 or _is_free_roam() or _level == null or HandGame.running(self):
+		return
+	_guide_t = 0.4
+	var st := func (id: String) -> String: return _quests.state(id) if _quests else ""
+	var keys := _level.get_node_or_null("OfficeKeys") as Node3D
+	var net := _level.get_node_or_null("NetBox") as StoryProp
+	var pad := _level.get_node_or_null("StartupKeypad") as Node3D
+	var plug: bool = st.call("internet") == "active" and not bool(_side.get("net_fixed", false))
+	var can: bool = st.call("startup") == "active" and not bool(_side.get("energy_taken", false))
+	var inside: bool = bool(_side.get("startup_open", false))
+	var drawer: bool = chapter == 1 and _patrik_told and phase == Phase.THINKHOME_DONE
+	var opened: bool = _drawer != null and _drawer.has_meta("open")
+	QuestHighlight.apply(keys, phase == Phase.KEYS_INSIDE)
+	QuestHighlight.apply(net, plug, 0.45)
+	QuestHighlight.apply(pad, can and not inside)
+	QuestHighlight.apply(_can_box, can and inside, 0.5)
+	if is_instance_valid(_vac_pickup):
+		QuestHighlight.apply(_vac_pickup, st.call("vacuum") == "active", 0.75)
+	QuestHighlight.apply(_drawer, drawer and not opened, 0.8)
+	if _tray:
+		QuestHighlight.apply(_tray.get_node_or_null("Screwdriver") as Node3D, drawer)
+	if net:
+		net.hint = "plug the cable back in" if plug else ""
+	if _drawer:
+		_drawer.hint = ("look through the drawer" if opened else "open the top drawer") if drawer else ""
+	if _can_spot:
+		_can_spot.hint = ("take a can" if _can_box.has_meta("open") else "cut the box open") if can else ""
+	if _startup_door:
+		_startup_door.hint = "try a code" if can and not inside else ""
+	if _office_door:
+		_office_door.hint = "wedge the screwdriver in" if phase == Phase.HAS_SCREWDRIVER else ""
+	if _main_door:
+		_main_door.hint = "unlock it" if phase == Phase.HAS_KEYS and _inv and _inv.has_item("keys") else ""
+
+	var target := _guide_target()
+	if _quests:
+		_quests.where = _where_words(target)
+	if target.size() == 2 and _brief_text != "":
+		_mark(int(target[0]), str(target[1]))
+
+
+## [floor, room] of the current step, or [] when there is nowhere to send you.
+func _guide_target() -> Array:
+	if phase == Phase.MR_T_PRESSURE or phase == Phase.ENDING:
+		return [0, "entrance"]
+	if phase == Phase.CH2_MET_PETR:
+		return _side_step()[1]
+	return (HINTS[phase][2] as Array) if HINTS.has(phase) else []
+
+
+func _where_words(target: Array) -> String:
+	if target.size() != 2 or _player == null:
+		return ""
+	if _player_in_room(int(target[0]), str(target[1])):
+		return "right here."
+	var up := int(target[0]) - _player_floor()
+	if up == 0:
+		return "on this floor. circled on the map (M)."
+	return "%d floor%s %s. it's circled on the map (M)." % [absi(up), "" if absi(up) == 1 else "s", "up" if up > 0 else "down"]
+
+
 func _mark(floor_i: int, room_id: String) -> void:
 	if _quests:
 		_quests.add_mark(floor_i, room_id)
@@ -2702,31 +2789,23 @@ func _ask_petr() -> void:
 const MAIN_SCENE := "res://scenes/Main.tscn"
 
 
-func _spawn_office_keys(door: Door = null) -> void:
-	## The kick shook them off the couch: they land on the floor just inside
-	## the doorway, where you can't miss them.
-	var center := _room_center(3, "room_1")
-	var at := center
-	if door == null:
-		door = _office_door
-	if door:
-		var dp := _door_world_pos(door)
-		var inward := center - dp
-		inward.y = 0.0
-		if inward.length_squared() > 0.01:
-			at = dp + inward.normalized() * 1.1
-		else:
-			at = dp
-	at.y = 3.0 * FLOOR_H + 0.03
-	var pickup: Node3D = PICKUP_SCRIPT.new()
-	pickup.name = "OfficeKeys"
-	_level.add_child(pickup)
-	pickup.global_position = at
-	if pickup.has_method("setup"):
-		pickup.call("setup", "keys", "my keys. must've fallen off the couch.", true)
-	get_tree().create_timer(0.35).timeout.connect(func ():
-		if is_instance_valid(pickup) and pickup.has_method("play_drop_bounce"):
-			pickup.play_drop_bounce(), CONNECT_ONE_SHOT)
+## They lie on the low table by the couch from the moment you sit down to work;
+## you only get to take them once the door is kicked in.
+func _place_office_keys(ready: bool) -> void:
+	var pickup := _level.get_node_or_null("OfficeKeys") as PickupItem
+	if pickup == null:
+		pickup = PICKUP_SCRIPT.new()
+		pickup.name = "OfficeKeys"
+		_level.add_child(pickup)
+		var at := _room_center(3, "room_1") + Vector3(0, 0.03, 0)
+		var room := _get_room_node(3, "room_1")
+		var couch := room.find_child("Couch*", true, false) as Node3D if room else null
+		if couch:   # RoomFurnish puts the table (0.42 high) 1.05 m in front of it
+			at = couch.global_position + couch.global_basis.z.normalized() * 1.0 + couch.global_basis.x.normalized() * 0.22 + Vector3(0, 0.425, 0)
+		pickup.global_position = at
+		pickup.rotation.y = 0.6
+		pickup.setup("keys", "my keys. right where i left them.")
+	pickup.not_yet = "" if ready else "they stay here. i'm only going for a cig."
 
 
 func _begin_loop_reset(door: Door) -> void:
@@ -3024,7 +3103,8 @@ var _net_led: MeshInstance3D
 var _net_light: OmniLight3D
 var _vac_pickup: Node3D
 var _startup_door: Door
-var _fridge: Node3D
+var _can_spot: StoryProp   # the trolley you press E on
+var _can_box: Node3D       # the box on it
 
 
 func _setup_side_quests() -> void:
@@ -3037,6 +3117,7 @@ func _setup_side_quests() -> void:
 		for n in get_tree().get_nodes_in_group("story_reserve"):
 			n.queue_free(), CONNECT_ONE_SHOT)
 	_build_net_box()
+	_build_drawers()
 	_setup_startup()
 	if chapter >= 2:
 		_spawn_vacuum()
@@ -3051,6 +3132,8 @@ func _apply_side_state() -> void:
 	if bool(_side.get("startup_open", false)) and _startup_door:
 		_startup_door.set_locked_state(false)
 		_startup_door.force_open()
+	if bool(_side.get("energy_taken", false)):
+		HandGame.open_box(_can_box, false)
 	if bool(_side.get("patrik_awake", false)):
 		_set_patrik_awake()
 	if _mario:
@@ -3072,38 +3155,43 @@ func _side_done(id: String) -> void:
 ## cable plugged, vacuum found) instead of sticking to whoever spoke last.
 ## The only place that decides it, whatever order the player does things in.
 func _side_brief() -> String:
+	return str(_side_step()[0])
+
+
+## [objective text, [floor, room]]
+func _side_step() -> Array:
 	var st := func (id: String) -> String: return _quests.state(id) if _quests else ""
 	var has_can: bool = _inv != null and _inv.has_item("energy")
 	if _mario and bool(_mario.call("active")):
-		return str(_mario.call("brief"))
+		return [str(_mario.call("brief")), [2, "room_9"] if str(_side.get("mario", "")) == "down" else []]
 	match phase:
 		Phase.CH2_CLOCK_FOUND:
-			return "the master clock — basement, far end"
+			return ["the master clock — basement, far end", [-1, CellarDressing.CLOCK_ROOM]]
 		Phase.MR_T_PRESSURE:
-			return "4:48 — get out. main door, ground floor"
+			return ["4:48 — get out. main door, ground floor", [0, "entrance"]]
 	if phase == Phase.CH2_MET_PETR and _quests and _quests.done_count() >= QuestLog.SIDE_TOTAL:
-		return "the clocks — ask mario, 2nd floor, room 9"
+		return ["the clocks — ask mario, room 9", [2, "room_9"]]
 	if st.call("patrik") == "active" and has_can:
-		return "wake patrik — 2nd floor, room 5: E on him"
+		return ["wake patrik — 2nd floor, room 5: E on him", [2, "room_5"]]
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
-		return "energy drink — GRINDSET, 1st floor, west end"
+		return ["cut the box of cans open — GRINDSET, trolley by the left wall" if bool(_side.get("startup_open", false)) else "get an energy drink — GRINDSET, keypad on the door", STARTUP_ROOM]
 	if phase == Phase.CH2_WAKE:
-		return "something's wrong — find petr"
+		return ["something's wrong — find petr", [2, "room_6b"]]
 	if st.call("internet") == "active":
 		if bool(_side.get("net_fixed", false)):
-			return "tell petr his net's back — 2nd floor, sablík do senátu"
-		return "petr's internet — basement, look for a red light"
+			return ["tell petr his net's back — sablík do senátu", [2, "room_6b"]]
+		return ["plug petr's internet back in — grey box, red light", [-1, _net_room]]
 	if st.call("vacuum") == "active":
 		if _inv != null and _inv.has_item("vacuum"):
-			return "bring the vacuum to petr — 2nd floor, sablík do senátu"
-		return "find the yellow vacuum — %s" % _vac_where()
+			return ["bring the vacuum to petr — sablík do senátu", [2, "room_6b"]]
+		return ["find the yellow vacuum — %s" % _vac_where(), _vac_spot]
 	if st.call("patrik") == "":
-		return "check on patrik — 2nd floor, durgo aqua, room 5"
+		return ["check on patrik — durgo aqua, room 5", [2, "room_5"]]
 	if st.call("mario") == "":
-		return "mario's blasting music — 2nd floor, room 9"
+		return ["mario's blasting music — room 9", [2, "room_9"]]
 	if st.call("patrik") == "active":
-		return "wake patrik — he needs an energy drink"
-	return ""
+		return ["wake patrik — he needs an energy drink", STARTUP_ROOM]
+	return ["", []]
 
 
 func _refresh_side_brief() -> void:
@@ -3145,7 +3233,7 @@ func _side_advice() -> Array:
 	if st.call("internet") == "active" and not bool(_side.get("net_fixed", false)):
 		return ["my net. the line runs down to the basement, some box down there. look for a red light.", [-1, _net_room]]
 	if st.call("vacuum") == "active" and not bool(_side.get("vac_taken", false)):
-		return ["the vacuum. somebody heard it bumping around on %s. don't ask me why." % FLOOR_WORDS.get(int(_vac_spot[0]), "some floor"),
+		return ["the vacuum. somebody heard it bumping around on %s. don't ask me why." % _vac_where(),
 			[int(_vac_spot[0]), str(_vac_spot[1])]]
 	if st.call("patrik") == "":
 		return ["go check on patrik. durgo aqua, next door. he keeps mumbling something.", [2, "room_5"]]
@@ -3177,7 +3265,7 @@ func _give_quest(id: String) -> void:
 
 
 func _vac_where() -> String:
-	return "someone heard it bumping around on %s" % FLOOR_WORDS.get(int(_vac_spot[0]), "some floor")
+	return "%s, room %s. the light's on in there" % [FLOOR_WORDS.get(int(_vac_spot[0]), "some floor"), str(_vac_spot[1]).trim_prefix("room_")]
 
 
 # Internet: Petr's uplink in a cellar compartment, cable pulled out by hand.
@@ -3238,9 +3326,25 @@ func _build_net_box() -> void:
 	_set_net_led(false)
 
 
+func _plug_net() -> void:
+	var box := _level.get_node("NetBox") as Node3D
+	if not await HandGame.play(self, "plug", box, box.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.06, 0.146))):
+		return
+	_side["net_fixed"] = true
+	_set_net_led(true)
+	_toast("somebody pulled it out. by hand. ...green.")
+	_quests.update("internet", "plugged back in. tell petr (2nd floor, sablík do senátu).")
+	_refresh_side_brief()
+	_checkpoint()
+
+
 func _set_net_led(ok: bool) -> void:
 	if _net_led == null:
 		return
+	if ok:   # the cable runs down from the panel again
+		var cable := _level.get_node("NetBox/LooseCable") as Node3D
+		cable.position = Vector3(0.03, -0.15, 0.15)
+		cable.rotation.z = 0.0
 	var col := Color(0.2, 1.0, 0.35) if ok else Color(1.0, 0.08, 0.05)
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
@@ -3267,23 +3371,145 @@ func _spawn_vacuum() -> void:
 	var door := _find_door_for_room(fi, rid)
 	if door:
 		door.set_locked_state(false)
-	var at := _room_center(fi, rid)
-	at.y = -3.6 if fi < 0 else fi * FLOOR_H
-	var p: Node3D = PICKUP_SCRIPT.new()
+	var p: PickupItem = PICKUP_SCRIPT.new()
 	p.name = "VacuumPickup"
 	_level.add_child(p)
-	p.global_position = at + Vector3(0.3, 0.0, -0.2)
-	p.rotation.y = 0.7
-	# Same model as the hotbar icon, at real size (~0.5 m canister).
-	var model := ItemModels.build("vacuum", "world", false)
-	model.scale = Vector3.ONE * 3.0
-	model.position = Vector3(0, 0.22, 0)
-	p.add_child(model)
-	p.call("setup", "vacuum", "the building's vacuum. what's it doing all the way out here.", false)
+	p.global_position = _room_center(fi, rid)
+	p.global_position.y = fi * FLOOR_H
+	p.call("setup", "vacuum", "...it's warm. like it's been running all night.", false)
+	p.first = _wind_cord.bind(p)
 	_vac_pickup = p
+	# Once the furniture stands: by a wall, in plain view from the door, light on.
+	get_tree().create_timer(1.4).timeout.connect(func ():
+		if is_instance_valid(p):
+			_park_vacuum(p, fi, rid, door), CONNECT_ONE_SHOT)
 
 
-# Startup: locked office, keypad, a fridge full of energy drinks.
+func _wind_cord(p: Node3D) -> bool:
+	var ahead := p.global_position - _player.global_position
+	ahead.y = 0.0
+	ahead = ahead.normalized() if ahead.length() > 0.01 else Vector3.FORWARD
+	return await HandGame.play(self, "cord", p,
+		Transform3D(Basis(ahead.cross(Vector3.UP), ahead, Vector3.UP), p.global_position + Vector3(0, 0.49, 0)))
+
+
+func _park_vacuum(p: Node3D, fi: int, rid: String, door: Door) -> void:
+	var b := _room_bounds(fi, rid)
+	var room := b["node"] as Node3D
+	if room:
+		for sw in room.find_children("*", "LightSwitch", true, false):
+			(sw as LightSwitch)._set_powered(true, false)
+	if door and not door.is_open():
+		door.force_open()
+	var fy := fi * FLOOR_H
+	var from := _door_world_pos(door) if door else _room_center(fi, rid)
+	var mid := _room_center(fi, rid)
+	from = Vector3(from.x, fy + 1.5, from.z) + (Vector3(mid.x, 0, mid.z) - Vector3(from.x, 0, from.z)).normalized() * 0.6
+	var space := _player.get_world_3d().direct_space_state
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.85, 0.7, 0.85)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	var skip: Array[RID] = [_player.get_rid(), (p as PickupItem)._body.get_rid()]
+	q.exclude = skip
+	var best := INF
+	const IN := 0.6
+	for t in 24:
+		for wall in 4:
+			var x0 := float(b["min_x"]) + IN
+			var x1 := float(b["max_x"]) - IN
+			var z0 := float(b["min_z"]) + IN
+			var z1 := float(b["max_z"]) - IN
+			var k := t / 23.0
+			var at: Vector3 = [Vector3(lerpf(x0, x1, k), fy, z0), Vector3(lerpf(x0, x1, k), fy, z1),
+				Vector3(x0, fy, lerpf(z0, z1, k)), Vector3(x1, fy, lerpf(z0, z1, k))][wall]
+			var score := absf(at.distance_to(Vector3(from.x, fy, from.z)) - 2.5)
+			if score >= best or at.distance_to(Vector3(from.x, fy, from.z)) < 1.3:
+				continue
+			q.transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 0.45, 0))
+			if not space.intersect_shape(q, 1).is_empty():
+				continue
+			var ray := PhysicsRayQueryParameters3D.create(from, at + Vector3(0, 0.35, 0))
+			ray.exclude = skip
+			if not space.intersect_ray(ray).is_empty():
+				continue
+			best = score
+			p.global_position = at
+			p.rotation.y = [0.0, PI, PI * 0.5, -PI * 0.5][wall] + 0.35
+
+
+# Patrik's drawers: grey steel, by the desk at the east wall of his office.
+
+var _drawer: StoryProp
+var _tray: Node3D
+
+func _build_drawers() -> void:
+	_drawer = StoryProp.new()
+	_drawer.name = "PatrikDrawers"
+	_level.add_child(_drawer)
+	var b := _room_bounds(2, "room_5")
+	_drawer.global_position = Vector3(float(b["max_x"]) - 0.36, 2.0 * FLOOR_H, 2.9)
+	_drawer.rotation.y = -PI * 0.5
+	_drawer.setup("patrik_drawer", Vector3(0.46, 0.62, 0.5), Vector3(0, 0.31, 0))
+	var steel := _clock_mat("drawer_steel", Color(0.4, 0.42, 0.44), 0.45, 0.4)
+	var dark := _clock_mat("drawer_dark", Color(0.08, 0.08, 0.09), 0.5, 0.4)
+	_box_mesh(_drawer, Vector3(0.46, 0.62, 0.48), Vector3(0, 0.31, -0.01), steel)
+	_tray = Node3D.new()
+	_tray.position = Vector3(0, 0.5, 0)
+	_drawer.add_child(_tray)
+	for i in 3:
+		var front: Node3D = _tray if i == 0 else _drawer
+		var y := 0.0 if i == 0 else 0.5 - 0.195 * i
+		_box_mesh(front, Vector3(0.43, 0.175, 0.02), Vector3(0, y, 0.24), steel)
+		_box_mesh(front, Vector3(0.18, 0.02, 0.03), Vector3(0, y + 0.03, 0.262), dark)
+		_box_mesh(front, Vector3(0.43, 0.006, 0.004), Vector3(0, y - 0.095, 0.244), dark)
+	# The box behind the top front; it hides in the cabinet until pulled.
+	_box_mesh(_tray, Vector3(0.4, 0.01, 0.4), Vector3(0, -0.06, 0.03), dark)
+	for x in [-0.2, 0.2]:
+		_box_mesh(_tray, Vector3(0.01, 0.12, 0.4), Vector3(x, -0.005, 0.03), steel)
+
+
+func _open_drawer(with_item: bool) -> void:
+	if _drawer == null or _drawer.has_meta("open"):
+		return
+	_drawer.set_meta("open", true)
+	if with_item:
+		var item := Node3D.new()
+		item.name = "Screwdriver"
+		item.position = Vector3(0, -0.04, 0.03)
+		item.add_child(ItemModels.build("screwdriver", "world", false))
+		_tray.add_child(item)
+		HandGame.fill_drawer(_tray)
+		var ga := get_node_or_null("/root/GameAudio")
+		if ga:
+			ga.call("play", "metal", _drawer, -10.0, 1.3)
+	create_tween().tween_property(_tray, "position:z", 0.34, 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _use_drawer() -> void:
+	if chapter != 1 or not _patrik_told or phase != Phase.THINKHOME_DONE:
+		if phase >= Phase.HAS_SCREWDRIVER:
+			_toast("receipts. gum. a second, smaller screwdriver.")
+		else:
+			_toast("patrik's drawers. i should ask him first." if phase >= Phase.MET_PETR else "patrik's drawers. not mine.")
+		return
+	if _scene_lock or HandGame.running(self):
+		return
+	if not _drawer.has_meta("open"):
+		_open_drawer(true)
+		_set_player_locked(true)
+		await get_tree().create_timer(0.5).timeout
+	if not await HandGame.play(self, "drawer", _drawer, _tray.global_transform * Transform3D(HandGame.FLAT, Vector3(0, -0.04, 0.03))):
+		return
+	if _inv and not _inv.give_item("screwdriver", true):
+		_toast("hands full.")
+		return
+	_tray.get_node("Screwdriver").queue_free()
+	_toast("screwdriver. thanks, patrik.")
+	on_item_picked("screwdriver")
+
+
+# Startup: locked office, keypad, a taped box of energy drinks.
 
 func _setup_startup() -> void:
 	_startup_door = _find_door_for_room(int(STARTUP_ROOM[0]), str(STARTUP_ROOM[1]))
@@ -3300,13 +3526,14 @@ func _setup_startup() -> void:
 	_level.add_child(pad)
 	pad.global_position = Vector3(dp.x + 1.6, FLOOR_H + 1.35, 35.63 - 0.13)
 	pad.rotation.y = PI
-	_box_mesh(pad, Vector3(0.12, 0.16, 0.03), Vector3.ZERO, _clock_mat("pad", Color(0.1, 0.1, 0.11), 0.4, 0.5))
+	_box_mesh(pad, Vector3(0.13, 0.21, 0.03), Vector3.ZERO, _clock_mat("pad", Color(0.1, 0.1, 0.11), 0.4, 0.5))
+	HandGame.build_keys(pad)
 	var lm := StandardMaterial3D.new()
 	lm.albedo_color = Color(1.0, 0.2, 0.1)
 	lm.emission_enabled = true
 	lm.emission = Color(1.0, 0.2, 0.1)
 	lm.emission_energy_multiplier = 3.0
-	var led := _box_mesh(pad, Vector3(0.02, 0.02, 0.01), Vector3(0.035, 0.06, 0.018), lm)
+	var led := _box_mesh(pad, Vector3(0.02, 0.02, 0.01), Vector3(0.05, 0.076, 0.018), lm)
 	led.name = "PadLed"
 	# A sign so it reads as theirs.
 	var sign := Label3D.new()
@@ -3316,32 +3543,91 @@ func _setup_startup() -> void:
 	sign.modulate = Color(0.85, 0.82, 0.75)
 	sign.position = Vector3(0, 0.32, 0.02)
 	pad.add_child(sign)
-	# The fridge, against the west wall.
-	var fp: Node3D = StoryProp.new()
-	fp.name = "StartupFridge"
+	# Tonight's delivery, still taped shut, on a trolley against the west wall.
+	var fp := StoryProp.new()
+	fp.name = "StartupBox"
 	_level.add_child(fp)
 	fp.global_position = Vector3(0.48, FLOOR_H, 43.4)
 	fp.rotation.y = PI * 0.5
-	fp.call("setup", "startup_fridge", Vector3(0.7, 1.45, 0.7), Vector3(0, 0.72, 0))
-	FurnitureKit.place(fp, "kitchenFridgeSmall", Vector3.ZERO, Vector3(0.66, 1.4, 0.66), 0.0,
-		{"wood": _clock_mat("fridge", Color(0.9, 0.9, 0.88), 0.35, 0.4),
-		"metal": _clock_mat("fridge", Color(0.9, 0.9, 0.88), 0.35, 0.4),
-		"metal_dark": _clock_mat("fridge_h", Color(0.25, 0.25, 0.27), 0.4, 0.6),
-		"fabric": _clock_mat("fridge", Color(0.9, 0.9, 0.88), 0.35, 0.4)})
-	var sticker := Label3D.new()
-	sticker.text = "FUEL\nYOUR\nGRIND"
-	sticker.font_size = 40
-	sticker.pixel_size = 0.0025
-	sticker.modulate = Color(0.2, 0.75, 0.3)
-	sticker.position = Vector3(0.0, 1.0, 0.345)
-	fp.add_child(sticker)
-	var glow := OmniLight3D.new()
-	glow.position = Vector3(0, 0.9, 0.6)
-	glow.light_color = Color(0.7, 0.95, 1.0)
-	glow.light_energy = 0.35
-	glow.omni_range = 2.2
-	fp.add_child(glow)
-	_fridge = fp
+	fp.call("setup", "startup_box", Vector3(0.75, 0.96, 0.55), Vector3(0, 0.48, 0))
+	_can_box = _build_can_box(fp)
+	_can_spot = fp
+
+
+## Trolley, a cardboard box of 24 cans and the knife somebody left next to it. Front = +Z.
+func _build_can_box(on: Node3D) -> Node3D:
+	const TOP := 0.66
+	const W := 0.5
+	const D := 0.36
+	const H := 0.26
+	var steel := _clock_mat("trolley", Color(0.3, 0.31, 0.33), 0.4, 0.5)
+	for y in [0.16, TOP - 0.012]:
+		_box_mesh(on, Vector3(0.74, 0.024, 0.5), Vector3(0, y, 0), steel)
+	for x in [-0.35, 0.35]:
+		for z in [-0.23, 0.23]:
+			_box_mesh(on, Vector3(0.025, TOP, 0.025), Vector3(x, TOP * 0.5, z), steel)
+	var card := _clock_mat("card", Color(0.5, 0.36, 0.22), 0.95, 0.05)
+	var dark := _clock_mat("card_in", Color(0.28, 0.2, 0.12), 0.95, 0.05)
+	_box_mesh(on, Vector3(0.46, 0.24, 0.34), Vector3(-0.06, 0.292, 0), card)   # the next one, below
+	var box := Node3D.new()
+	box.name = "CanBox"
+	box.position = Vector3(-0.08, TOP, 0)
+	on.add_child(box)
+	_box_mesh(box, Vector3(W, 0.02, D), Vector3(0, 0.06, 0), dark)
+	for z in [-D * 0.5, D * 0.5]:
+		_box_mesh(box, Vector3(W, H, 0.008), Vector3(0, H * 0.5, z), card)
+	for x in [-W * 0.5, W * 0.5]:
+		_box_mesh(box, Vector3(0.008, H, D), Vector3(x, H * 0.5, 0), card)
+	for f in [["FlapBack", -1.0], ["FlapFront", 1.0]]:
+		var hinge := Node3D.new()
+		hinge.name = f[0]
+		hinge.position = Vector3(0, H, D * 0.5 * f[1])
+		box.add_child(hinge)
+		_box_mesh(hinge, Vector3(W, 0.006, D * 0.5 - 0.001), Vector3(0, 0, -D * 0.25 * f[1]), card)
+	var tape := _box_mesh(box, Vector3(W, 0.002, 0.05), Vector3(0, H + 0.0045, 0), _clock_mat("tape", Color(0.72, 0.6, 0.36), 0.25, 0.6))
+	tape.name = "Tape"
+	var says := Label3D.new()
+	says.text = "FUEL YOUR GRIND\n24 x 0,5 l"
+	says.font_size = 40
+	says.pixel_size = 0.0012
+	says.modulate = Color(0.08, 0.26, 0.12)
+	says.position = Vector3(0, H * 0.55, D * 0.5 + 0.006)
+	box.add_child(says)
+	for part in [[0.033, 0.15, Color(0.12, 0.55, 0.22), 0.0], [0.028, 0.158, Color(0.75, 0.77, 0.8), 0.0], [0.034, 0.02, Color(0.95, 0.85, 0.2), 0.02]]:
+		var can := CylinderMesh.new()
+		can.top_radius = part[0]
+		can.bottom_radius = part[0]
+		can.height = part[1]
+		can.radial_segments = 12
+		can.rings = 0
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = can
+		mm.instance_count = 24
+		for i in 24:
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3(-0.2 + 0.08 * (i % 6), 0.147 + part[3], -0.126 + 0.084 * floorf(i / 6.0))))
+		var cans := MultiMeshInstance3D.new()
+		cans.multimesh = mm
+		cans.material_override = _clock_mat("can%s" % part[0], part[2], 0.3, 0.6)
+		box.add_child(cans)
+	var knife := ItemModels.build("cutter", "world", false)
+	knife.name = "Knife"
+	knife.position = Vector3(0.27, TOP + 0.015, 0.05)
+	knife.rotation.y = 1.3
+	on.add_child(knife)
+	return box
+
+
+func _open_can_box() -> void:
+	if not _can_box.has_meta("open"):
+		var knife := _can_spot.get_node("Knife") as Node3D
+		knife.visible = false
+		var at := _can_box.global_transform * Transform3D(HandGame.FLAT, Vector3(0, 0.262, 0))
+		var won := await HandGame.play(self, "tape", _can_box, at)
+		knife.visible = true
+		if not won:
+			return
+	_take_energy()
 
 
 func _handle_startup_door(door: Door) -> bool:
@@ -3358,14 +3644,11 @@ func _handle_startup_door(door: Door) -> bool:
 
 
 func _open_startup(door: Door) -> void:
-	_set_player_locked(true)
-	_toast("four digits. there's only one number in this building.")
-	var ga := get_node_or_null("/root/GameAudio")
-	for i in 4:
-		await get_tree().create_timer(0.32).timeout
-		if ga:
-			ga.call("play", "switch", door, -8.0, 1.6)
-	await get_tree().create_timer(0.4).timeout
+	if HandGame.running(self):
+		return
+	var keypad := _level.get_node("StartupKeypad") as Node3D
+	if not await HandGame.play(self, "keypad", keypad, keypad.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.018))):
+		return
 	var pad := _level.get_node_or_null("StartupKeypad/PadLed") as MeshInstance3D
 	if pad:
 		var m := (pad.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
@@ -3377,22 +3660,23 @@ func _open_startup(door: Door) -> void:
 	door.set_locked_state(false)
 	door.force_open()
 	if _quests:
-		_quests.update("startup", "door's open. the fridge is by the west wall.")
-	_set_player_locked(false)
+		_quests.update("startup", "door's open. there's a taped box of cans on the trolley by the left wall.")
 
 
 func _take_energy() -> void:
 	if bool(_side.get("energy_taken", false)):
-		_toast("one's enough. it's not my fridge.")
+		_toast("one's enough. it's not my box.")
 		return
 	if _inv and not _inv.give_item("energy", true):
 		_toast("hands full.")
 		return
 	_side["energy_taken"] = true
+	for cans in _can_box.find_children("*", "MultiMeshInstance3D", true, false):
+		(cans as MultiMeshInstance3D).multimesh.set_instance_transform(20, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
-		ga.call("play", "pickup", _fridge, -4.0, 1.0)
-	_toast("a whole fridge of them. taking one. they owe me.")
+		ga.call("play", "pickup", _can_spot, -4.0, 1.0)
+	_toast("twenty-four of them. taking one. they owe me.")
 	if _quests:
 		_quests.update("patrik", "got the can. durgo aqua (2nd floor, room 5): E on patrik.")
 	_side_done("startup")
@@ -3486,7 +3770,7 @@ func _patrik_mumble() -> void:
 		{"s": "you", "t": "it's 4:47."},
 		{"s": "Patrik", "t": "...still? it's been quarter to five for an unhealthy amount of time."},
 		{"s": "Patrik", "t": "can't... open my eyes. need an energy drink. like, need need."},
-		{"s": "Patrik", "t": "GRINDSET. 1st floor, west end. their fridge is full of them. keypad on the door."},
+		{"s": "Patrik", "t": "GRINDSET. 1st floor, west end. a whole box of them, still taped. keypad on the door."},
 		{"s": "you", "t": "what's the code?"},
 		{"s": "Patrik", "t": "...dunno. it's always something dumb with those guys. ...zzz."},
 	])
@@ -3570,29 +3854,24 @@ func on_prop_side(prop_id: String) -> bool:
 			if _mario:
 				_mario.call("grab")
 			return true
+		"patrik_drawer":
+			_use_drawer()
+			return true
 		"net_box":
 			if bool(_side.get("net_fixed", false)):
 				_toast("green. petr's back online.")
 			elif chapter < 2:
 				_toast("network box. a cable hangs loose. not my problem. yet.")
 			elif _quests and _quests.state("internet") == "active":
-				_side["net_fixed"] = true
-				_set_net_led(true)
-				var ga := get_node_or_null("/root/GameAudio")
-				if ga:
-					ga.call("play", "latch", _net_led, -6.0, 1.5)
-				_toast("pulled out. by hand. ...click. green.")
-				_quests.update("internet", "plugged back in. tell petr (2nd floor, sablík do senátu).")
-				_refresh_side_brief()
-				_checkpoint()
+				_plug_net()
 			else:
 				_toast("a network box. blinking red. someone's offline.")
 			return true
-		"startup_fridge":
+		"startup_box":
 			if chapter < 2 or _quests == null or _quests.state("startup") != "active":
 				_toast("energy drinks. not mine.")
 			else:
-				_take_energy()
+				_open_can_box()
 			return true
 	return false
 
@@ -3714,7 +3993,7 @@ func _escape_lines() -> PackedStringArray:
 		"the clock at the tram stop says 4:48. morning. finally.",
 		"behind you, mr. t is already writing.",
 		"at nine, an email: \"incident report — night shift\".",
-		"the basement. the startup. the fridge. you.",
+		"the basement. the startup. the box. you.",
 		"by friday your card doesn't open the front door anymore.",
 		"you got out. just not the way you wanted.",
 		"",

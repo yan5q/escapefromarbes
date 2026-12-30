@@ -59,23 +59,22 @@ func _run() -> void:
 	_check(story != null and int(story.chapter) == 1, "chapter 1 booted")
 	var door = story._office_door
 	_check(door != null and door.locked, "office door sealed")
-	_check(door.interact_hint() == "jam the screwdriver in", "hint: " + door.interact_hint())
-	door.interact(story._player)
-	_check(door.is_screwdriver_lodged(), "one E lodges the screwdriver, no hotbar")
-	_check(door.interact_hint() == "kick", "hint: " + door.interact_hint())
+	_check(story.try_use_item_on_door(door, "screwdriver", story._player), "screwdriver tried")
+	await preload("res://tools/hand_solver.gd").solve(self)
+	_check(door.is_screwdriver_lodged(), "screwdriver lodged")
 	_check(story._main_door.interact_hint() == "open", "other doors: open")
 	door.interact(story._player)
 	await _frames(10)
 	_check(int(story.phase) == story.Phase.KEYS_INSIDE, "kick → keys inside (%d)" % int(story.phase))
-	_check(door.interact_hint() == "" and story._main_door.interact_hint() == "", "no door hints after the kick")
+	_check(door.interact_hint() == "" and story._main_door.interact_hint() == "", "no door hints after the kick (%s | %s)" % [door.interact_hint(), story._main_door.interact_hint()])
 	_check(story._mr_t == null, "no Mr. T in chapter 1")
 	var keys = story._level.get_node_or_null("OfficeKeys")
 	_check(keys != null, "keys pickup in the office")
-	await _frames(30)
+	await create_timer(0.6).timeout   # the highlight follows the story twice a second
 	if keys:
 		var kp: Vector3 = keys.global_position
-		_check(kp.y > 14.3 and kp.y < 14.7 and story._player_in_room(3, "room_1") or kp.y > 14.3 and kp.y < 14.7,
-			"keys stay on the office floor (%s)" % str(kp))
+		_check(absf(kp.y - 14.825) < 0.02, "keys on the table, not the floor (%s)" % str(kp))
+		_check(keys.get_node_or_null("QuestHighlight") != null, "the keys are highlighted")
 		var room_b: Dictionary = story._room_bounds(3, "room_1")
 		_check(kp.x > float(room_b["min_x"]) and kp.x < float(room_b["max_x"]) and kp.z > float(room_b["min_z"]) and kp.z < float(room_b["max_z"]),
 			"keys inside the office footprint")

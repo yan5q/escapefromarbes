@@ -20,6 +20,10 @@ func setup(id: String, size: Vector3 = Vector3(1.6, 0.8, 0.9)) -> void:
 	_ensure_collision(size)
 
 
+func interact_hint() -> String:
+	return prompt
+
+
 func interact(player: Node = null) -> void:
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
