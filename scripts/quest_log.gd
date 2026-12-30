@@ -118,29 +118,13 @@ func _toast(text: String) -> void:
 
 # --- Journal UI ------------------------------------------------------------------
 
-func _input(event: InputEvent) -> void:
-	if visible and (event.is_action_pressed("pause") or event.is_action_pressed("journal")):
-		visible = false
-		get_viewport().set_input_as_handled()
-		return
-	if not event.is_action_pressed("journal"):
-		return
-	var loading := get_node_or_null("/root/Loading")
-	if loading and loading.has_method("is_busy") and loading.call("is_busy"):
-		return
-	if get_tree().paused:
-		return
-	# One overlay at a time: the map closes when the journal opens.
-	for m in get_tree().get_nodes_in_group("building_map"):
-		(m as CanvasLayer).visible = false
+## The pause menu's Journal tab lays the journal out in its own container.
+## (J opens the pause menu on that tab; this layer never shows itself.)
+func render_into(box: VBoxContainer) -> void:
+	var own := _list
+	_list = box
 	_refresh()
-	visible = true
-	get_viewport().set_input_as_handled()
-
-
-func _process(_dt: float) -> void:
-	if visible and get_tree().paused:
-		visible = false   # the pause menu wins
+	_list = own
 
 
 func _build() -> void:

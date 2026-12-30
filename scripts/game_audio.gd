@@ -161,8 +161,13 @@ func music_stop(fade: float = 2.5) -> void:
 	_music_tw.tween_callback(_music.stop)
 
 
+## Loading's tram walk keeps the theme going although the game scene is
+## already current behind it; it lets go when you step through the door.
+var music_hold := false
+
+
 func _update_music() -> void:
-	if _music == null or not _music.playing:
+	if _music == null or not _music.playing or music_hold:
 		return
 	var sc := get_tree().current_scene
 	if sc and not (sc.scene_file_path in MUSIC_SCENES) and _music.volume_db > -59.0 \

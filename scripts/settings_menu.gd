@@ -13,7 +13,7 @@ const FONT_MONO := "res://assets/fonts/GeistMono-Regular.ttf"
 const C_TEXT := Color(0.7, 0.69, 0.66)
 const C_HOT := Color(0.96, 0.94, 0.89)
 const C_DIM := Color(0.44, 0.43, 0.41)
-const C_ACCENT := Color(0.86, 0.66, 0.4)
+const C_ACCENT := PixelUI.C_ACCENT
 
 var _gs: Node
 var _font_pixel: Font
@@ -35,12 +35,38 @@ const PAGE_X := 400.0
 const PAGE_W := 784.0
 const ROW_H := 38.0
 
+## Embedded mode (the pause menu's Display / Graphics tabs): only the rows of
+## these GraphicsSettings tabs, one scrolling page with section headings, no
+## scrim, title, tab list or footer. The host owns Esc and tab switching.
+var embed_tabs: Array = []
+var embed_size := Vector2(PAGE_W, 400)
+
+
+static func embedded(tabs: Array, area: Vector2) -> SettingsMenu:
+	var m := SettingsMenu.new()
+	m.embed_tabs = tabs
+	m.embed_size = area
+	return m
+
+
+func focus_first() -> void:
+	for key in _value_widgets:
+		var w: Dictionary = _value_widgets[key]
+		var c: Control = w["button"] if w["kind"] == "choice" else w["slider"]
+		c.grab_focus()
+		return
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_gs = get_node_or_null("/root/GraphicsSettings")
 	_font_pixel = load(FONT_PIXEL) as Font
 	_font_mono = load(FONT_MONO) as Font
+	if not embed_tabs.is_empty():
+		_build_embedded()
+		if _gs:
+			_gs.changed.connect(_on_setting_changed)
+		return
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build()
@@ -55,7 +81,18 @@ func GraphicsSettings_TABS() -> Array:
 
 
 func _input(event: InputEvent) -> void:
-	if not visible:
+	if not is_visible_in_tree():
+		return
+	if not embed_tabs.is_empty():
+		# Embedded: only left / right on a focused choice; the host does the rest.
+		var fo := get_viewport().gui_get_focus_owner()
+		if fo is Button and fo.has_meta("setting_key") and is_ancestor_of(fo):
+			if event.is_action_pressed("ui_left"):
+				_step(str(fo.get_meta("setting_key")), -1)
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed("ui_right"):
+				_step(str(fo.get_meta("setting_key")), 1)
+				get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause"):
 		get_viewport().set_input_as_handled()
@@ -92,6 +129,35 @@ func close() -> void:
 
 
 # --- Construction -------------------------------------------------------------------
+
+func _build_embedded() -> void:
+	size = embed_size
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(embed_size.x, embed_size.y - 44)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	add_child(scroll)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 0)
+	scroll.add_child(page)
+	for t in embed_tabs:
+		if embed_tabs.size() > 1:
+			var head := PixelUI.label(str(t).capitalize(), 2, C_DIM)
+			head.custom_minimum_size = Vector2(0, 40)
+			head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			page.add_child(head)
+		if _gs:
+			for d in _gs.DEFS:
+				if d["tab"] == t:
+					_add_row(page, d)
+	_hint = Label.new()
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.position = Vector2(0, embed_size.y - 34)
+	_hint.size = Vector2(embed_size.x, 30)
+	PixelUI.style(_hint, 2, C_DIM)
+	add_child(_hint)
+
 
 func _build() -> void:
 	# Full-screen layout, same language as the title screen: tabs as a text list

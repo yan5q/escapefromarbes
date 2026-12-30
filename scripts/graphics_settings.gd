@@ -36,7 +36,7 @@ var DEFS: Array = [
 	# --- RENDERING ----------------------------------------------------------------
 	{"key": "preset", "tab": "RENDERING", "label": "Quality preset", "kind": "choice", "default": 0,
 		"options": ["Low", "Medium", "High", "Ultra", "Custom"],
-		"hint": "Sets everything below and on the LIGHTING tab."},
+		"hint": "Sets every rendering and lighting option at once."},
 	{"key": "render_scale", "tab": "RENDERING", "label": "Render scale", "kind": "slider", "default": 1.0,
 		"min": 0.5, "max": 2.0, "step": 0.05, "fmt": "%d%%", "fmt_mul": 100.0,
 		"hint": "3D resolution. Above 100% supersamples."},

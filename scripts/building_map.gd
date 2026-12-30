@@ -1,5 +1,5 @@
 extends CanvasLayer
-## M toggles a pencil sketch of the floor you are standing on: room outlines,
+## A pencil sketch of the floor you are standing on: room outlines,
 ## door gaps and hand-written names of the offices. Read-only, no interaction.
 ## Drawn straight from the floor JSON, so it follows layout edits for free.
 
@@ -83,34 +83,18 @@ func _load_floors() -> void:
 			_basement = {"rooms": brooms, "doors": bd.get("doors", [])}
 
 
-func _input(event: InputEvent) -> void:
-	if visible and event.is_action_pressed("pause"):
-		visible = false
-		get_viewport().set_input_as_handled()
-		return
-	if not event.is_action_pressed("map"):
-		return
-	var loading := get_node_or_null("/root/Loading")
-	if loading and loading.has_method("is_busy") and loading.call("is_busy"):
-		return
-	if get_tree().paused and not visible:
-		return
-	visible = not visible
-	if visible:
-		for q in get_tree().get_nodes_in_group("quest_log"):
-			(q as CanvasLayer).visible = false
-		_shown_floor = -99
-		_canvas.queue_redraw()
-	get_viewport().set_input_as_handled()
+## The pause menu's Map tab draws the sketch into its own control.
+## (M opens the pause menu on that tab; this layer never shows itself.)
+var _embedded := false
 
 
-func _process(_dt: float) -> void:
-	if not visible:
-		return
-	if get_tree().paused:
-		visible = false   # the pause menu wins
-		return
-	_canvas.queue_redraw()   # cheap: a few dozen lines, keeps the "you" dot live
+func render_on(target: Control) -> void:
+	var own := _canvas
+	_canvas = target
+	_embedded = true
+	_draw_map()
+	_embedded = false
+	_canvas = own
 
 
 func _player() -> Node3D:
@@ -145,7 +129,8 @@ func _draw_map() -> void:
 	_origin = ((vp - map_size) * 0.5).floor() + Vector2(0, 14)
 	var paper := Rect2(_origin - Vector2(48, 62), map_size + Vector2(96, 104))
 
-	c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.6))
+	if not _embedded:
+		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.6))
 	c.draw_rect(Rect2(paper.position + Vector2(6, 6), paper.size), Color(0, 0, 0, 0.35))
 	c.draw_rect(paper, C_PAPER)
 	var gx := paper.position.x + 6.0
@@ -193,8 +178,6 @@ func _draw_map() -> void:
 	var title: String = _floor_title(fi)
 	c.draw_string(f, paper.position + Vector2(18, 38), title,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(2), C_PENCIL)
-	c.draw_string(f, paper.position + Vector2(paper.size.x - 150, 34), "M  ZAVŘÍT",
-			HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_SOFT)
 	# Places you've learned about on other floors: say where to go.
 	if not other_floors.is_empty():
 		var names: PackedStringArray = []

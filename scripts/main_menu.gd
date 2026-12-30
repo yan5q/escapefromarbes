@@ -1,17 +1,33 @@
 extends Control
 class_name MainMenu
 
-## Title screen: logo and a plain text list over the dithered courtyard photo.
+## Title screen, GTA IV style: full-bleed slideshow, big logo on the right, entries in a row on a solid bottom bar.
 ## The focused entry is bright and slides right a few pixels; nothing else.
 
 const MAIN_SCENE := "res://scenes/Main.tscn"
-const BG_PATH := "res://assets/textures/exterior/courtyard_night_ref.jpg"
+## Slideshow stills (rendered from the level by tools/menu_shots.gd):
+## [path, snow, pan direction, exposure]. Each holds SLIDE_HOLD s with a slow push-in,
+## then crossfades into the next over SLIDE_FADE s.
+const SLIDES := [
+	["res://assets/ui/menu/slide_1.jpg", false, Vector2(0.012, 0.0), 1.0],    # vacuum in the corridor
+	["res://assets/ui/menu/slide_2.jpg", false, Vector2(0.0, -0.008), 1.25],   # Mr. T in the doorway
+	["res://assets/ui/menu/slide_4.jpg", false, Vector2(0.0, 0.006), 2.2],    # figure in the basement
+	["res://assets/ui/menu/slide_5.jpg", true, Vector2(0.01, -0.006), 1.5],   # the courtyard at night
+]
+const SLIDE_HOLD := 7.0
+const SLIDE_FADE := 1.8
 const BG_SHADER := "res://shaders/menu_pixel_bg.gdshader"
 
 const C_ON := Color(0.95, 0.93, 0.88)
 const C_OFF := Color(0.42, 0.41, 0.4)
-const ROW_H := 40.0
-const SLIDE := 10.0
+const C_SEL := PixelUI.C_ACCENT              # selected entry: the HUD accent
+const C_ITEM := Color(0.78, 0.77, 0.74)       # other entries
+const C_INK := Color(0.07, 0.07, 0.08)
+## Layout grid (1280x720 canvas): one left margin for everything, a solid
+## bottom bar with the entries in a row, the logo on the right.
+const MARGIN := 40.0
+const BAR_H := 78.0
+const ITEM_GAP := 34.0
 
 ## [label, action] — CONTINUE is prepended in _ready when a save exists.
 var ENTRIES := [
@@ -21,8 +37,10 @@ var ENTRIES := [
 	["QUIT", "quit"],
 ]
 
-var _bg: TextureRect
-var _bg_mat: ShaderMaterial
+var _layers: Array[TextureRect] = []   # [under, over]
+var _slide_i := 0
+var _slide_age := 0.0
+var _under_age := 0.0
 var _logo: TextureRect
 var _board: Control
 var _rows: Array[Button] = []
@@ -52,17 +70,16 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _bg_mat:
-		_bg_mat.set_shader_parameter("drift", sin(_t * 0.03) * 0.025)
+	_update_slides(delta)
 
 
 func _input(event: InputEvent) -> void:
 	if _busy or _in_options:
 		return
-	if event.is_action_pressed("ui_down"):
+	if event.is_action_pressed("ui_down") or event.is_action_pressed("ui_right"):
 		_set_focus(posmod(_focus + 1, _rows.size()))
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_up"):
+	elif event.is_action_pressed("ui_up") or event.is_action_pressed("ui_left"):
 		_set_focus(posmod(_focus - 1, _rows.size()))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept"):
@@ -70,53 +87,100 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+# --- Slideshow ---------------------------------------------------------------------
+
+func _set_slide(layer: TextureRect, i: int, fade: float) -> void:
+	var sl: Array = SLIDES[i]
+	layer.texture = load(str(sl[0]))
+	var m := layer.material as ShaderMaterial
+	m.set_shader_parameter("snow_amt", 1.0 if bool(sl[1]) else 0.0)
+	m.set_shader_parameter("fade", fade)
+	m.set_shader_parameter("exposure", float(sl[3]))
+	layer.set_meta("pan", sl[2])
+	layer.visible = true
+
+
+func _kenburns(layer: TextureRect, age: float) -> void:
+	var k := clampf(age / (SLIDE_HOLD + SLIDE_FADE * 2.0), 0.0, 1.0)
+	var m := layer.material as ShaderMaterial
+	m.set_shader_parameter("zoom", 1.0 + 0.07 * k)
+	m.set_shader_parameter("pan", (layer.get_meta("pan", Vector2.ZERO) as Vector2) * (k - 0.5) * 2.0)
+
+
+func _update_slides(delta: float) -> void:
+	if _layers.is_empty():
+		return
+	_slide_age += delta
+	_kenburns(_layers[0], _slide_age)
+	if _layers[1].visible:
+		# Crossfading: the over layer holds the next slide.
+		_under_age += delta
+		_kenburns(_layers[1], _under_age)
+		var a := clampf(_under_age / SLIDE_FADE, 0.0, 1.0)
+		(_layers[1].material as ShaderMaterial).set_shader_parameter("fade", a)
+		if a >= 1.0:
+			# Swap: the over layer becomes the base.
+			_set_slide(_layers[0], _slide_i, 1.0)
+			_slide_age = _under_age
+			_layers[1].visible = false
+	elif _slide_age >= SLIDE_HOLD + SLIDE_FADE:
+		_slide_i = (_slide_i + 1) % SLIDES.size()
+		_under_age = 0.0
+		_set_slide(_layers[1], _slide_i, 0.0)
+
+
 # --- Build -----------------------------------------------------------------------
 
 func _build() -> void:
-	_bg = TextureRect.new()
-	_bg.texture = load(BG_PATH)
-	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_bg.stretch_mode = TextureRect.STRETCH_SCALE
-	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bg_mat = ShaderMaterial.new()
-	_bg_mat.shader = load(BG_SHADER)
-	_bg.material = _bg_mat
-	add_child(_bg)
+	for i in 2:
+		var layer := TextureRect.new()
+		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		layer.stretch_mode = TextureRect.STRETCH_SCALE
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var m := ShaderMaterial.new()
+		m.shader = load(BG_SHADER)
+		layer.material = m
+		add_child(layer)
+		_layers.append(layer)
+	_slide_i = 0   # always open on the vacuum
+	_set_slide(_layers[0], _slide_i, 1.0)
+	_layers[1].visible = false
 
-	# Soft left-to-right shade so the text reads; no hard panel edge.
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0, 0, 0, 0.88))
-	grad.set_color(1, Color(0, 0, 0, 0.0))
-	grad.add_point(0.5, Color(0, 0, 0, 0.62))
-	var gt := GradientTexture2D.new()
-	gt.gradient = grad
-	gt.width = 256
-	gt.height = 4
-	var wash := TextureRect.new()
-	wash.texture = gt
-	wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	wash.stretch_mode = TextureRect.STRETCH_SCALE
-	wash.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	wash.position = Vector2.ZERO
-	wash.size = Vector2(900, 720)
-	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(wash)
-
+	# Big logo on the right half, centred in the space above the bar.
 	_logo = TextureRect.new()
 	_logo.texture = PixelUI.tex("logo_pixel.png")
 	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_logo.stretch_mode = TextureRect.STRETCH_SCALE
 	_logo.size = _logo.texture.get_size() * 3.0
-	_logo.position = Vector2(84, 150)
+	_logo.position = Vector2(1280 - MARGIN * 2.0 - _logo.size.x, (720 - BAR_H) * 0.36 - _logo.size.y * 0.5).round()
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shade_behind(_logo))
 	add_child(_logo)
 
-	_build_list(Vector2(96, _logo.position.y + _logo.size.y + 56))
+	# Badge top-right, where a studio mark would sit: the stuck time.
+	var badge := PanelContainer.new()
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = C_SEL
+	bs.set_corner_radius_all(8)
+	bs.content_margin_left = 10
+	bs.content_margin_right = 10
+	bs.content_margin_top = 8
+	bs.content_margin_bottom = 8
+	badge.add_theme_stylebox_override("panel", bs)
+	badge.add_child(PixelUI.label("4:47", 2, C_INK))
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(badge)
+	badge.position = Vector2(1280 - MARGIN - 66, MARGIN - 8)
 
-	var ver := PixelUI.label("V0.2", 1, Color(0.42, 0.41, 0.4))
-	ver.position = Vector2(1280 - 48, 720 - 26)
-	add_child(ver)
+	# Solid bottom bar with the entries in a row.
+	var bar := ColorRect.new()
+	bar.color = Color(0.0, 0.0, 0.0, 1.0)
+	bar.position = Vector2(0, 720 - BAR_H)
+	bar.size = Vector2(1280, BAR_H)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bar)
+	_build_list(Vector2(MARGIN, 720 - BAR_H))
 
 	_blackout = ColorRect.new()
 	_blackout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -125,10 +189,35 @@ func _build() -> void:
 	add_child(_blackout)
 
 
+## Soft dark pool behind the logo so it reads on bright slides too.
+func _shade_behind(c: Control) -> TextureRect:
+	var g := Gradient.new()
+	g.set_color(0, Color(0, 0, 0, 0.55))
+	g.set_color(1, Color(0, 0, 0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 128
+	gt.height = 64
+	var t := TextureRect.new()
+	t.texture = gt
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	t.size = c.size * Vector2(1.5, 2.2)
+	t.position = c.position + c.size * 0.5 - t.size * 0.5
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return t
+
+
 func _build_list(at: Vector2) -> void:
-	_board = Control.new()
+	_board = HBoxContainer.new()
+	(_board as HBoxContainer).add_theme_constant_override("separation", int(ITEM_GAP))
+	(_board as HBoxContainer).alignment = BoxContainer.ALIGNMENT_BEGIN
 	_board.position = at
-	_board.size = Vector2(420, ROW_H * ENTRIES.size())
+	_board.size = Vector2(1280 - MARGIN * 2.0, BAR_H)
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_board)
 	var empty := StyleBoxEmpty.new()
@@ -136,29 +225,30 @@ func _build_list(at: Vector2) -> void:
 		var row := Button.new()
 		row.flat = true
 		row.focus_mode = Control.FOCUS_NONE
-		row.position = Vector2(-12, i * ROW_H)
-		row.size = Vector2(360, ROW_H)
+		row.size_flags_vertical = Control.SIZE_FILL
 		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
 			row.add_theme_stylebox_override(st, empty)
-		_board.add_child(row)
-		var name_l := PixelUI.label(str(ENTRIES[i][0]), 3, C_OFF)
-		name_l.position = Vector2(12, 5)
+		var name_l := PixelUI.label(str(ENTRIES[i][0]).capitalize(), 3, C_ITEM)
+		name_l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		name_l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		row.add_child(name_l)
+		_board.add_child(row)
+		# Width from the real font metrics once the label has its theme.
+		(func (): row.custom_minimum_size = Vector2(name_l.get_minimum_size().x, BAR_H)).call_deferred()
 		row.mouse_entered.connect(func (): _set_focus(i))
 		row.pressed.connect(func (): _activate(i))
 		_rows.append(row)
 		_names.append(name_l)
 		_slide_tw.append(null)
-		if str(ENTRIES[i][1]) == "continue":
-			# Where the save is: small, dim, beside the entry.
-			var sg := get_node_or_null("/root/SaveGame")
-			_save_info = PixelUI.label(str(sg.call("describe")) if sg else "", 1, C_OFF)
-			_save_info.position = Vector2(12, ROW_H - 6)
-			row.add_child(_save_info)
-	if _save_info:
-		# Push the rest of the list down to make room for the caption.
-		for k in range(1, _rows.size()):
-			_rows[k].position.y += 14
+	# Save details, right-aligned in the bar (only while Continue is focused).
+	var sg := get_node_or_null("/root/SaveGame")
+	if sg and str(ENTRIES[0][1]) == "continue":
+		_save_info = PixelUI.label(str(sg.call("describe")), 1, C_ITEM)
+		_save_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_save_info.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_save_info.position = Vector2(640, 720 - BAR_H)
+		_save_info.size = Vector2(640 - MARGIN, BAR_H)
+		add_child(_save_info)
 	_set_focus(0, true)
 
 
@@ -169,18 +259,9 @@ func _set_focus(i: int, silent: bool = false) -> void:
 			ga.call("play", "switch", null, -18.0, 1.6)
 	_focus = i
 	for k in _rows.size():
-		var on := k == i
-		var l := _names[k]
-		l.add_theme_color_override("font_color", C_ON if on else C_OFF)
-		var target := 12.0 + (SLIDE if on else 0.0)
-		if _slide_tw[k]:
-			(_slide_tw[k] as Tween).kill()
-		if silent:
-			l.position.x = target
-		else:
-			var tw := create_tween()
-			tw.tween_property(l, "position:x", target, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			_slide_tw[k] = tw
+		_names[k].add_theme_color_override("font_color", C_SEL if k == i else C_ITEM)
+	if _save_info:
+		_save_info.visible = str(ENTRIES[i][1]) == "continue"
 
 
 func _activate(i: int) -> void:

@@ -6,6 +6,11 @@ shader_type canvas_item;
 uniform float px = 4.0;            // screen pixels per art pixel
 uniform float levels = 8.0;        // colour steps per channel
 uniform float drift = 0.0;         // slow pan, driven from script
+uniform float zoom = 1.0;          // slow push-in (slideshow), driven from script
+uniform vec2 pan = vec2(0.0);      // slow drift direction (slideshow)
+uniform float fade = 1.0;          // layer opacity for crossfades
+uniform float snow_amt = 1.0;      // pixel snow only on outdoor shots
+uniform float exposure = 1.0;      // per-slide brightness
 
 float bayer4(vec2 p) {
 	int x = int(mod(p.x, 4.0));
@@ -32,13 +37,14 @@ void fragment() {
 	} else {
 		uv.y = (uv.y - 0.5) * aspect_t / aspect_s + 0.5;
 	}
-	uv = (uv - 0.5) * 0.92 + 0.5 + vec2(drift, 0.0);
-	vec3 c = texture(TEXTURE, uv).rgb;
+	uv = (uv - 0.5) * 0.92 / zoom + 0.5 + vec2(drift, 0.0) + pan;
+	vec3 c = texture(TEXTURE, uv).rgb * exposure;
 	// Night grade: lift blues, crush blacks, keep warm windows warm.
 	float l = dot(c, vec3(0.299, 0.587, 0.114));
 	vec3 cold = vec3(0.16, 0.2, 0.32) * l * 1.4;
 	vec3 warm = c * vec3(1.15, 0.92, 0.6);
-	c = mix(cold, warm, smoothstep(0.45, 0.75, l));
+	float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+	c = mix(cold, warm, max(smoothstep(0.45, 0.75, l), smoothstep(0.22, 0.45, sat)));
 	c = pow(c, vec3(0.95)) * 1.45;
 	// Ordered dither + posterize.
 	c += bayer4(cell) * 0.7 / levels;
@@ -52,7 +58,7 @@ void fragment() {
 		vec2 gc = floor(g / (9.0 - fi * 2.0));
 		vec2 gl = mod(g, 9.0 - fi * 2.0);
 		float h = hash(gc + fi * 17.0);
-		if (h > 0.9 && gl.x < 1.0 && gl.y < 1.0) {
+		if (snow_amt > 0.5 && h > 0.9 && gl.x < 1.0 && gl.y < 1.0) {
 			snow = max(snow, 0.45 + fi * 0.25);
 		}
 	}
@@ -60,5 +66,5 @@ void fragment() {
 	// Vignette, stepped.
 	float v = distance(suv, vec2(0.5));
 	c *= 1.0 - floor(smoothstep(0.35, 0.85, v) * 4.0) / 6.0;
-	COLOR = vec4(c, 1.0);
+	COLOR = vec4(c, fade);
 }

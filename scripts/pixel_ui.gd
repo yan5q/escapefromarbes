@@ -10,7 +10,9 @@ const DIR := "res://assets/ui/pixel/"
 const BASE := 10
 const C_TEXT := Color(0.93, 0.89, 0.8)
 const C_DIM := Color(0.56, 0.53, 0.47)
-const C_ACCENT := Color(0.95, 0.7, 0.38)
+## The one HUD accent, used by every menu and overlay: faded steel blue,
+## the colour of a corridor fluorescent at 4:47.
+const C_ACCENT := Color(0.44, 0.6, 0.68)
 const C_INK := Color(0.04, 0.035, 0.05)
 
 static var _font: FontFile

@@ -55,7 +55,7 @@ const FONT_MONO := "res://assets/fonts/GeistMono-Regular.ttf"
 # Shared HUD palette (matches the menus).
 const C_TEXT := Color(0.86, 0.82, 0.72)
 const C_DIM := Color(0.48, 0.45, 0.39)
-const C_ACCENT := Color(0.9, 0.66, 0.36)
+const C_ACCENT := PixelUI.C_ACCENT
 const C_FILL := Color(0.03, 0.033, 0.04, 0.62)
 const C_LINE := Color(0.86, 0.8, 0.66, 0.22)
 # Icons: 3D models rendered tiny and scaled up exactly 2x with nearest

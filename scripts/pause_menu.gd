@@ -1,78 +1,126 @@
 extends CanvasLayer
 class_name PauseMenu
 
-## Esc toggles pause. PROCESS_MODE_ALWAYS + _input so it works even when the
-## game tree is paused and even if the SubViewport would otherwise eat Esc.
+## Pause screen, GTA IV style: black, a row of tabs across the top
+## (Map · Journal · Controls · Options · Game), thin rules above and below the
+## content, logo bottom left, key hints and the 4:47 badge bottom right.
+## Esc opens it on the Map, M on the Map, J on the Journal; pressing the same
+## key again (or Esc) resumes. PROCESS_MODE_ALWAYS + _input so it works while
+## the tree is paused and even if the game SubViewport would eat the keys.
 
 signal resumed
 signal quit_requested
 
-const FONT_PATH := "res://assets/fonts/GeistPixel-Square.ttf"
+const TITLE_SCENE := "res://scenes/MainMenu.tscn"
+const C_SEL := PixelUI.C_ACCENT
+const C_TAB := Color(0.62, 0.61, 0.6)
+const C_TEXT := Color(0.9, 0.89, 0.86)
+const C_DIM := Color(0.5, 0.49, 0.47)
+const C_RULE := Color(1, 1, 1, 0.22)
+const C_INK := Color(0.07, 0.07, 0.08)
+## Layout on the 1280x720 canvas.
+const TAB_Y := 100.0
+const RULE_TOP := 140.0
+const RULE_BOT := 586.0
+const MARGIN := 40.0
+const FOOT_Y := (RULE_BOT + 720.0) * 0.5   # footer centre line: logo, hints, badge
 
-@onready var root_control: Control = $Root
-@onready var content: Control = $Root/Margin
-@onready var logo: TextureRect = $Root/Margin/Layout/TopBlock/Logo
-@onready var status_label: Label = $Root/Margin/Layout/TopBlock/StatusLabel
-@onready var hint_label: Label = $Root/Margin/Layout/BottomBlock/HintLabel
-@onready var controls_label: Label = $Root/ControlsLabel
-@onready var resume_button: Button = $Root/Margin/Layout/MenuBlock/ResumeButton
-@onready var quit_button: Button = $Root/Margin/Layout/MenuBlock/QuitButton
-
-var _paused: bool = false
-var _settings_btn: Button
-var _settings: SettingsMenu
-var _font: FontFile
+var _paused := false
+var _tab := 0
+var _tabs: Array = []          # [id, title] (Journal only in the story)
+var _tab_labels: Array[Label] = []
+var _pages := {}               # id -> Control
+var _root: Control
+var _map_view: Control
+var _journal_box: VBoxContainer
+var _game_rows: Array[Label] = []
+var _game_actions: Array[String] = []
+var _game_focus := 0
 var _tween: Tween
-var _resume_base := "CONTINUE"
-var _quit_base := "ABANDON"
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	root_control.process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 70
 	add_to_group("pause_menu")
-	root_control.visible = false
-	root_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_font = load(FONT_PATH) as FontFile
-	_apply_theme()
-	_refresh_controls_hint()
-	_settings_btn = Button.new()
-	_settings_btn.name = "SettingsButton"
-	resume_button.get_parent().add_child(_settings_btn)
-	resume_button.get_parent().move_child(_settings_btn, quit_button.get_index())
-	_settings_btn.custom_minimum_size = resume_button.custom_minimum_size
-	_style_menu_button(_settings_btn, Color(0.78, 0.74, 0.64, 1.0), Color(0.95, 0.9, 0.78, 1.0))
-	_settings_btn.pressed.connect(_open_settings)
-	_settings_btn.focus_entered.connect(_refresh_button_labels)
-	_settings_btn.focus_exited.connect(_refresh_button_labels)
-	resume_button.pressed.connect(resume)
-	quit_button.pressed.connect(_on_quit_pressed)
-	resume_button.focus_entered.connect(_refresh_button_labels)
-	resume_button.focus_exited.connect(_refresh_button_labels)
-	quit_button.focus_entered.connect(_refresh_button_labels)
-	quit_button.focus_exited.connect(_refresh_button_labels)
-	_refresh_button_labels()
+	# The scene's old layout is replaced wholesale by the one built here.
+	for c in get_children():
+		c.queue_free()
+	_tabs = [["map", "Map"]]
+	if ControlsCopy.include_inventory():
+		_tabs.append(["journal", "Journal"])
+	_tabs.append_array([["display", "Display"], ["graphics", "Graphics"],
+			["controls", "Controls"], ["game", "Game"]])
+	_build()
+	_root.visible = false
 
-func _open_settings() -> void:
-	if _settings != null:
-		return
-	_settings = SettingsMenu.new()
-	_settings.closed.connect(func ():
-		_settings = null
-		_settings_btn.grab_focus()
-	)
-	root_control.add_child(_settings)
 
+# --- Input -------------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
 	var loading := get_node_or_null("/root/Loading")
 	if loading and loading.has_method("is_busy") and loading.call("is_busy"):
 		return   # the game waits behind the loading walk
-	if not event.is_action_pressed("pause"):
+	var hotkey := ""
+	if event.is_action_pressed("pause"):
+		hotkey = "pause"
+	elif event.is_action_pressed("map"):
+		hotkey = "map"
+	elif event.is_action_pressed("journal") and _tab_index("journal") >= 0:
+		hotkey = "journal"
+	if hotkey != "":
+		if not _paused:
+			if get_tree().paused:
+				return   # something else (a cutscene) holds the pause
+			pause(_tab_index("map" if hotkey == "pause" else hotkey))
+		elif hotkey == "pause" or _tabs[_tab][0] == hotkey:
+			resume()
+		else:
+			_set_tab(_tab_index(hotkey))
+		get_viewport().set_input_as_handled()
 		return
-	if _settings != null:
-		return  # the settings overlay handles Esc itself
-	toggle()
-	get_viewport().set_input_as_handled()
+	if not _paused:
+		return
+	var handled := true
+	var on_setting := _setting_focused()
+	if (event.is_action_pressed("ui_right") and not on_setting) or _key(event, KEY_E):
+		_set_tab(posmod(_tab + 1, _tabs.size()))
+	elif (event.is_action_pressed("ui_left") and not on_setting) or _key(event, KEY_Q):
+		_set_tab(posmod(_tab - 1, _tabs.size()))
+	elif event.is_action_pressed("ui_down") and _cur() == "game":
+		_set_game_focus(posmod(_game_focus + 1, _game_rows.size()))
+	elif event.is_action_pressed("ui_up") and _cur() == "game":
+		_set_game_focus(posmod(_game_focus - 1, _game_rows.size()))
+	elif event.is_action_pressed("ui_accept") and _cur() == "game":
+		_game_action(_game_actions[_game_focus])
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
+
+
+func _setting_focused() -> bool:
+	var fo := get_viewport().gui_get_focus_owner()
+	return fo != null and _root.is_ancestor_of(fo) and (fo is HSlider or fo.has_meta("setting_key"))
+
+
+func _key(event: InputEvent, k: Key) -> bool:
+	return event is InputEventKey and event.is_pressed() and not event.is_echo() \
+			and (event as InputEventKey).keycode == k
+
+
+func _tab_index(id: String) -> int:
+	for i in _tabs.size():
+		if _tabs[i][0] == id:
+			return i
+	return -1
+
+
+func _cur() -> String:
+	return str(_tabs[_tab][0])
+
+
+# --- Open / close ------------------------------------------------------------
 
 func toggle() -> void:
 	if _paused:
@@ -80,44 +128,45 @@ func toggle() -> void:
 	else:
 		pause()
 
+
 func is_paused() -> bool:
 	return _paused
 
-func pause() -> void:
+
+func pause(tab: int = 0) -> void:
 	if _paused:
 		return
 	_paused = true
 	get_tree().paused = true
-	root_control.visible = true
-	root_control.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.visible = true
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_set_game_input_enabled(false)
-	_play_open()
-	_refresh_controls_hint()
-	resume_button.grab_focus()
-	_refresh_button_labels()
+	_set_tab(maxi(tab, 0), true)
+	_set_game_focus(0)
+	if _tween:
+		_tween.kill()
+	_root.modulate.a = 0.0
+	_tween = create_tween()
+	_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_tween.tween_property(_root, "modulate:a", 1.0, 0.18)
+
 
 func resume() -> void:
-	if _settings != null:
-		_settings.queue_free()
-		_settings = null
-	# Always clear overlay/pause state — even if we got out of sync — so the
-	# player can never get stuck behind a visible pause root.
+	# Always clear the pause state, even if out of sync, so the player can
+	# never get stuck behind a visible pause screen.
 	_paused = false
 	if get_tree().paused:
 		get_tree().paused = false
-	root_control.visible = false
-	root_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.visible = false
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_set_game_input_enabled(true)
-	if _tween != null:
+	if _tween:
 		_tween.kill()
 		_tween = null
-	if content != null:
-		content.modulate.a = 1.0
-	if controls_label != null:
-		controls_label.modulate.a = 1.0
 	resumed.emit()
+
 
 func _set_game_input_enabled(enabled: bool) -> void:
 	var main := get_tree().current_scene
@@ -125,71 +174,256 @@ func _set_game_input_enabled(enabled: bool) -> void:
 		return
 	if main.has_node("SubViewportContainer"):
 		var container: SubViewportContainer = main.get_node("SubViewportContainer")
-		container.mouse_filter = (
-			Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
-		)
+		container.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	if main.has_node("SubViewportContainer/GameViewport"):
 		var vp: SubViewport = main.get_node("SubViewportContainer/GameViewport")
 		vp.gui_disable_input = not enabled
 
-func _on_quit_pressed() -> void:
-	quit_requested.emit()
-	get_tree().quit()
 
-func _play_open() -> void:
-	if _tween != null:
-		_tween.kill()
-	content.modulate.a = 0.0
-	controls_label.modulate.a = 0.0
-	logo.modulate.a = 0.0
-	logo.pivot_offset = logo.custom_minimum_size * 0.5
-	logo.scale = Vector2(0.97, 0.97)
-	_tween = create_tween()
-	_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_tween.set_parallel(true)
-	_tween.tween_property(content, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(controls_label, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(logo, "modulate:a", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_tween.tween_property(logo, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+# --- Tabs ----------------------------------------------------------------------
 
-func _apply_theme() -> void:
-	_style_label(status_label, 14, Color(0.58, 0.54, 0.46, 1.0))
-	_style_label(hint_label, 12, Color(0.36, 0.34, 0.3, 1.0))
-	_style_label(controls_label, 11, Color(0.36, 0.34, 0.3, 1.0))
-	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	controls_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_style_menu_button(resume_button, Color(0.86, 0.82, 0.72, 1.0), Color(1.0, 0.96, 0.86, 1.0))
-	_style_menu_button(quit_button, Color(0.5, 0.42, 0.38, 1.0), Color(0.82, 0.55, 0.48, 1.0))
+func _set_tab(i: int, silent := false) -> void:
+	if i < 0:
+		return
+	if not silent and i != _tab:
+		var ga := get_node_or_null("/root/GameAudio")
+		if ga:
+			ga.call("play", "switch", null, -16.0, 1.5)
+	_tab = i
+	for k in _tab_labels.size():
+		_tab_labels[k].add_theme_color_override("font_color", C_SEL if k == i else C_TAB)
+	for id in _pages:
+		(_pages[id] as Control).visible = id == _cur()
+	_align_pages()
+	var fo := get_viewport().gui_get_focus_owner()
+	if fo:
+		fo.release_focus()
+	var page: Control = _pages[_cur()]
+	if page.has_meta("settings"):
+		(page.get_meta("settings") as SettingsMenu).focus_first.call_deferred()
+	match _cur():
+		"map":
+			_map_view.queue_redraw()
+		"journal":
+			var ql := get_tree().get_first_node_in_group("quest_log")
+			if ql and ql.has_method("render_into"):
+				ql.call("render_into", _journal_box)
 
 
-func _refresh_controls_hint() -> void:
-	controls_label.text = ControlsCopy.lines(ControlsCopy.include_inventory())
-	hint_label.text = "[ ESC ]  resume"
+func _process(_dt: float) -> void:
+	if _paused and _cur() == "map":
+		_map_view.queue_redraw()
 
-func _style_label(label: Label, _size: int, color: Color) -> void:
-	PixelUI.style(label, 2, color)
 
-func _style_menu_button(button: Button, idle: Color, hover: Color) -> void:
-	button.process_mode = Node.PROCESS_MODE_ALWAYS
-	button.flat = true
-	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var empty := StyleBoxEmpty.new()
-	button.add_theme_stylebox_override("normal", empty)
-	button.add_theme_stylebox_override("hover", empty)
-	button.add_theme_stylebox_override("pressed", empty)
-	button.add_theme_stylebox_override("focus", empty)
-	PixelUI.style(button, 3, idle)
-	button.add_theme_color_override("font_hover_color", hover)
-	button.add_theme_color_override("font_pressed_color", hover.darkened(0.12))
-	button.add_theme_color_override("font_focus_color", hover)
+# --- Build ---------------------------------------------------------------------
 
-func _refresh_button_labels() -> void:
-	resume_button.text = _focused_label(resume_button, _resume_base)
-	quit_button.text = _focused_label(quit_button, _quit_base)
-	if _settings_btn:
-		_settings_btn.text = _focused_label(_settings_btn, "SETTINGS")
+func _build() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_root)
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.0, 0.0, 0.0, 1.0)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(bg)
 
-func _focused_label(button: Button, base: String) -> String:
-	if button.has_focus():
-		return "►  %s" % base
-	return "   %s" % base
+	# Tabs, centred as one row.
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 40)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.position = Vector2(0, TAB_Y - 26)
+	row.size = Vector2(1280, 52)
+	_root.add_child(row)
+	for i in _tabs.size():
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		var empty := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, empty)
+		var l := PixelUI.label(str(_tabs[i][1]), 4, C_TAB)
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(l)
+		row.add_child(b)
+		(func (): b.custom_minimum_size = Vector2(l.get_minimum_size().x, 52)).call_deferred()
+		b.pressed.connect(func (): _set_tab(i))
+		_tab_labels.append(l)
+
+	_rule(RULE_TOP)
+	_rule(RULE_BOT)
+
+	var area := Rect2(MARGIN, RULE_TOP + 1, 1280 - MARGIN * 2.0, RULE_BOT - RULE_TOP - 2)
+	_pages["map"] = _build_map(area)
+	_pages["journal"] = _build_journal(area)
+	_pages["controls"] = _build_controls(area)
+	_pages["display"] = _build_settings(area, ["DISPLAY", "AUDIO"])
+	_pages["graphics"] = _build_settings(area, ["RENDERING", "LIGHTING", "EFFECTS"])
+	_pages["game"] = _build_game(area)
+
+	# Footer: logo bottom-left, hints + badge bottom-right.
+	var logo := TextureRect.new()
+	logo.texture = PixelUI.tex("logo_pixel.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_SCALE
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	logo.size = logo.texture.get_size() * 1.5
+	logo.position = Vector2(MARGIN, FOOT_Y - logo.size.y * 0.5).round()
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(logo)
+
+	var badge := PanelContainer.new()
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = C_SEL
+	bs.set_corner_radius_all(7)
+	bs.content_margin_left = 8
+	bs.content_margin_right = 8
+	bs.content_margin_top = 6
+	bs.content_margin_bottom = 6
+	badge.add_theme_stylebox_override("panel", bs)
+	badge.add_child(PixelUI.label("4:47", 2, C_INK))
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(badge)
+	(func ():
+		badge.size = badge.get_combined_minimum_size()
+		badge.position = Vector2(1280 - MARGIN - badge.size.x, FOOT_Y - badge.size.y * 0.5).round()).call_deferred()
+
+	var hints := HBoxContainer.new()
+	hints.add_theme_constant_override("separation", 28)
+	hints.alignment = BoxContainer.ALIGNMENT_END
+	hints.position = Vector2(400, FOOT_Y - 12)
+	hints.size = Vector2(1280 - MARGIN - 400 - 84, 24)
+	hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for h in [["Q / E", "TABS"], ["ARROWS", "CHANGE"], ["ESC", "BACK"]]:
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 8)
+		pair.add_child(PixelUI.label(h[0], 2, C_SEL))
+		pair.add_child(PixelUI.label(h[1], 2, C_TEXT))
+		hints.add_child(pair)
+	_root.add_child(hints)
+
+
+## Text pages start at the left edge of the first tab, like the reference.
+var _text_nodes: Array[Control] = []
+
+
+func _align_pages() -> void:
+	await get_tree().process_frame   # the tab row lays itself out first
+	var x: float = (_tab_labels[0].get_parent() as Control).global_position.x - MARGIN
+	for n in _text_nodes:
+		n.position.x = x
+
+
+func _rule(y: float) -> void:
+	var r := ColorRect.new()
+	r.color = C_RULE
+	r.position = Vector2(0, y)
+	r.size = Vector2(1280, 1)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(r)
+
+
+func _page(area: Rect2) -> Control:
+	var p := Control.new()
+	p.position = area.position
+	p.size = area.size
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(p)
+	return p
+
+
+## The pencil sketch of your floor, drawn by BuildingMap at a reduced scale.
+func _build_map(area: Rect2) -> Control:
+	var p := _page(area)
+	_map_view = Control.new()
+	var k := 0.66
+	_map_view.size = Vector2(1280, 720)
+	_map_view.scale = Vector2(k, k)
+	_map_view.position = ((area.size - Vector2(1280, 720) * k) * 0.5).round()
+	_map_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_map_view.draw.connect(func ():
+		var bm := get_tree().get_first_node_in_group("building_map")
+		if bm and bm.has_method("render_on"):
+			bm.call("render_on", _map_view))
+	p.add_child(_map_view)
+	return p
+
+
+func _build_journal(area: Rect2) -> Control:
+	var p := _page(area)
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(200, 28)
+	_text_nodes.append(scroll)
+	scroll.size = Vector2(760, area.size.y - 40)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(scroll)
+	_journal_box = VBoxContainer.new()
+	_journal_box.add_theme_constant_override("separation", 0)
+	scroll.add_child(_journal_box)
+	return p
+
+
+func _build_controls(area: Rect2) -> Control:
+	var p := _page(area)
+	var l := PixelUI.label(ControlsCopy.lines(ControlsCopy.include_inventory()), 3, C_TEXT)
+	l.position = Vector2(200, 36)
+	p.add_child(l)
+	_text_nodes.append(l)
+	return p
+
+
+## Settings rows live right in the tab: no extra overlay to open.
+func _build_settings(area: Rect2, tabs: Array) -> Control:
+	var p := _page(area)
+	var sm := SettingsMenu.embedded(tabs, Vector2(784, area.size.y - 24))
+	sm.position = Vector2(200, 12)
+	p.add_child(sm)
+	_text_nodes.append(sm)
+	p.set_meta("settings", sm)
+	return p
+
+
+func _build_game(area: Rect2) -> Control:
+	var p := _page(area)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	box.position = Vector2(200, 36)
+	p.add_child(box)
+	_text_nodes.append(box)
+	for e in [["Resume", "resume"], ["Quit to title", "title"], ["Quit game", "quit"]]:
+		var b := Button.new()
+		b.flat = true
+		b.focus_mode = Control.FOCUS_NONE
+		var empty := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "pressed", "focus"]:
+			b.add_theme_stylebox_override(st, empty)
+		var l := PixelUI.label(e[0], 3, C_TEXT)
+		b.add_child(l)
+		b.custom_minimum_size = Vector2(360, 34)
+		var idx := _game_rows.size()
+		b.mouse_entered.connect(func (): _set_game_focus(idx))
+		b.pressed.connect(func (): _game_action(e[1]))
+		box.add_child(b)
+		_game_rows.append(l)
+		_game_actions.append(e[1])
+	return p
+
+
+func _set_game_focus(i: int) -> void:
+	_game_focus = i
+	for k in _game_rows.size():
+		_game_rows[k].add_theme_color_override("font_color", C_SEL if k == i else C_TEXT)
+
+
+func _game_action(a: String) -> void:
+	match a:
+		"resume":
+			resume()
+		"title":
+			resume()
+			get_tree().change_scene_to_file(TITLE_SCENE)
+		"quit":
+			quit_requested.emit()
+			get_tree().quit()

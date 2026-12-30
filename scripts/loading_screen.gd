@@ -7,6 +7,13 @@ extends CanvasLayer
 ## and blown up with nearest filtering. The next scene loads on a thread
 ## meanwhile; at the door the screen goes black and the world is built.
 ## Any key skips to the door.
+##
+## A new story opens with the cinematic version instead (GTA IV's opening, much
+## lighter): letterboxed establishing shots — the tram pulling away, the
+## square — then first person across to the row. No text but the logo. Near the
+## house the head lifts to the facade, Christmas lights blink on in your
+## third-floor window and the logo lands over the roof. At the door you
+## press E (or click) yourself; after a few seconds you go in anyway. The menu theme plays throughout. The mouse looks around.
 
 const VIEW := Vector2i(426, 240)       # render resolution (x3 = 1278x720)
 const WALK_TIME := 10.0                 # seconds from the tram to the door
@@ -44,6 +51,28 @@ var _leaving := false
 var _step_acc := 0.0
 var _rng := RandomNumberGenerator.new()
 
+# --- Cinematic (new story) ---
+const SHOT_TRAM := 6.0
+const SHOT_SQUARE := 6.5
+const SHOT_WALK := 16.0
+const FP_FROM := Vector3(52.0, 0.0, 57.0)    # the square's kerb
+const DOOR_STAND := Vector3(13.6, 0.0, 50.0)
+const DOOR_WAIT := 4.5
+const XMAS := Vector3(19.4, 16.2, 46.8)     # your office window, 3rd floor
+const BAR_H := 88.0
+var _cine := false
+var _phase := ""            # tram, square, walk, door
+var _pt := 0.0              # seconds into the phase
+var _look := Vector2.ZERO   # mouse head-look (yaw, pitch), springs back
+var _bars: Array[ColorRect] = []
+var _cap_small: Label
+var _cap_big: Label
+var _logo: TextureRect
+var _logo_done := false
+var _xmas: Node3D
+var _prompt: HBoxContainer
+var _cap_tw: Tween
+
 
 func _ready() -> void:
 	layer = 120
@@ -66,10 +95,25 @@ var _prebuilt := false
 
 ## Loads, builds and warms up `path` first (behind black), then plays the walk
 ## while the finished game waits paused; at the door it's just a swap, no hitch.
-func go(path: String) -> void:
+func go(path: String, cinematic: bool = false) -> void:
 	if _busy:
 		return
 	_busy = true
+	_cine = cinematic
+	_phase = ""
+	_look = Vector2.ZERO
+	_logo_done = false
+	_prompt.visible = false
+	_logo.modulate.a = 0.0
+	_set_caption("", "")
+	for b in _bars:
+		b.visible = cinematic
+		b.size.y = BAR_H
+	_skip.visible = not cinematic   # the cinematic shows no text but the logo
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.set("music_hold", true)
+		ga.call("music_start", 3.0)
 	_target = path
 	_view.visible = true
 	_bg.visible = true
@@ -104,6 +148,9 @@ func go(path: String) -> void:
 	_arrived = false
 	_leaving = false
 	_t = 0.0
+	if _cine:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_start_phase("tram")
 	set_process(true)
 	var tw2 := create_tween()
 	tw2.tween_property(_black, "color:a", 0.0, 0.8)
@@ -161,6 +208,9 @@ func _set_game_rendering(on: bool) -> void:
 func _input(event: InputEvent) -> void:
 	if not _busy or _arrived:
 		return
+	if _cine and not _leaving:
+		_cine_input(event)
+		return
 	if (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
 			and event.is_pressed():
 		_t = maxf(_t, WALK_TIME - 0.6)
@@ -169,6 +219,9 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	if _leaving:
+		return
+	if _cine:
+		_cine_process(delta)
 		return
 	_t += delta
 	var k := clampf(_t / WALK_TIME, 0.0, 1.0)
@@ -208,9 +261,12 @@ func _process(delta: float) -> void:
 func _enter() -> void:
 	_leaving = true
 	set_process(false)
+	_prompt.visible = false
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
 		ga.call("play", "door_open", null, -8.0, 0.9)
+		ga.set("music_hold", false)
+		ga.call("music_stop", 4.0)
 	var tw := create_tween()
 	tw.tween_property(_black, "color:a", 1.0, 0.6)
 	await tw.finished
@@ -238,7 +294,241 @@ func _enter() -> void:
 	await out.finished
 	_root.visible = false
 	_scene = null
+	_cine = false
 	_busy = false
+
+
+# --- Cinematic ---------------------------------------------------------------------
+
+func _start_phase(p: String) -> void:
+	_phase = p
+	_pt = 0.0
+	match p:
+		"square":
+			_cut()
+		"walk":
+			_cut()
+			_set_caption("", "")
+			_letterbox(false)
+		"door":
+			_skip.visible = false
+			_letterbox(false)
+
+
+
+func _cine_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var r := (event as InputEventMouseMotion).relative
+		_look += Vector2(r.x, r.y) * 0.0022
+		_look.x = clampf(_look.x, -0.75, 0.75)
+		_look.y = clampf(_look.y, -0.45, 0.45)
+		return
+	if not event.is_pressed() or event.is_echo():
+		return
+	if _phase == "door":
+		if event.is_action_pressed("interact") or event is InputEventMouseButton:
+			var ga := get_node_or_null("/root/GameAudio")
+			if ga:
+				ga.call("play", "metal", null, -12.0, 1.6)   # the key in the lock
+			_arrived = true
+			_enter()
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+		# Skip straight to the door; the logo's moment is skipped with it.
+		_logo_done = true
+		_logo.modulate.a = 0.0
+		_xmas_on()
+		_cut()
+		_start_phase("door")
+		get_viewport().set_input_as_handled()
+
+
+func _cine_process(delta: float) -> void:
+	_t += delta
+	_pt += delta
+	if _tram:
+		_tram.position += _tram_dir * delta * clampf(_t * 1.6, 0.0, 8.0)
+	# Head-look springs back when the mouse rests.
+	_look = _look.lerp(Vector2.ZERO, 1.0 - exp(-delta * 1.4))
+	var look_at_p := Vector3.ZERO
+	match _phase:
+		"tram":
+			# Low on the far kerb of Štefánikova; the tram you came on leaves.
+			_cam.position = Vector3(83.6, 1.35, 46.0) + Vector3(0.0, 0.0, -0.3) * _pt
+			look_at_p = Vector3(86.0, 2.2, 22.0)
+			if _pt >= SHOT_TRAM:
+				_start_phase("square")
+		"square":
+			# Crane up over the square toward the row on its south side.
+			var k := _smooth(_pt / SHOT_SQUARE)
+			_cam.position = Vector3(44.0, 2.2, 80.0).lerp(Vector3(36.0, 9.0, 76.0), k)
+			look_at_p = Vector3(24.0, 9.0, 46.0).lerp(Vector3(18.0, 11.0, 46.0), k)
+			if _pt >= SHOT_SQUARE:
+				_start_phase("walk")
+		"walk", "door":
+			var k := 1.0 if _phase == "door" else clampf(_pt / SHOT_WALK, 0.0, 1.0)
+			var s := _smooth(k) * 0.4 + k * 0.6
+			var pos := FP_FROM.lerp(DOOR_STAND, s)
+			var walking := _phase == "walk"
+			var bob := sin(_t * 9.0) * 0.04 if walking else 0.0
+			_cam.position = pos + Vector3(0, EYE + bob, 0)
+			var door := Vector3(13.6, EYE + 0.1, 46.8)
+			look_at_p = pos + (DOOR_STAND - FP_FROM).normalized() * 10.0 + Vector3(0, EYE - 0.1, 0)
+			look_at_p = look_at_p.lerp(door, clampf((k - 0.75) / 0.25, 0.0, 1.0))
+			# The head lifts to the house: lights on, then the logo.
+			var up := clampf((k - 0.08) / 0.1, 0.0, 1.0) * (1.0 - clampf((k - 0.46) / 0.14, 0.0, 1.0))
+			look_at_p = look_at_p.lerp(XMAS + Vector3(0.0, 1.5, 0.0), _smooth(up))
+			if walking and k > 0.15 and _xmas and not _xmas.visible:
+				_xmas_on(true)
+			if walking and k > 0.2 and not _logo_done:
+				_logo_done = true
+				_logo_land()
+			if walking:
+				_step_acc += delta
+				if _step_acc > 0.56:
+					_step_acc = 0.0
+					var ga := get_node_or_null("/root/GameAudio")
+					if ga:
+						ga.call("play", "step", null, -16.0, 0.78)
+				if k >= 1.0:
+					_start_phase("door")
+			elif _pt >= DOOR_WAIT and not _arrived:
+				_arrived = true   # nobody pressed E: go in anyway
+				_enter()
+	if _cam.position.distance_to(look_at_p) > 0.1:
+		_cam.look_at(look_at_p, Vector3.UP)
+	_cam.rotate(Vector3.UP, -_look.x)
+	_cam.rotate_object_local(Vector3.RIGHT, -_look.y)
+
+
+func _smooth(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	return x * x * (3.0 - 2.0 * x)
+
+
+func _cut() -> void:
+	## A hard cut through a blink of black.
+	_black.color.a = 1.0
+	var tw := create_tween()
+	tw.tween_interval(0.08)
+	tw.tween_property(_black, "color:a", 0.0, 0.3)
+
+
+func _letterbox(on: bool) -> void:
+	for b in _bars:
+		var tw := create_tween()
+		tw.tween_property(b, "size:y", BAR_H if on else 0.0, 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		if b.position.y > 0.0 or b.get_meta("bottom", false):
+			tw.parallel().tween_property(b, "position:y", 720.0 - (BAR_H if on else 0.0), 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+
+func _set_caption(small: String, big: String) -> void:
+	if _cap_tw:
+		_cap_tw.kill()
+	_cap_small.text = small
+	_cap_big.text = big
+	_cap_small.modulate.a = 0.0
+	_cap_big.modulate.a = 0.0
+	if small == "" and big == "":
+		return
+	_cap_tw = create_tween()
+	_cap_tw.tween_interval(0.9)
+	_cap_tw.tween_property(_cap_small, "modulate:a", 1.0, 0.6)
+	_cap_tw.parallel().tween_property(_cap_big, "modulate:a", 1.0, 0.9).set_delay(0.25)
+	_cap_tw.tween_interval(2.6)
+	_cap_tw.tween_property(_cap_small, "modulate:a", 0.0, 0.6)
+	_cap_tw.parallel().tween_property(_cap_big, "modulate:a", 0.0, 0.6)
+
+
+func _logo_land() -> void:
+	var boom := AudioStreamPlayer.new()
+	boom.stream = _hit()
+	boom.volume_db = -4.0
+	add_child(boom)
+	boom.play()
+	boom.finished.connect(boom.queue_free)
+	_logo.pivot_offset = _logo.size * 0.5
+	_logo.scale = Vector2(1.18, 1.18)
+	_logo.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(_logo, "modulate:a", 1.0, 0.12)
+	tw.parallel().tween_property(_logo, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(3.0)
+	tw.tween_property(_logo, "modulate:a", 0.0, 1.2)
+
+
+func _xmas_on(blink: bool = false) -> void:
+	if _xmas == null or _xmas.visible:
+		return
+	_xmas.visible = true
+	if not blink:
+		return
+	var tw := create_tween()
+	for i in 3:
+		tw.tween_callback(func (): _xmas.visible = false).set_delay(0.09)
+		tw.tween_callback(func (): _xmas.visible = true).set_delay(0.07)
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("play", "switch", null, -20.0, 0.9)
+
+
+## Christmas lights in your office window, off until the head lifts to them.
+func _build_xmas() -> void:
+	_xmas = Node3D.new()
+	_xmas.visible = false
+	_world.add_child(_xmas)
+	var frame := StandardMaterial3D.new()
+	frame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	frame.albedo_color = Color(0.35, 0.22, 0.12)
+	var pane := MeshInstance3D.new()
+	var pb := BoxMesh.new()
+	pb.size = Vector3(1.5, 2.0, 0.05)
+	pane.mesh = pb
+	pane.material_override = frame
+	pane.position = XMAS + Vector3(0, 0, 0.06)
+	_xmas.add_child(pane)
+	var cols := [Color(2.2, 0.4, 0.3), Color(0.5, 1.8, 0.6), Color(2.0, 1.5, 0.4), Color(0.5, 0.8, 2.2)]
+	for i in 11:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = cols[i % cols.size()]
+		var b := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.1, 0.1, 0.05)
+		b.mesh = bm
+		b.material_override = m
+		var x := -0.65 + 1.3 * float(i) / 10.0
+		b.position = XMAS + Vector3(x, 0.85 - 0.18 * sin(PI * float(i) / 10.0), 0.12)
+		_xmas.add_child(b)
+	var l := OmniLight3D.new()
+	l.position = XMAS + Vector3(0, 0.3, 1.0)
+	l.light_color = Color(1.0, 0.7, 0.55)
+	l.light_energy = 1.6
+	l.omni_range = 5.0
+	_xmas.add_child(l)
+
+
+func _hit() -> AudioStreamWAV:
+	## The logo's low boom (same voice as the studio ident's).
+	var rate := 22050
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var n := int(rate * 2.4)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var st := 0.0
+	for i in n:
+		var t := float(i) / rate
+		st += (rng.randf_range(-1.0, 1.0) - st) * 0.08
+		var boom := sin(TAU * (48.0 - 14.0 * t) * t) * exp(-t * 2.4)
+		var v := tanh((boom + st * 2.2 * exp(-t * 3.5)) * 1.4) * minf(t / 0.004, 1.0) * 0.8
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = rate
+	s.data = data
+	return s
 
 
 # --- World -------------------------------------------------------------------------
@@ -347,6 +637,7 @@ func _build_world() -> void:
 
 	_tram_stop(s0)
 	_snow()
+	_build_xmas()
 	_cam = Camera3D.new()
 	_cam.fov = 68.0
 	_cam.far = 500.0
@@ -522,6 +813,44 @@ func _build_ui() -> void:
 	_status.position = Vector2(1280 - 80, 40)
 	_status.visible = false   # loading shows no text but the skip hint
 	_root.add_child(_status)
+	# Cinematic: letterbox bars, credit captions, the logo, the door prompt.
+	for top in [true, false]:
+		var bar := ColorRect.new()
+		bar.color = Color(0, 0, 0, 1)
+		bar.position = Vector2(0, 0 if top else 720 - BAR_H)
+		bar.size = Vector2(1280, BAR_H)
+		bar.set_meta("bottom", not top)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.visible = false
+		_root.add_child(bar)
+		_bars.append(bar)
+	_cap_small = PixelUI.label("", 2, PixelUI.C_ACCENT)
+	_cap_small.position = Vector2(64, 720 - BAR_H - 92)
+	_root.add_child(_cap_small)
+	_cap_big = PixelUI.label("", 5, PixelUI.C_TEXT)
+	_cap_big.position = Vector2(60, 720 - BAR_H - 66)
+	_root.add_child(_cap_big)
+	_logo = TextureRect.new()
+	_logo.texture = PixelUI.tex("logo_pixel.png")
+	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo.stretch_mode = TextureRect.STRETCH_SCALE
+	_logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_logo.size = _logo.texture.get_size() * 4.0
+	_logo.position = Vector2((1280 - _logo.size.x) * 0.5, 120).round()
+	_logo.modulate.a = 0.0
+	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_logo)
+	_prompt = HBoxContainer.new()
+	_prompt.add_theme_constant_override("separation", 12)
+	_prompt.alignment = BoxContainer.ALIGNMENT_CENTER
+	_prompt.position = Vector2(0, 720 - 120)
+	_prompt.size = Vector2(1280, 30)
+	_prompt.add_child(PixelUI.label("E", 3, PixelUI.C_ACCENT))
+	_prompt.add_child(PixelUI.label("go in", 3, PixelUI.C_TEXT))
+	_prompt.visible = false
+	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_prompt)
+
 	_black = ColorRect.new()
 	_black.color = Color(0, 0, 0, 1)
 	_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

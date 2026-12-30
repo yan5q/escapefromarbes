@@ -10,7 +10,7 @@ var free_roam: bool = false
 func start_story() -> void:
 	free_roam = false
 	_set_pending({})
-	_load_main()
+	_load_main(true)   # a new night opens with the full tram cinematic
 
 
 ## Story from the save slot: StoryDirector picks the data up on boot.
@@ -42,9 +42,9 @@ func _set_pending(data: Dictionary) -> void:
 		sg.set("pending", data)
 
 
-func _load_main() -> void:
+func _load_main(cinematic: bool = false) -> void:
 	var loading := get_node_or_null("/root/Loading")
 	if loading:
-		loading.call("go", "res://scenes/Main.tscn")
+		loading.call("go", "res://scenes/Main.tscn", cinematic)
 	else:
 		get_tree().change_scene_to_file("res://scenes/Main.tscn")

@@ -8,7 +8,7 @@ extends CanvasLayer
 
 const FONT_PATH := "res://assets/fonts/GeistPixel-Square.ttf"
 const FONT_TYPE := "res://assets/fonts/GeistPixel-Square.ttf"
-const C_ACCENT := Color(0.9, 0.66, 0.36)
+const C_ACCENT := PixelUI.C_ACCENT
 
 # Primary (newest) sits here; older entries shift downward.
 const SLOT_BOTTOM := -36.0
