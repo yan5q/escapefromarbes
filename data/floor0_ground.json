@@ -536,6 +536,11 @@
       "note": "faces courtyard — window, not a door"
     },
     {
+      "room": "staircase_upper",
+      "wall": "north",
+      "note": "first mid-landing, right above the yard door"
+    },
+    {
       "room": "room_1",
       "wall": "north",
       "note": "faces courtyard — window, not a door"
@@ -543,42 +548,26 @@
     {
       "room": "res3",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "res3",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.5,
+      "width": 2.3
     },
     {
       "room": "res2",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "res2",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.5,
+      "width": 1.75
     },
     {
       "room": "room_2",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "room_2",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.5,
+      "width": 1.75
     },
     {
       "room": "room_3",
       "wall": "south",
-      "along_frac": 0.28
-    },
-    {
-      "room": "room_3",
-      "wall": "south",
-      "along_frac": 0.72
+      "along_frac": 0.5,
+      "width": 2.3
     }
   ]
 }

@@ -10,7 +10,7 @@ var free_roam: bool = false
 func start_story() -> void:
 	free_roam = false
 	_set_pending({})
-	_load_main(true)   # a new night opens with the full tram cinematic
+	_load_main(true)   # a new night opens with the bus cinematic
 
 
 ## Story from the save slot: StoryDirector picks the data up on boot.

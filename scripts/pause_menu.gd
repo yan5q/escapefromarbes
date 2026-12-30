@@ -68,6 +68,10 @@ func _input(event: InputEvent) -> void:
 		hotkey = "map"
 	elif event.is_action_pressed("journal") and _tab_index("journal") >= 0:
 		hotkey = "journal"
+	if hotkey != "" and hotkey != "pause" and not _paused:
+		for n in get_tree().get_nodes_in_group("key_capture"):
+			if n.is_capturing_keys():
+				return   # the player is typing on the laptop: M / J are letters
 	if hotkey != "":
 		if not _paused:
 			if get_tree().paused:

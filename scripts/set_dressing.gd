@@ -569,7 +569,8 @@ func _radiators(ctx: Dictionary) -> void:
 			var spot := _spot_on(rect, str(side), (a0 + a1) * 0.5)
 			var n: Vector3 = spot["normal"]
 			var node := Node3D.new()
-			node.position = (spot["pos"] as Vector3) + n * 0.09 + Vector3(0, float(ctx["floor_y"]) + 0.14, 0)
+			node.position = (spot["pos"] as Vector3) + n * 0.09 \
+				+ Vector3(0, float(ctx["floor_y"]) + float(op.get("base_h", 0.0)) + 0.14, 0)
 			node.rotation.y = _yaw_facing(n)
 			(ctx["root"] as Node3D).add_child(node)
 			var m := _mat_color("radiator", Color(0.82, 0.8, 0.74), 0.38, 0.45)
@@ -1098,12 +1099,16 @@ func _streetlamps() -> void:
 		# wall-to-wall on both sides, so no side lamps).
 		Vector3(-14.0, 0, 51.5), Vector3(4.0, 0, 51.5), Vector3(22.0, 0, 51.5), Vector3(40.0, 0, 51.5),
 		Vector3(58.0, 0, 51.5),
+		# Round the corner and down Preslova, along the school's pavement.
+		Vector3(-32.0, 0, 51.2), Vector3(-48.6, 0, 37.5), Vector3(-56.9, 0, 15.5), Vector3(-65.6, 0, -6.0),
+		Vector3(-73.0, 0, -26.5), Vector3(-65.5, 0, -52.6), Vector3(-52.0, 0, -66.5),
 	]
 	var pole_mat := _mat_color("lamp_pole", Color(0.08, 0.09, 0.08), 0.45, 0.5)
 	for s in spots:
 		var base := Vector3(s.x, _ground_y, s.z)
 		var node := Node3D.new()
 		node.name = "StreetLamp"
+		node.add_to_group("street_map")
 		node.position = base
 		add_child(node)
 		# Arm leans toward the building.

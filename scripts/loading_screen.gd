@@ -2,20 +2,22 @@ extends CanvasLayer
 
 ## Loading screen (autoload "Loading"): the walk from the tram.
 ## You get off at the Arbesovo náměstí stop on Štefánikova and walk round the
-## corner along the row on the south side of the square to the house's door —
-## a low-poly night Smíchov built from OpenStreetMap (OsmCity), rendered small
-## and blown up with nearest filtering. The next scene loads on a thread
-## meanwhile; at the door the screen goes black and the world is built.
-## Any key skips to the door.
+## corner along the row on the south side of the square to the house's door.
+## The level is loaded and built first; the walk is filmed in that real level
+## (house, neighbours, parked cars, all of it) by a second small viewport blown
+## up with nearest filtering. Only the tram, its stop, a few lamps, snow and the
+## Christmas lights are added for the film. Any key skips to the door.
 ##
 ## A new story opens with the cinematic version instead (GTA IV's opening, much
-## lighter): letterboxed establishing shots — the tram pulling away, the
-## square — then first person across to the row. No text but the logo. Near the
+## lighter): a letterboxed shot of your bus leaving
+## Smíchovské nádraží, then first person along the square to the row. No text. Near the
 ## house the head lifts to the facade, Christmas lights blink on in your
-## third-floor window and the logo lands over the roof. At the door you
+## third-floor window. Then you cross the
+## street slowly, eyes on that flickering window, and a car that never
+## saw you misses by a step. At the door you
 ## press E (or click) yourself; after a few seconds you go in anyway. The menu theme plays throughout. The mouse looks around.
 
-const VIEW := Vector2i(426, 240)       # render resolution (x3 = 1278x720)
+const VIEW := Vector2i(640, 360)       # render resolution (x2 = 1280x720)
 const WALK_TIME := 10.0                 # seconds from the tram to the door
 const EYE := 1.66
 const TIPS := [
@@ -52,28 +54,39 @@ var _step_acc := 0.0
 var _rng := RandomNumberGenerator.new()
 
 # --- Cinematic (new story) ---
-const SHOT_TRAM := 6.0
-const SHOT_SQUARE := 6.5
-const SHOT_WALK := 20.0
-## First-person route: along the footway on the square's edge, straight across
-## the street between two lamps, up to the door.
-const FP_ROUTE := [Vector3(46.0, 0.0, 63.9), Vector3(16.5, 0.0, 63.9),
-		Vector3(16.5, 0.0, 52.4), Vector3(13.6, 0.0, 51.2)]
-const FP_FROM := Vector3(46.0, 0.0, 63.9)
+const SHOT_BUS := 9.0
+const BUS_LEAVES := 2.6
+const STATION := Vector3(0.0, 0.0, 3000.0)      # built well away from the city
+const SHOT_WALK := 14.0
+## First-person route: along the footway on the square's edge to the kerb.
+const FP_ROUTE := [Vector3(46.0, 0.0, 63.9), Vector3(17.5, 0.0, 63.9), Vector3(16.0, 0.0, 61.4)]
+## The crossing, in seconds: step out, the car, jump back, breathe, go on.
+const SHOT_CROSS := 16.5
+const CROSS_STEP := Vector3(15.8, 0.0, 56.2)     # already in its lane
+const CROSS_BACK := Vector3(15.9, 0.0, 57.9)
+const CAR_AT := 6.6                               # when it is level with you
+const CAR_SPEED := 15.0
+const CAR_Z := 55.5
 const DOOR_STAND := Vector3(13.6, 0.0, 51.2)
 const DOOR_WAIT := 4.5
-const XMAS := Vector3(19.4, 16.2, 46.8)     # your office window, 3rd floor
+const LOOK_UP := Vector3(20.5, 13.0, 47.0)      # your window high in the frame, the door below
+const LOOK_DOOR := Vector3(13.6, 2.9, 47.3)
+const XMAS := Vector3(23.27, 19.2, 47.0)    # 3rd floor window on the square
 const BAR_H := 88.0
 var _cine := false
-var _phase := ""            # tram, square, walk, door
+var _phase := ""            # bus, walk, cross, door
 var _pt := 0.0              # seconds into the phase
 var _look := Vector2.ZERO   # mouse head-look (yaw, pitch), springs back
 var _bars: Array[ColorRect] = []
 var _cap_small: Label
 var _cap_big: Label
-var _logo: TextureRect
-var _logo_done := false
 var _xmas: Node3D
+var _station: Node3D
+var _bus: Node3D
+var _bus_hum: AudioStreamPlayer
+var _car: Node3D
+var _car_hum: AudioStreamPlayer
+var _car_horn: AudioStreamPlayer
 var _prompt: HBoxContainer
 var _cap_tw: Tween
 var _route: Curve3D
@@ -107,14 +120,12 @@ func go(path: String, cinematic: bool = false) -> void:
 	_cine = cinematic
 	_phase = ""
 	_look = Vector2.ZERO
-	_logo_done = false
 	_prompt.visible = false
-	_logo.modulate.a = 0.0
 	_set_caption("", "")
 	for b in _bars:
 		b.visible = cinematic
 		b.size.y = BAR_H
-	_skip.visible = not cinematic   # the cinematic shows no text but the logo
+	_skip.visible = not cinematic   # the cinematic shows no text
 	var ga := get_node_or_null("/root/GameAudio")
 	if ga:
 		ga.set("music_hold", true)
@@ -146,6 +157,10 @@ func go(path: String, cinematic: bool = false) -> void:
 			await get_tree().process_frame
 		_set_game_rendering(false)
 		_prebuilt = true
+	else:
+		_leaving = false
+		_enter()
+		return
 	_build_world()
 	# First frames of the walk world compile its shaders: keep those black too.
 	for i in 4:
@@ -155,7 +170,7 @@ func go(path: String, cinematic: bool = false) -> void:
 	_t = 0.0
 	if _cine:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		_start_phase("tram")
+		_start_phase("bus")
 	set_process(true)
 	var tw2 := create_tween()
 	tw2.tween_property(_black, "color:a", 0.0, 0.8)
@@ -235,7 +250,7 @@ func _process(delta: float) -> void:
 	var L := _curve.get_baked_length()
 	var pos := _curve.sample_baked(s * L)
 	var ahead := _curve.sample_baked(minf(s * L + 10.0, L))
-	var door := Vector3(13.6, EYE + 0.2, 46.8)
+	var door := Vector3(13.6, 2.6, 46.8)
 	var look := ahead + Vector3(0, EYE - 0.15, 0)
 	if L - s * L < 9.0:
 		look = look.lerp(door, clampf(1.0 - (L - s * L) / 9.0, 0.0, 1.0))
@@ -244,7 +259,7 @@ func _process(delta: float) -> void:
 	var sway := sin(_t * 5.25) * 0.03 if walking else 0.0
 	_cam.position = pos + Vector3(0, EYE + bob, 0)
 	if _cam.position.distance_to(look) > 0.1:
-		_cam.look_at(look, Vector3.UP)
+		_cam.look_at(_world.to_global(look), Vector3.UP)
 	_cam.rotate_object_local(Vector3(0, 0, 1), sway * 0.3)
 	# Footsteps on the snowy pavement.
 	if walking:
@@ -283,6 +298,7 @@ func _enter() -> void:
 	_bg.visible = false
 	_free_world()
 	if _prebuilt and is_instance_valid(_scene):
+		get_tree().call_group("house_back_rooms", "show")
 		_set_game_rendering(true)
 		_scene.process_mode = Node.PROCESS_MODE_INHERIT
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -309,14 +325,20 @@ func _start_phase(p: String) -> void:
 	_phase = p
 	_pt = 0.0
 	match p:
-		"square":
-			_cut()
+		"bus":
+			_bus_hum.play()
 		"walk":
 			_cut()
+			_bus_hum.stop()
+			_station.queue_free()
 			_set_caption("", "")
 			_letterbox(false)
 		"door":
 			_skip.visible = false
+			_bus_hum.stop()
+			_car.visible = false      # skipped in the middle of the crossing
+			_car_hum.stop()
+			_car_horn.stop()
 			_letterbox(false)
 
 
@@ -340,9 +362,7 @@ func _cine_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
-		# Skip straight to the door; the logo's moment is skipped with it.
-		_logo_done = true
-		_logo.modulate.a = 0.0
+		# Skip straight to the door.
 		_xmas_on()
 		_cut()
 		_start_phase("door")
@@ -358,59 +378,120 @@ func _cine_process(delta: float) -> void:
 	_look = _look.lerp(Vector2.ZERO, 1.0 - exp(-delta * 1.4))
 	var look_at_p := Vector3.ZERO
 	match _phase:
-		"tram":
-			# Low on the far kerb of Štefánikova; the tram you came on leaves.
-			_cam.position = Vector3(83.6, 1.35, 46.0) + Vector3(0.0, 0.0, -0.3) * _pt
-			look_at_p = Vector3(86.0, 2.2, 22.0)
-			if _pt >= SHOT_TRAM:
-				_start_phase("square")
-		"square":
-			# Crane up over the square toward the row on its south side.
-			var k := _smooth(_pt / SHOT_SQUARE)
-			_cam.position = Vector3(44.0, 2.2, 80.0).lerp(Vector3(36.0, 9.0, 76.0), k)
-			look_at_p = Vector3(24.0, 9.0, 46.0).lerp(Vector3(18.0, 11.0, 46.0), k)
-			if _pt >= SHOT_SQUARE:
+		"bus":
+			# From across the tracks at Smíchovské nádraží: your bus to the square leaves.
+			var go_t := maxf(_pt - BUS_LEAVES, 0.0)
+			var x := go_t * go_t * 0.75
+			_bus.position.x = 13.0 - x      # off to the left, along the front of the station
+			_bus_hum.pitch_scale = 0.5 + minf(go_t * 0.09, 0.35)
+			_bus_hum.volume_db = -6.0 - maxf(x - 9.0, 0.0) * 0.5
+			_cam.position = STATION + Vector3(7.0 - _pt * 0.12, 1.75, 23.6)
+			look_at_p = STATION + Vector3(9.5 - minf(x, 18.0) * 0.5, 3.6, 8.0)
+			if _pt >= SHOT_BUS:
 				_start_phase("walk")
-		"walk", "door":
-			var k := 1.0 if _phase == "door" else clampf(_pt / SHOT_WALK, 0.0, 1.0)
+		"walk":
+			var k := clampf(_pt / SHOT_WALK, 0.0, 1.0)
 			var s := _smooth(k) * 0.4 + k * 0.6
 			var RL := _route.get_baked_length()
 			var pos := _route.sample_baked(s * RL)
 			var ahead := _route.sample_baked(minf(s * RL + 6.0, RL))
-			var walking := _phase == "walk"
-			var bob := sin(_t * 9.0) * 0.04 if walking else 0.0
+			var bob := sin(_t * 9.0) * 0.04
 			_cam.position = pos + Vector3(0, EYE + bob, 0)
-			var door := Vector3(13.6, EYE + 0.1, 47.3)
 			var fwd := ahead - pos
 			if fwd.length() < 0.5:
 				fwd = Vector3(0, 0, -1)
 			look_at_p = pos + fwd.normalized() * 10.0 + Vector3(0, EYE - 0.1, 0)
-			look_at_p = look_at_p.lerp(door, clampf((k - 0.82) / 0.18, 0.0, 1.0))
-			# The head lifts to the house and its turret: lights on, then the logo.
-			var up := clampf((k - 0.06) / 0.1, 0.0, 1.0) * (1.0 - clampf((k - 0.44) / 0.14, 0.0, 1.0))
-			look_at_p = look_at_p.lerp(Vector3(13.6, 24.0, 44.6), _smooth(up))
+			look_at_p = look_at_p.lerp(LOOK_UP, _smooth((k - 0.86) / 0.14))
+			# The head lifts to the house and its turret, and the lights come on.
+			var up := clampf((_pt - 1.2) / 2.0, 0.0, 1.0) * (1.0 - clampf((_pt - 8.8) / 2.6, 0.0, 1.0))
+			look_at_p = look_at_p.lerp(Vector3(13.6, 27.5, 46.0), _smooth(up))
 			_cam.fov = lerpf(68.0, 36.0, _smooth(up))   # the eye settles on the turret
-			if walking and k > 0.15 and _xmas and not _xmas.visible:
+			if _pt > 3.0 and _xmas and not _xmas.visible:
 				_xmas_on(true)
-			if walking and k > 0.2 and not _logo_done:
-				_logo_done = true
-				_logo_land()
-			if walking:
-				_step_acc += delta
-				if _step_acc > 0.56:
-					_step_acc = 0.0
-					var ga := get_node_or_null("/root/GameAudio")
-					if ga:
-						ga.call("play", "step", null, -16.0, 0.78)
-				if k >= 1.0:
-					_start_phase("door")
-			elif _pt >= DOOR_WAIT and not _arrived:
+			_footsteps(delta, 0.56)
+			if k >= 1.0:
+				_start_phase("cross")
+		"cross":
+			look_at_p = _cross(delta)
+			if _pt >= SHOT_CROSS:
+				_start_phase("door")
+		"door":
+			_cam.position = DOOR_STAND + Vector3(0, EYE, 0)
+			_cam.fov = 68.0
+			look_at_p = LOOK_DOOR
+			if _pt >= DOOR_WAIT and not _arrived:
 				_arrived = true   # nobody pressed E: go in anyway
 				_enter()
+	if _xmas.visible:
+		_flicker()
 	if _cam.position.distance_to(look_at_p) > 0.1:
-		_cam.look_at(look_at_p, Vector3.UP)
+		_cam.look_at(_world.to_global(look_at_p), Vector3.UP)
 	_cam.rotate(Vector3.UP, -_look.x)
 	_cam.rotate_object_local(Vector3.RIGHT, -_look.y)
+
+
+func _footsteps(delta: float, every: float) -> void:
+	_step_acc += delta
+	if _step_acc > every:
+		_step_acc = 0.0
+		var ga := get_node_or_null("/root/GameAudio")
+		if ga:
+			ga.call("play", "step", null, -16.0, 0.78)
+
+
+## Across the street, looking up at the window. Returns where to look.
+func _cross(delta: float) -> Vector3:
+	var from: Vector3 = FP_ROUTE[-1]
+	var jump := CAR_AT - 0.75
+	var pos: Vector3
+	var walking := true
+	if _pt < jump:
+		pos = from.lerp(CROSS_STEP, _pt / jump)
+	elif _pt < CAR_AT + 2.2:
+		pos = CROSS_STEP.lerp(CROSS_BACK, _smooth((_pt - jump) / 0.4))
+		walking = false
+	else:
+		pos = CROSS_BACK.lerp(DOOR_STAND, _smooth((_pt - CAR_AT - 2.2) / (SHOT_CROSS - CAR_AT - 2.2)))
+	if walking:
+		_footsteps(delta, 0.8)
+	# The car: from Štefánikova on the right, gone towards Preslova on the left.
+	var x := pos.x + (CAR_AT - _pt) * CAR_SPEED
+	var gap := absf(x - pos.x)
+	if _pt > CAR_AT - 4.6 and x > -35.0:
+		if not _car.visible:
+			_car.visible = true
+			_car_hum.play()
+		_car.position = Vector3(x, 0.0, CAR_Z)
+		_car_hum.volume_db = clampf(2.0 - gap * 0.55, -45.0, 2.0)
+		_car_hum.pitch_scale = 1.5 if x > pos.x else 1.15
+		if _pt > CAR_AT - 1.25 and not _car.has_meta("honked"):
+			_car.set_meta("honked", true)
+			_car_horn.play()
+	else:
+		_car.visible = false
+		_car_hum.stop()
+	# Eyes on the window, whipped to the headlights, after the car, back, then the door.
+	var look := LOOK_UP.lerp(LOOK_DOOR, _smooth((_pt - SHOT_CROSS + 4.0) / 3.5))
+	var car_at := Vector3(maxf(x, -18.0), 0.9, CAR_Z)
+	var turn := _smooth((_pt - (CAR_AT - 1.2)) / 0.45) * (1.0 - _smooth((_pt - CAR_AT - 1.1) / 1.3))
+	var eye := pos + Vector3(0, EYE + (sin(_t * 6.5) * 0.035 if walking else 0.0), 0)
+	var a := (look - eye).normalized()
+	var b := (car_at - eye).normalized()
+	var dir := a.slerp(b, turn)
+	# The slipstream shakes you as it goes by.
+	var shake := exp(-absf(_pt - CAR_AT) * 3.0) * 0.09
+	eye += Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), _rng.randf_range(-1, 1)) * shake
+	_cam.position = eye
+	_cam.fov = 68.0 + 10.0 * turn
+	return eye + dir * 10.0
+
+
+## The lights in your window: they stutter, and now and then go out for a moment.
+func _flicker() -> void:
+	var n := sin(_t * 23.0) + sin(_t * 41.3) * 0.7 + sin(_t * 3.1) * 1.2
+	var on := n > -0.9 and fmod(_t, 5.3) > 0.45
+	for l: Node3D in _xmas.get_children():
+		l.visible = on
 
 
 func _smooth(x: float) -> float:
@@ -452,23 +533,6 @@ func _set_caption(small: String, big: String) -> void:
 	_cap_tw.parallel().tween_property(_cap_big, "modulate:a", 0.0, 0.6)
 
 
-func _logo_land() -> void:
-	var boom := AudioStreamPlayer.new()
-	boom.stream = _hit()
-	boom.volume_db = -4.0
-	add_child(boom)
-	boom.play()
-	boom.finished.connect(boom.queue_free)
-	_logo.pivot_offset = _logo.size * 0.5
-	_logo.scale = Vector2(1.18, 1.18)
-	_logo.modulate.a = 0.0
-	var tw := create_tween()
-	tw.tween_property(_logo, "modulate:a", 1.0, 0.12)
-	tw.parallel().tween_property(_logo, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(3.0)
-	tw.tween_property(_logo, "modulate:a", 0.0, 1.2)
-
-
 func _xmas_on(blink: bool = false) -> void:
 	if _xmas == null or _xmas.visible:
 		return
@@ -484,177 +548,11 @@ func _xmas_on(blink: bool = false) -> void:
 		ga.call("play", "switch", null, -20.0, 0.9)
 
 
-## The house as it stands on the square: cream neo-renaissance walls, a green
-## copper mansard with dormers, and over the door a risalit with a gable, two
-## oculi and a steep pavilion roof carrying a little lantern turret with an
-## onion cap and a spike.
-const EAVES := 17.0
-
-
-func _build_house() -> void:
-	var walls := OsmCity.single({"p": [[0, 0], [26, 0], [26, 46.8], [0, 46.8]], "h": EAVES,
-		"kind": "res"}, 0.0, 0.3, 0.45)
-	_world.add_child(walls)
-	var ris := OsmCity.single({"p": [[9.1, 46.8], [18.1, 46.8], [18.1, 47.25], [9.1, 47.25]],
-		"h": EAVES + 0.4, "kind": "res"}, 0.0, 0.3, 0.45)
-	_world.add_child(ris)
-	var copper := StandardMaterial3D.new()
-	copper.albedo_color = Color(0.3, 0.46, 0.41)
-	copper.roughness = 0.55
-	copper.metallic = 0.3
-	var cream := StandardMaterial3D.new()
-	cream.albedo_color = Color(0.82, 0.8, 0.74)
-	var dark := StandardMaterial3D.new()
-	dark.albedo_color = Color(0.05, 0.06, 0.07)
-	var warm := StandardMaterial3D.new()
-	warm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	warm.albedo_color = Color(1.0, 0.8, 0.5)
-
-	# Mansard: steep copper slopes up from the cornice, flat deck on top.
-	_box(Vector3(13.0, EAVES + 0.15, 23.4), Vector3(26.6, 0.3, 47.4), cream)   # cornice
-	_world.add_child(_frustum(Rect2(0, 0, 26, 46.8), 1.8, EAVES + 0.3, 3.6, copper))
-	# Dormers along the square side, skipping the risalit.
-	for x in [2.6, 6.2, 20.8, 24.0]:
-		_box(Vector3(x, EAVES + 1.6, 46.1), Vector3(1.3, 1.7, 1.2), cream)
-		_box(Vector3(x, EAVES + 2.55, 46.1), Vector3(1.5, 0.25, 1.4), copper)
-		_box(Vector3(x, EAVES + 1.5, 46.72), Vector3(0.7, 1.0, 0.05), warm if x > 20.0 else dark)
-	# Railing along the roof deck.
-	_box(Vector3(13.0, EAVES + 4.2, 44.9), Vector3(22.4, 0.5, 0.06), dark)
-
-	# Risalit gable: attic wall, a segmental pediment, two round windows.
-	_box(Vector3(13.6, EAVES + 1.6, 47.0), Vector3(8.4, 2.8, 0.5), cream)
-	var ped := MeshInstance3D.new()
-	var pc := CylinderMesh.new()
-	pc.top_radius = 1.6
-	pc.bottom_radius = 1.6
-	pc.height = 0.5
-	pc.radial_segments = 20
-	ped.mesh = pc
-	ped.material_override = cream
-	ped.rotation.x = PI * 0.5
-	ped.position = Vector3(13.6, EAVES + 2.6, 47.0)
-	_world.add_child(ped)
-	for ox in [-2.6, 2.6]:
-		var oc := MeshInstance3D.new()
-		var om := CylinderMesh.new()
-		om.top_radius = 0.42
-		om.bottom_radius = 0.42
-		om.height = 0.1
-		oc.mesh = om
-		oc.material_override = dark
-		oc.rotation.x = PI * 0.5
-		oc.position = Vector3(13.6 + ox, EAVES + 1.5, 47.27)
-		_world.add_child(oc)
-	_box(Vector3(13.6, EAVES + 1.55, 47.27), Vector3(1.4, 0.9, 0.08), dark)   # middle window
-
-	# Pavilion roof over the risalit, steeper and higher than the mansard.
-	var pav := MeshInstance3D.new()
-	var pm := CylinderMesh.new()
-	pm.top_radius = 0.16
-	pm.bottom_radius = 1.0
-	pm.height = 1.0
-	pm.radial_segments = 4
-	pm.rings = 1
-	pav.mesh = pm
-	pav.material_override = copper
-	pav.rotation.y = PI * 0.25
-	var pav_root := Node3D.new()
-	pav_root.position = Vector3(13.6, EAVES + 2.0 + 3.4, 44.6)
-	pav_root.add_child(pav)
-	pav_root.scale = Vector3(7.6 / 1.414, 6.8, 6.0 / 1.414)
-	_world.add_child(pav_root)
-	var top_y := EAVES + 2.0 + 6.8
-	# Lantern turret: railing deck, open octagonal drum, onion cap, spike, ball.
-	_cyl(Vector3(13.6, top_y + 0.1, 44.6), 1.05, 1.05, 0.2, 8, dark)
-	_cyl(Vector3(13.6, top_y + 0.5, 44.6), 1.0, 1.0, 0.6, 8, dark)       # railing
-	_cyl(Vector3(13.6, top_y + 1.5, 44.6), 0.62, 0.62, 2.0, 8, copper)   # drum
-	_cyl(Vector3(13.6, top_y + 1.5, 44.6), 0.5, 0.5, 1.3, 8, warm)       # its openings, lit
-	var onion := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.75
-	sm.height = 1.3
-	sm.radial_segments = 12
-	sm.rings = 6
-	onion.mesh = sm
-	onion.material_override = copper
-	onion.position = Vector3(13.6, top_y + 2.95, 44.6)
-	_world.add_child(onion)
-	_cyl(Vector3(13.6, top_y + 4.3, 44.6), 0.03, 0.28, 1.8, 8, copper)  # spike
-	var ball := MeshInstance3D.new()
-	var bs := SphereMesh.new()
-	bs.radius = 0.12
-	bs.height = 0.24
-	ball.mesh = bs
-	ball.material_override = copper
-	ball.position = Vector3(13.6, top_y + 4.9, 44.6)
-	_world.add_child(ball)
-	# Soft floodlight from the square so the copper and the turret read at night.
-	var flood := SpotLight3D.new()
-	flood.position = Vector3(13.6, 6.0, 64.0)
-	flood.light_color = Color(0.85, 0.9, 1.0)
-	flood.light_energy = 4.0
-	flood.spot_range = 50.0
-	flood.spot_angle = 16.0
-	flood.spot_attenuation = 0.6
-	_world.add_child(flood)
-	flood.look_at(Vector3(13.6, EAVES + 4.0, 45.0), Vector3.UP)
-	# Chimneys on the far slopes.
-	for c in [Vector3(4.0, EAVES + 4.4, 30.0), Vector3(22.0, EAVES + 4.4, 12.0), Vector3(5.0, EAVES + 4.4, 8.0)]:
-		_box(c, Vector3(0.8, 2.0, 1.0), cream)
-
-
-func _cyl(at: Vector3, top: float, bottom: float, h: float, seg: int, m: Material) -> void:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = top
-	cm.bottom_radius = bottom
-	cm.height = h
-	cm.radial_segments = seg
-	mi.mesh = cm
-	mi.material_override = m
-	mi.position = at
-	_world.add_child(mi)
-
-
-## A hipped mansard body: slopes from `r` at y up to `r` inset by `inset`.
-func _frustum(r: Rect2, inset: float, y: float, rise: float, m: Material) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var lo := [Vector3(r.position.x, y, r.position.y), Vector3(r.end.x, y, r.position.y),
-		Vector3(r.end.x, y, r.end.y), Vector3(r.position.x, y, r.end.y)]
-	var hi := [Vector3(r.position.x + inset, y + rise, r.position.y + inset),
-		Vector3(r.end.x - inset, y + rise, r.position.y + inset),
-		Vector3(r.end.x - inset, y + rise, r.end.y - inset),
-		Vector3(r.position.x + inset, y + rise, r.end.y - inset)]
-	for i in 4:
-		var j := (i + 1) % 4
-		for v in [lo[i], hi[j], lo[j], lo[i], hi[i], hi[j]]:
-			st.add_vertex(v)
-	for v in [hi[0], hi[2], hi[1], hi[0], hi[3], hi[2]]:
-		st.add_vertex(v)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = m
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return mi
-
-
 ## Christmas lights in your office window, off until the head lifts to them.
 func _build_xmas() -> void:
 	_xmas = Node3D.new()
 	_xmas.visible = false
 	_world.add_child(_xmas)
-	var frame := StandardMaterial3D.new()
-	frame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	frame.albedo_color = Color(0.35, 0.22, 0.12)
-	var pane := MeshInstance3D.new()
-	var pb := BoxMesh.new()
-	pb.size = Vector3(1.5, 2.0, 0.05)
-	pane.mesh = pb
-	pane.material_override = frame
-	pane.position = XMAS + Vector3(0, 0, 0.06)
-	_xmas.add_child(pane)
 	var cols := [Color(2.2, 0.4, 0.3), Color(0.5, 1.8, 0.6), Color(2.0, 1.5, 0.4), Color(0.5, 0.8, 2.2)]
 	for i in 11:
 		var m := StandardMaterial3D.new()
@@ -674,28 +572,12 @@ func _build_xmas() -> void:
 	l.light_energy = 1.6
 	l.omni_range = 5.0
 	_xmas.add_child(l)
-
-
-func _hit() -> AudioStreamWAV:
-	## The logo's low boom (same voice as the studio ident's).
-	var rate := 22050
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var n := int(rate * 2.4)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	var st := 0.0
-	for i in n:
-		var t := float(i) / rate
-		st += (rng.randf_range(-1.0, 1.0) - st) * 0.08
-		var boom := sin(TAU * (48.0 - 14.0 * t) * t) * exp(-t * 2.4)
-		var v := tanh((boom + st * 2.2 * exp(-t * 3.5)) * 1.4) * minf(t / 0.004, 1.0) * 0.8
-		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0))
-	var s := AudioStreamWAV.new()
-	s.format = AudioStreamWAV.FORMAT_16_BITS
-	s.mix_rate = rate
-	s.data = data
-	return s
+	var room := OmniLight3D.new()       # the room behind the glass
+	room.position = XMAS + Vector3(0, 0.2, -2.2)
+	room.light_color = Color(1.0, 0.72, 0.42)
+	room.light_energy = 6.0
+	room.omni_range = 6.0
+	_xmas.add_child(room)
 
 
 # --- World -------------------------------------------------------------------------
@@ -704,77 +586,28 @@ func _build_world() -> void:
 	_free_world()
 	_vp = SubViewport.new()
 	_vp.size = VIEW
-	_vp.own_world_3d = true
+	var game_vp := _scene.get_node("SubViewportContainer/GameViewport") as SubViewport
+	_vp.world_3d = game_vp.find_world_3d()
+	_vp.use_occlusion_culling = true
 	_vp.msaa_3d = Viewport.MSAA_DISABLED
 	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_vp)
 	_view.texture = _vp.get_texture()
+	# Film coordinates have the pavement at y = 0.
 	_world = Node3D.new()
 	_vp.add_child(_world)
-
-	var env := Environment.new()
-	var sky := Sky.new()
-	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/night_sky.gdshader")
-	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.22, 0.25, 0.38)
-	env.ambient_light_energy = 0.12
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.03, 0.035, 0.06)
-	env.fog_density = 0.006
-	env.fog_sky_affect = 0.0
-	env.glow_enabled = true
-	env.glow_intensity = 0.8
-	env.glow_hdr_threshold = 0.9
-	var we := WorldEnvironment.new()
-	we.environment = env
-	_world.add_child(we)
-	var moon := DirectionalLight3D.new()
-	moon.rotation_degrees = Vector3(-38, 30, 0)
-	moon.light_color = Color(0.6, 0.7, 1.0)
-	moon.light_energy = 0.08
-	_world.add_child(moon)
-
-	var ground := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(700, 700)
-	ground.mesh = pm
-	ground.position = Vector3(13, -0.01, 22)
-	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color(0.4, 0.41, 0.45)   # slushy pavement: dark except under the lamps
-	gm.roughness = 0.6
-	ground.material_override = gm
-	_world.add_child(ground)
-
-	OsmCity.build(_world, 0.0, {"centre": Vector3(40, 0, 45), "lit_ratio": 0.12, "light": 0.45})
-	# The house itself (massing with the same facade shader) + its door.
-	_build_house()
-	var door_mat := StandardMaterial3D.new()
-	door_mat.albedo_color = Color(0.16, 0.09, 0.05)
-	_box(Vector3(13.6, 1.45, 47.3), Vector3(2.6, 2.9, 0.1), door_mat)
-	var fan := StandardMaterial3D.new()
-	fan.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fan.albedo_color = Color(1.0, 0.78, 0.45)
-	_box(Vector3(13.6, 3.2, 47.3), Vector3(2.6, 0.5, 0.1), fan)
-	var lantern := OmniLight3D.new()
-	lantern.position = Vector3(13.6, 3.6, 48.0)
-	lantern.light_color = Color(1.0, 0.75, 0.45)
-	lantern.light_energy = 2.0
-	lantern.omni_range = 7.0
-	_world.add_child(lantern)
+	var streets := _scene.find_child("ArbesStreets", true, false)
+	_world.position.y = float(streets.get_meta("foot_y"))
+	get_tree().call_group("house_back_rooms", "hide")   # not in shot
 
 	# Walk path from the generated data.
 	var d := OsmCity.data()
 	_curve = Curve3D.new()
 	_curve.bake_interval = 0.25
 	var walk: Array = d.get("walk", [[60, 50], [13.6, 48.4]])
-	for p in walk:
+	for p in walk.slice(0, -1):
 		_curve.add_point(Vector3(float(p[0]), 0.0, float(p[1])))
+	_curve.add_point(DOOR_STAND)   # at the foot of the steps
 	# Round the corners a little.
 	for i in range(1, _curve.point_count - 1):
 		var a := _curve.get_point_position(i - 1)
@@ -785,7 +618,7 @@ func _build_world() -> void:
 		_curve.set_point_out(i, tdir)
 
 	# Sodium streetlamps along the walk: on the kerb of the Štefánikova
-	# sidewalk, then along the row's sidewalk. They're the only real light.
+	# sidewalk, then the row's lamps from the level.
 	var s0 := _curve.get_point_position(0)
 	var turn := _curve.get_point_position(2)
 	var lamp_pos: Array[Vector3] = []
@@ -793,14 +626,25 @@ func _build_world() -> void:
 	while z < turn.z - 2.0:
 		lamp_pos.append(Vector3(turn.x + 2.4, 0, z))
 		z += 15.0
-	var x := turn.x - 6.0
-	while x > 4.0:
-		lamp_pos.append(Vector3(x, 0, 52.6))
-		x -= 16.0
+	lamp_pos.append(Vector3(72.0, 0, 51.5))   # the row's own lamps start at x = 58
 	for lp in lamp_pos:
 		_lamp(lp, Vector3(-1, 0, 0) if lp.z < turn.z - 1.0 else Vector3(0, 0, -1))
 
-	_tram_stop(s0)
+	if _cine:
+		var foot_y := float(streets.get_meta("foot_y"))
+		_near_miss_car(foot_y)
+		_station = Node3D.new()
+		_station.position = STATION
+		_world.add_child(_station)
+		SmichovStation.build(_station, foot_y)
+		_bus = SmichovStation.bus(_station, foot_y)
+		_bus.position.z = SmichovStation.BUS_Z
+		_bus.rotation.y = PI
+		_bus_hum = AudioStreamPlayer.new()
+		_bus_hum.stream = Traffic._engine_sound()
+		_world.add_child(_bus_hum)
+	else:
+		_tram_stop(s0)
 	_snow()
 	_build_xmas()
 	_route = Curve3D.new()
@@ -919,6 +763,22 @@ func _tram_stop(at: Vector3) -> void:
 		_tram.add_child(mi)
 
 
+func _near_miss_car(foot_y: float) -> void:
+	# One of the level's own traffic cars, driven by _cross instead of by Traffic.
+	var garage := Traffic.new()
+	garage.set_physics_process(false)
+	_world.add_child(garage)
+	_car = garage._make_car(0, foot_y, 1)["node"]
+	_car.rotation.y = PI
+	_car_hum = AudioStreamPlayer.new()
+	_car_hum.stream = Traffic._engine_sound()
+	_world.add_child(_car_hum)
+	_car_horn = AudioStreamPlayer.new()
+	_car_horn.stream = Traffic._horn_sound()
+	_car_horn.volume_db = 2.0
+	_world.add_child(_car_horn)
+
+
 func _snow() -> void:
 	var p := GPUParticles3D.new()
 	p.amount = 1400
@@ -989,7 +849,7 @@ func _build_ui() -> void:
 	_status.position = Vector2(1280 - 80, 40)
 	_status.visible = false   # loading shows no text but the skip hint
 	_root.add_child(_status)
-	# Cinematic: letterbox bars, credit captions, the logo, the door prompt.
+	# Cinematic: letterbox bars, credit captions, the door prompt.
 	for top in [true, false]:
 		var bar := ColorRect.new()
 		bar.color = Color(0, 0, 0, 1)
@@ -1006,16 +866,6 @@ func _build_ui() -> void:
 	_cap_big = PixelUI.label("", 5, PixelUI.C_TEXT)
 	_cap_big.position = Vector2(60, 720 - BAR_H - 66)
 	_root.add_child(_cap_big)
-	_logo = TextureRect.new()
-	_logo.texture = PixelUI.tex("logo_pixel.png")
-	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_logo.stretch_mode = TextureRect.STRETCH_SCALE
-	_logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_logo.size = _logo.texture.get_size() * 4.0
-	_logo.position = Vector2((1280 - _logo.size.x) * 0.5, 720 - 96 - _logo.size.y).round()
-	_logo.modulate.a = 0.0
-	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_logo)
 	_prompt = HBoxContainer.new()
 	_prompt.add_theme_constant_override("separation", 12)
 	_prompt.alignment = BoxContainer.ALIGNMENT_CENTER

@@ -137,6 +137,9 @@ func _draw_map() -> void:
 		c.draw_rect(Rect2(Vector2.ZERO, vp), Color(0, 0, 0, 0.85))
 
 	var player := _player()
+	if MapZones.outside(player):
+		_draw_streets(paper, player)
+		return
 	var fi := _player_floor(player)
 	_shown_floor = fi
 	var fl: Dictionary = _basement if fi < 0 else (_floors[fi] if fi < _floors.size() else {"rooms": {}, "doors": []})
@@ -189,6 +192,62 @@ func _draw_map() -> void:
 
 	if player != null:
 		_you(player)
+
+
+# --- the streets outside -----------------------------------------------------
+
+const STREET_PX := 3.2                       # screen px per metre
+const STREET_MID := Vector2(-5.0, 24.0)     # (x, z) in the middle of the sheet
+## The way to school: out of the door, along the row, round the corner, Preslova.
+const SCHOOL_WAY := [Vector2(13.6, 47.0), Vector2(13.6, 50.0), Vector2(-36.0, 50.0), Vector2(-44.0, 45.8),
+	Vector2(-70.3, -30.0), Vector2(-71.5, -31.0)]
+
+var _street_mid := Vector2.ZERO
+
+
+func _street_pt(x: float, z: float) -> Vector2:
+	return _street_mid + Vector2(z - STREET_MID.y, STREET_MID.x - x) * STREET_PX
+
+
+func _draw_streets(paper: Rect2, player: Node3D) -> void:
+	## Same way up as the house plan: the square on the right, Preslova at the bottom.
+	var c := _canvas
+	_street_mid = paper.get_center()
+	var sheet := PackedVector2Array([paper.position, Vector2(paper.end.x, paper.position.y), paper.end,
+		Vector2(paper.position.x, paper.end.y)])
+	c.draw_rect(paper, C_HALL.darkened(0.35))
+	for b in OsmCity.data().get("buildings", []):
+		var pts := PackedVector2Array()
+		for q in b["p"]:
+			pts.append(_street_pt(q[0], q[1]))
+		var school := str(b.get("kind", "")) == "school"
+		for part in Geometry2D.intersect_polygons(pts, sheet):
+			if part.size() < 3 or Geometry2D.triangulate_polygon(part).is_empty():
+				continue
+			c.draw_colored_polygon(part, C_RED.darkened(0.45) if school else C_PAPER)
+			var ring: PackedVector2Array = part.duplicate()
+			ring.append(part[0])
+			c.draw_polyline(ring, C_RED if school else C_SOFT, 2.0 if school else 1.0)
+	var park := PackedVector2Array()
+	for q: Vector2 in ArbesPark.EDGE:
+		park.append(_street_pt(q.x, q.y))
+	c.draw_colored_polygon(park, Color(0.2, 0.27, 0.2))
+	c.draw_arc(_street_pt(ArbesPark.CENTRE.x, ArbesPark.CENTRE.y), ArbesPark.LAWN_R * STREET_PX, 0.0, TAU, 32, C_SOFT, 1.5)
+	var house := Rect2(_street_pt(26.0, 0.0), Vector2(46.8, 26.0) * STREET_PX)
+	c.draw_rect(house, C_HALL.lightened(0.12))
+	c.draw_rect(house, C_YOU, false, 2.0)
+	for i in SCHOOL_WAY.size() - 1:
+		var a: Vector2 = SCHOOL_WAY[i]
+		var b: Vector2 = SCHOOL_WAY[i + 1]
+		c.draw_dashed_line(_street_pt(a.x, a.y), _street_pt(b.x, b.y), C_RED, 2.0, 7.0)
+	var f := PixelUI.font()
+	c.draw_string(f, paper.position + Vector2(18, 38), "ARBESOVO NÁMĚSTÍ", HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(3), C_YOU)
+	c.draw_string(f, house.get_center() + Vector2(-26, 5), "ARBES", HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(2), C_YOU)
+	c.draw_string(f, _street_pt(-52.0, -26.0), "SSPŠ", HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(2), C_YOU)
+	c.draw_set_transform(_street_pt(-70.0, 12.0), atan2(23.7, 67.4) * -1.0)
+	c.draw_string(f, Vector2(-30, 4), "PRESLOVA", HORIZONTAL_ALIGNMENT_LEFT, -1, PixelUI.size(1), C_SOFT)
+	c.draw_set_transform(Vector2.ZERO, 0.0)
+	_you_at(_street_pt(player.global_position.x, player.global_position.z), player)
 
 
 func _room_rect(r: Dictionary) -> Rect2:
@@ -376,7 +435,10 @@ func _vertical_text(center: Vector2, text: String, dir: int) -> void:
 
 
 func _you(p: Node3D) -> void:
-	var pos := _to_screen(p.global_position.x, p.global_position.z)
+	_you_at(_to_screen(p.global_position.x, p.global_position.z), p)
+
+
+func _you_at(pos: Vector2, p: Node3D) -> void:
 	var fwd := -p.global_transform.basis.z
 	var d := Vector2(fwd.z, -fwd.x)
 	if d.length() < 0.01:

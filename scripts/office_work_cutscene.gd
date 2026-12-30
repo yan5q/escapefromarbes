@@ -2,14 +2,33 @@ extends Node
 class_name OfficeWorkCutscene
 
 ## First-person office couch beat: sit → laptop out → code → pack → stand.
+## Coding is played: each key press (any key) types one character of a prompt to
+## Claude on the laptop screen; a full prompt sends itself and gets an answer.
 
 signal finished
 signal coding_requested
+signal typing_finished
 
 const SIT_EYE_Y := 1.05
 const SIT_PITCH := -0.42
 const CODE_PITCH := -0.55
 const LAPTOP_OPEN_DEG := 110.0
+## Laptop pose while typing: square to the eye, screen readable.
+const TYPE_POS := Vector3(0.0, -0.15, -0.24)
+const TYPE_ROT := Vector3(28.0, 0.0, 0.0)
+## Delay between a key press and its character showing up.
+const KEY_DELAY := 0.08
+## Presses that may wait their turn when the player mashes faster than that.
+const KEY_QUEUE := 2
+## [what the player "types", what Claude answers line by line]
+const PROMPTS := [
+	["fix the login bug. its 4am, please",
+		["Reading login.py", "Edited 1 file (+3 -41)", "Fixed. It was one line."]],
+	["now fix the tests. dont delete them",
+		["Running 212 tests", "212 passed", "All green. I deleted nothing."]],
+	["push it and close the ticket",
+		["Pushed to main", "Ticket closed", "Done. Go home."]],
+]
 const TEX_SILVER := "res://assets/textures/furniture/macbook_silver.png"
 const TEX_SCREEN := "res://assets/textures/furniture/macbook_screen.png"
 
@@ -20,6 +39,18 @@ var _props: Node3D
 var _laptop: Node3D
 var _lid: Node3D
 var _coding_done: bool = false
+var _typing_allowed: bool = false
+var _typing_done: bool = false
+var _accept_keys: bool = false
+var _pending: int = 0        # presses whose character has not shown up yet
+var _key_wait: float = 0.0
+var _typed: int = 0          # characters of the current prompt on screen
+var _prompt: String = ""
+var _log_text: String = ""   # finished prompts and answers (BBCode)
+var _status: String = ""     # "thinking" line under the log
+var _screen: SubViewport
+var _screen_label: RichTextLabel
+var _keys: Array[MeshInstance3D] = []
 
 
 func is_playing() -> bool:
@@ -30,11 +61,41 @@ func notify_coding_done() -> void:
 	_coding_done = true
 
 
+## Story calls this once its opening lines are read.
+func start_typing() -> void:
+	_typing_allowed = true
+
+
+func is_typing_done() -> bool:
+	return _typing_done
+
+
+## True while key presses belong to the laptop (the pause menu asks, so M and J
+## type letters instead of opening the map and journal).
+func is_capturing_keys() -> bool:
+	return _playing and _typing_allowed and not _typing_done
+
+
+func _input(event: InputEvent) -> void:
+	if not is_capturing_keys():
+		return
+	var key := event as InputEventKey
+	if key == null or key.is_action("pause") or key.meta_pressed or key.alt_pressed:
+		return
+	get_viewport().set_input_as_handled()
+	if key.pressed and not key.echo and _accept_keys:
+		_type_key()
+
+
 func play(spot: Node3D, player: PlayerController) -> void:
 	if _playing or player == null:
 		return
 	_playing = true
 	_coding_done = false
+	_typing_allowed = false
+	_typing_done = false
+	_accept_keys = false
+	_log_text = ""
 	_spot = spot
 	_player = player
 	_run()
@@ -112,14 +173,123 @@ func _beat_laptop_out() -> void:
 
 
 func _beat_coding() -> void:
-	## Story owns dialogue + trauma; we wait until coding timer completes.
-	var guard := 30.0
-	while not _coding_done and guard > 0.0:
-		await get_tree().create_timer(0.2).timeout
-		guard -= 0.2
-		# Subtle “typing” pitch wobble.
-		if _player and _player.has_method("set_look_pitch") and randf() < 0.35:
-			_player.set_look_pitch(CODE_PITCH + randf_range(-0.04, 0.03), 0.25)
+	## Story reads its lines first, then the player types, then story wraps up.
+	while _playing and not _typing_allowed:
+		await get_tree().process_frame
+	if not _playing or _laptop == null:
+		return
+	_open_terminal()
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_laptop, "position", TYPE_POS, 0.7)
+	tw.tween_property(_laptop, "rotation_degrees", TYPE_ROT, 0.7)
+	for p in PROMPTS:
+		_prompt = p[0]
+		_typed = 0
+		_pending = 0
+		_accept_keys = true
+		while _playing and _typed < _prompt.length():
+			_draw_terminal()
+			await get_tree().process_frame
+			if _pending > 0 and not get_tree().paused:
+				_key_wait -= get_process_delta_time()
+				if _key_wait <= 0.0:
+					_pending -= 1
+					_typed += 1
+					_key_wait = KEY_DELAY
+		_accept_keys = false
+		if not _playing:
+			return
+		_draw_terminal()
+		await _wait(0.35)
+		await _answer(p[1])
+	await _wait(0.9)
+	_typing_done = true
+	typing_finished.emit()
+	while _playing and not _coding_done:
+		await get_tree().process_frame
+
+
+## Pausable wait (the default SceneTree timer runs on through the pause menu).
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec, false).timeout
+
+
+## The prompt moves up into the log, Claude thinks, then answers line by line.
+func _answer(lines: Array) -> void:
+	_log_text += "[color=#8a8f9c]> %s[/color]\n" % _prompt
+	_prompt = ""
+	_typed = 0
+	for i in 9:
+		_status = "[color=#d97757]* thinking%s[/color]" % ".".repeat(i % 3 + 1)
+		_draw_terminal()
+		await _wait(0.14)
+	_status = ""
+	for i in lines.size():
+		var last: bool = i == lines.size() - 1
+		_log_text += ("[color=#e8e6e0]%s[/color]\n\n" if last else "[color=#7fb069]  %s[/color]\n") % lines[i]
+		_draw_terminal()
+		await _wait(0.4)
+
+
+func _type_key() -> void:
+	if _pending >= KEY_QUEUE:
+		return
+	if _pending == 0:
+		_key_wait = KEY_DELAY
+	_pending += 1
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("play", "switch", null, -17.0, 1.9, 0.18)
+	if _keys.is_empty():
+		return
+	# A random key dips on the laptop.
+	var k: MeshInstance3D = _keys.pick_random()
+	var up: float = k.get_meta("rest_y")
+	k.position.y = up - 0.0016
+	k.create_tween().tween_property(k, "position:y", up, 0.12)
+
+
+## Swaps the still editor picture on the lid for a live terminal.
+func _open_terminal() -> void:
+	_screen = SubViewport.new()
+	_screen.size = Vector2i(640, 400)
+	_screen.disable_3d = true
+	_screen.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_props.add_child(_screen)
+	var bg := ColorRect.new()
+	bg.color = Color(0.075, 0.075, 0.09)
+	bg.size = Vector2(640, 400)
+	_screen.add_child(bg)
+	_screen_label = RichTextLabel.new()
+	_screen_label.bbcode_enabled = true
+	_screen_label.scroll_active = false
+	_screen_label.position = Vector2(22, 26)
+	_screen_label.size = Vector2(596, 356)
+	_screen_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_screen_label.add_theme_font_override("normal_font", load("res://assets/fonts/GeistMono-Regular.ttf"))
+	_screen_label.add_theme_font_size_override("normal_font_size", 26)
+	_screen.add_child(_screen_label)
+	var disp := _laptop.get_node("Lid/Display") as MeshInstance3D
+	var m := (disp.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	m.albedo_texture = _screen.get_texture()
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	disp.material_override = m
+	_draw_terminal()
+
+
+func _draw_terminal() -> void:
+	if not is_instance_valid(_screen_label):
+		return
+	var t := _log_text
+	if _status != "":
+		t += _status
+	else:
+		var caret := "_" if Time.get_ticks_msec() % 900 < 550 else " "
+		t += "[color=#d97757]>[/color] [color=#ffffff]%s%s[/color]" % [_prompt.left(_typed), caret]
+		if _typed == 0 and _accept_keys:
+			t += "[color=#6a6f7c] mash your keyboard to prompt claude[/color]"
+	if _screen_label.text != t:
+		_screen_label.text = t
 
 
 func _beat_pack_up() -> void:
@@ -177,6 +347,9 @@ func _cleanup_props() -> void:
 	_props = null
 	_laptop = null
 	_lid = null
+	_screen = null
+	_screen_label = null
+	_keys.clear()
 
 
 # --- View-model props (camera-local) ----------------------------------------
@@ -222,7 +395,9 @@ func _build_open_macbook(parent: Node3D) -> Node3D:
 					continue   # one long space bar
 				sz.x = kw * 6.0 - kw * 0.18
 				kx = -kb_w * 0.5 + kw * 7.0
-			_add_box(node, Vector3(kx, top + 0.0002, kz), sz, key_mat)
+			var key := _add_box(node, Vector3(kx, top + 0.0002, kz), sz, key_mat)
+			key.set_meta("rest_y", key.position.y)
+			_keys.append(key)
 	# Speaker grilles either side of the keyboard.
 	for sx in [-1.0, 1.0]:
 		_add_box(node, Vector3(sx * (kb_w * 0.5 + 0.012), top - 0.0002, kb_z), Vector3(0.012, 0.0006, kb_d), black)
@@ -252,6 +427,7 @@ func _build_open_macbook(parent: Node3D) -> Node3D:
 	_add_box(lid, Vector3(0.0, -0.0006, d * 0.5), Vector3(w - 0.002, 0.0012, d - 0.002), black)
 	# Display: a quad facing the keyboard (-Y), its top towards the lid's far edge.
 	var disp := MeshInstance3D.new()
+	disp.name = "Display"
 	var quad := QuadMesh.new()
 	quad.size = Vector2(w - 0.014, d - 0.018)
 	disp.mesh = quad
