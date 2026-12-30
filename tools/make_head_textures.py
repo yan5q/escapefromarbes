@@ -59,6 +59,20 @@ CHARACTERS = {
         "wb": (0.96, 1.1, 1.42),   # backlit night shot under sodium lamps: cool it down
         "color": 0.8,
     },
+    "honza": {
+        "photo": "honza_front.png",
+        "eyes": [(405, 522), (740, 482)],
+        "chin_y": 1135,
+        "jaw": (-0.05, 0.45, 0.8),   # narrow: a white rim light runs down his right cheek
+        "wb": (0.9, 1.02, 1.02),   # very pink skin under warm light
+        "brightness": 0.9,
+        "color": 0.8,
+        "skin": (200, 158, 140),
+        "hair": (120, 88, 56),
+        "hair_side_y": -0.2,
+        "hair_back_y": -0.95,
+        "neck_from": -1.08,
+    },
     "mr_t": {
         "photo": "mr_t_front.png",
         "head_oval": (0.66, 1.12, -0.17),   # red backdrop round him: keep the head only
@@ -130,6 +144,8 @@ def front_from_photo(cfg):
             samples.append(px[u, v])
     # 2nd-brightest sample: skips the shadow side and the specular hotspot.
     skin = sorted(samples, key=lambda c: sum(c))[-2]
+    if "skin" in cfg:   # the cheeks catch the backdrop or a rim light: say it outright
+        skin = tuple(cfg["skin"])
     for qx, py in backdrop:
         _, y = unit_of_px(qx, py)
         px[qx, py] = shade(cfg["hair"], 1.0) if y > cfg["hair_side_y"] - 0.15 else shade(skin, 0.82)
