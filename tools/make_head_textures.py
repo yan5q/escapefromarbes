@@ -143,7 +143,9 @@ def front_from_photo(cfg):
             v = int((FRONT_TOP - sy) / (FRONT_TOP - FRONT_BOTTOM) * N)
             samples.append(px[u, v])
     # 2nd-brightest sample: skips the shadow side and the specular hotspot.
-    skin = cfg.get("skin") or sorted(samples, key=lambda c: sum(c))[-2]
+    skin = sorted(samples, key=lambda c: sum(c))[-2]
+    if "skin" in cfg:   # the cheeks catch the backdrop or a rim light: say it outright
+        skin = tuple(cfg["skin"])
     for qx, py in backdrop:
         _, y = unit_of_px(qx, py)
         px[qx, py] = shade(cfg["hair"], 1.0) if y > cfg["hair_side_y"] - 0.15 else shade(skin, 0.82)

@@ -74,7 +74,10 @@ func _process(delta: float) -> void:
 		if player.can_interact():
 			want_focus = 1.0
 		flash_on = player.is_flashlight_on()
-	var hint := player.interact_hint() if player != null and want_focus > 0.0 else ""
+	# No hint while a scene holds you: E does nothing then.
+	var hint := ""
+	if player != null and want_focus > 0.0 and not player.is_story_locked():
+		hint = player.interact_hint()
 	_hint.visible = hint != ""
 	if hint != "":
 		_hint_text.text = hint

@@ -132,7 +132,7 @@ const HINTS := {
 		[2, "room_5"]],
 	Phase.HAS_SCREWDRIVER: [
 		"got the screwdriver. back to the office.",
-		"3rd floor. E on the office door, then E again to kick.",
+		"3rd floor. E on the office door to jam the screwdriver in, E again to kick.",
 		[3, "room_1"]],
 	Phase.KEYS_INSIDE: [
 		"door's open. keys. in there somewhere.",
@@ -140,7 +140,7 @@ const HINTS := {
 		[3, "room_1"]],
 	Phase.HAS_KEYS: [
 		"keys. main door. home.",
-		"ground floor, the entrance hall, all the way south. keys selected, E on the door.",
+		"ground floor, the entrance hall, all the way south. E on the door.",
 		[0, "entrance"]],
 	Phase.CH2_WAKE: [
 		"this already happened. petr. maybe he noticed something.",
@@ -175,7 +175,7 @@ const SIDE_QUESTS := [
 	["startup", "Energy drinks", "Patrik",
 		"GRINDSET office, 1st floor, west end. keypad on the door. cut open the box of cans, take one."],
 	["patrik", "Wake Patrik", "Patrik",
-		"bring the can back to patrik in durgo aqua (2nd floor, room 5). select it, E on him."],
+		"bring the can back to patrik in durgo aqua (2nd floor, room 5). E on him."],
 	["mario", "Roof pics", "Mario",
 		"mario's coming with you: up to the top floor, the půda door opposite the stairs, the ladder to the roof. photos on his phone."],
 ]
@@ -476,6 +476,32 @@ func _set_office_couch_enabled(enabled: bool) -> void:
 	if _office_couch.has_method("set_interactable"):
 		_office_couch.call("set_interactable", enabled)
 
+## Doors teach E until the office door is kicked in; after that you know.
+## (Free roam has no such moment, so there they always say it.)
+func door_hint(door: Door) -> String:
+	var plain := "close" if door.is_open() else "open"
+	if _is_free_roam():
+		return plain
+	if chapter > 1 or phase > Phase.HAS_SCREWDRIVER:
+		return ""
+	if _office_handle_broken and _is_office_door(door):
+		if door.is_screwdriver_lodged():
+			return "kick it"
+		if _inv != null and _inv.has_item("screwdriver"):
+			return "jam the screwdriver in"
+	return plain
+
+
+## Put an item you carry in your hand, so E just works without picking it in
+## the hotbar first. False if you don't have it.
+func _equip(item_id: String) -> bool:
+	if _inv == null or not _inv.has_item(item_id):
+		return false
+	if str(_inv.get_selected_id()) != item_id:
+		_inv.select_slot(_inv.get_items().find(item_id))
+	return true
+
+
 func on_door_interact(door: Door, _player: Node) -> bool:
 	if door == null:
 		return false
@@ -713,9 +739,7 @@ func _handle_office_door(door: Door) -> bool:
 	if _office_handle_broken:
 		if door.is_screwdriver_lodged():
 			return false  # kick path in Door.interact
-		# Carrying it is enough, whatever slot is selected.
-		if _inv != null and bool(_inv.has_item("screwdriver")):
-			_inv.select_slot(Array(_inv.get_items()).find("screwdriver"))
+		if _equip("screwdriver"):
 			return try_use_item_on_door(door, "screwdriver", null)
 		door.set_locked_state(true, "handle is totally fucked.")
 		if phase >= Phase.HAS_SCREWDRIVER:
@@ -742,21 +766,15 @@ func _handle_main_door(door: Door) -> bool:
 		_toast("it doesn't budge. not locked. just... doesn't.")
 		return true
 	if phase == Phase.HAS_KEYS:
-		if _inv != null and str(_inv.get_selected_id()) == "keys":
+		if _equip("keys"):
 			return try_use_item_on_door(door, "keys", _player)
 		door.set_locked_state(true, "locked. keys.")
-		_toast("select the keys, then E on the door")
+		_toast("locked. keys.")
 		return true
 	# After the boss: keys unlock escape. Don't swallow the interact before item use.
 	if phase == Phase.ENDING:
-		if _inv != null and _inv.has_method("get_selected_id"):
-			var item_id: String = str(_inv.get_selected_id())
-			if item_id == "keys":
-				return try_use_item_on_door(door, "keys", _player)
-		if _inv != null and _inv.has_method("has_item") and bool(_inv.has_item("keys")):
-			_toast("select the keys, then E on the door")
-			door.set_locked_state(true, "need the keys for this.")
-			return true
+		if _equip("keys"):
+			return try_use_item_on_door(door, "keys", _player)
 		door.set_locked_state(true, "need the keys for this.")
 		_toast("need the keys for this.")
 		return true
@@ -771,20 +789,18 @@ func _handle_main_door(door: Door) -> bool:
 	return true
 
 
-func try_use_selected_item(_player: Node) -> bool:
+func try_use_selected_item(_who: Node) -> bool:
 	if _is_free_roam():
 		return false
-	if _inv == null or not _inv.has_method("get_selected_id"):
+	if phase != Phase.READY_TO_SMOKE or _smoking or not _in_courtyard():
 		return false
-	var item_id: String = str(_inv.get_selected_id())
-	if item_id == "cigarettes":
-		if phase != Phase.READY_TO_SMOKE or _smoking:
-			return false
-		if not _in_courtyard():
-			return false
-		_begin_smoke()
-		return true
-	return false
+	# Aiming at a door (or anything else)? Then E is for that, not for the cig.
+	if _player != null and _player.can_interact():
+		return false
+	if not _equip("cigarettes"):
+		return false
+	_begin_smoke()
+	return true
 
 
 func _in_courtyard() -> bool:
@@ -826,7 +842,7 @@ func _update_search_hints() -> void:
 		if not _office_handle_broken and not _player_in_room(3, "room_1"):
 			_break_office_handle()
 		if _in_courtyard():
-			_set_brief("select cigarettes, then E to smoke")
+			_set_brief("E to smoke")
 		return
 
 	if phase == Phase.LOCKED_OUT:
@@ -3168,7 +3184,7 @@ func _side_step() -> Array:
 	if phase == Phase.CH2_MET_PETR and _quests and _quests.done_count() >= QuestLog.SIDE_TOTAL:
 		return ["the clocks — ask mario, room 9", [2, "room_9"]]
 	if st.call("patrik") == "active" and has_can:
-		return ["wake patrik — select the can, then E on him", [2, "room_5"]]
+		return ["wake patrik — 2nd floor, room 5: E on him", [2, "room_5"]]
 	if st.call("startup") == "active" and not bool(_side.get("energy_taken", false)):
 		return ["cut the box of cans open — GRINDSET, trolley by the left wall" if bool(_side.get("startup_open", false)) else "get an energy drink — GRINDSET, keypad on the door", STARTUP_ROOM]
 	if phase == Phase.CH2_WAKE:
@@ -3674,7 +3690,7 @@ func _take_energy() -> void:
 		ga.call("play", "pickup", _can_spot, -4.0, 1.0)
 	_toast("twenty-four of them. taking one. they owe me.")
 	if _quests:
-		_quests.update("patrik", "got the can. durgo aqua (2nd floor, room 5): select it, E on patrik.")
+		_quests.update("patrik", "got the can. durgo aqua (2nd floor, room 5): E on patrik.")
 	_side_done("startup")
 
 
@@ -3746,12 +3762,8 @@ func _patrik_chapter_two() -> void:
 	if bool(_side.get("patrik_awake", false)):
 		_toast("Patrik: ...thanks. i think. go.")
 		return
-	var sel := str(_inv.get_selected_id()) if _inv else ""
-	if sel == "energy":
+	if _equip("energy"):
 		_wake_patrik()
-		return
-	if _inv and _inv.has_item("energy"):
-		_toast("select the can, then E")
 		return
 	if _quests and _quests.state("patrik") == "":
 		_patrik_mumble()

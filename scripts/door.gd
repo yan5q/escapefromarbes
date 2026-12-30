@@ -114,11 +114,19 @@ func lodge_screwdriver() -> void:
 	locked_message = "screwdriver is in. kick it."
 
 
-## What E does here right now, when it matters to the story ("kick it").
+## What E does here right now. A story step can set `hint` ("try a code");
+## otherwise the story decides how long doors explain themselves ("open").
 var hint := ""
 
 func interact_hint() -> String:
-	return "kick it" if _screwdriver_lodged else hint
+	if _screwdriver_lodged:
+		return "kick it"
+	if hint != "":
+		return hint
+	var story := get_tree().get_first_node_in_group("story_director")
+	if story != null and story.has_method("door_hint"):
+		return str(story.call("door_hint", self))
+	return "close" if _open else "open"
 
 
 func interact(player: Node = null) -> void:
@@ -132,6 +140,7 @@ func interact(player: Node = null) -> void:
 		if story != null and story.has_method("is_office_sealed") and bool(story.call("is_office_sealed")):
 			if _screwdriver_lodged:
 				_screwdriver_lodged = false
+				hint = ""
 				locked = false
 				_animate_to(true)
 				_kick_juice(player)
@@ -152,6 +161,7 @@ func interact(player: Node = null) -> void:
 	# Screwdriver-lodged office door: interact = kick open.
 	if _screwdriver_lodged and locked:
 		_screwdriver_lodged = false
+		hint = ""
 		locked = false
 		_animate_to(true)
 		_kick_juice(player)

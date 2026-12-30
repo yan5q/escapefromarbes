@@ -49,7 +49,7 @@ func _run() -> void:
 	sg.pending = {
 		"chapter": 1, "phase": 7, "label": "Screwdriver", "seed": 77,
 		"brief": "your office — select screwdriver, E on the door, then kick",
-		"inventory": ["", "screwdriver", "", ""], "selected": 1,
+		"inventory": ["", "screwdriver", "", ""], "selected": 0,   # screwdriver carried, not in hand
 		"player": {"pos": [18.0, 14.45, 34.5], "yaw": 0.0},
 		"flags": {"cutter_taken": false}, "quests": {},
 	}
@@ -62,9 +62,11 @@ func _run() -> void:
 	_check(story.try_use_item_on_door(door, "screwdriver", story._player), "screwdriver tried")
 	await preload("res://tools/hand_solver.gd").solve(self)
 	_check(door.is_screwdriver_lodged(), "screwdriver lodged")
+	_check(story._main_door.interact_hint() == "open", "other doors: open")
 	door.interact(story._player)
 	await _frames(10)
 	_check(int(story.phase) == story.Phase.KEYS_INSIDE, "kick → keys inside (%d)" % int(story.phase))
+	_check(door.interact_hint() == "" and story._main_door.interact_hint() == "", "no door hints after the kick (%s | %s)" % [door.interact_hint(), story._main_door.interact_hint()])
 	_check(story._mr_t == null, "no Mr. T in chapter 1")
 	var keys = story._level.get_node_or_null("OfficeKeys")
 	_check(keys != null, "keys pickup in the office")
@@ -86,7 +88,8 @@ func _run() -> void:
 	# --- Main door → 4:47 → chapter 2 ----------------------------------------
 	var main_door = story._main_door
 	_check(main_door != null, "main door found")
-	_check(story.try_use_item_on_door(main_door, "keys", story._player), "keys on the main door")
+	story._inv.select_slot(story._inv.get_items().find(""))
+	main_door.interact(story._player)
 	_check(int(story.phase) == story.Phase.LOOP_RESET, "loop reset started")
 	await _advance_until(story, func(): return not is_instance_valid(story) or not story.is_inside_tree(), 900)
 	var loading = root.get_node("Loading")
