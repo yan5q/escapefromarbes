@@ -3131,6 +3131,12 @@ func _build_courtyard_yard(parent: Node3D, room: Dictionary, deck_y: float, grou
 			if ot == "door" or ot == "closed_door" or ot == "open" or ot == "grate":
 				door_spans.append(Vector2(op["along0"], op["along1"]))
 		var full := _wall_span(room, side)
+		# Nor across the way into the garden beside the annex.
+		var gx: Rect2 = BackYards.GARDEN
+		if side == "north" and z > gx.position.y and z < gx.end.y:
+			door_spans.append(Vector2(gx.position.x, gx.end.x))
+		elif side == "west" and x > gx.position.x and x < gx.end.x:
+			door_spans.append(Vector2(gx.position.y, gx.end.y))
 		var segments: Array = _subtract_spans(full, door_spans)
 		for seg in segments:
 			if seg.y - seg.x < 0.8:
@@ -4138,6 +4144,11 @@ func _build_courtyard_fence(parent: Node3D, side: String, x: float, z: float, w:
 			fixed_x = x + w
 		_:
 			return
+	# The garden beside the annex is walkable: no fence on the edge onto it.
+	var a := Vector2(axis0, fixed_z) if horizontal else Vector2(fixed_x, axis0)
+	var b := Vector2(axis1, fixed_z) if horizontal else Vector2(fixed_x, axis1)
+	if BackYards.opens_onto_garden(a, b):
+		return
 	_build_grate_fence(parent, horizontal, axis0, axis1, floor_y, courtyard_fence_height,
 		fixed_x, fixed_z)
 
@@ -4352,6 +4363,7 @@ func _build_surrounding_city() -> void:
 		parent.add_child(ground)
 	OsmCity.sprite_trees(parent, foot_y + SchoolCourt.LEVEL, SchoolCourt.trees(), LAYER_EXTERIOR)
 	_build_front_steps(parent, foot_y)
+	StreetFacade.wall_base = _get_material("exterior") as ShaderMaterial
 	StreetFacade.build(parent, _street_windows, floor_height, foot_y, -entrance_drop,
 		entrance_door_width, entrance_door_height, _make_copper_material())
 	ArbesStreets.build(parent, foot_y, LAYER_EXTERIOR)

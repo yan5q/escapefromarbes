@@ -95,6 +95,9 @@ static func _place(parent: Node3D, name: String, mesh: Mesh, foot_y: float, glos
 	mat.shader = load("res://shaders/street_props.gdshader")
 	mat.set_shader_parameter("foot_y", foot_y)
 	mat.set_shader_parameter("gloss", gloss)
+	# Plaster grain: full on walls and ground, a hint on glossy things (cars).
+	mat.set_shader_parameter("grain_texture", load("res://assets/textures/exterior/exterior_wall.png"))
+	mat.set_shader_parameter("grain", 1.0 if gloss < 0.3 else 0.25)
 	var mi := MeshInstance3D.new()
 	mi.name = name
 	mi.mesh = mesh

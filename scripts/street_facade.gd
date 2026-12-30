@@ -16,9 +16,19 @@ const BAY_R := 20.54
 const DOOR_X := 13.585
 
 static var _mats := {}
+## The house's own exterior plaster (LevelBuilder sets it before build): stucco
+## and stone are that material re-tinted, so the street front has the same
+## texture, brick patches and snow on the sills as the courtyard walls.
+static var wall_base: ShaderMaterial
 
 
-static func _mat(id: String, col: Color) -> StandardMaterial3D:
+static func _mat(id: String, col: Color) -> Material:
+	if not _mats.has(id) and wall_base != null and (id == "stucco" or id == "stone"):
+		var w := wall_base.duplicate() as ShaderMaterial
+		w.set_shader_parameter("albedo_color", col)
+		# Facade UVs run 0.5 per metre; the plaster repeats every 4.5 m.
+		w.set_shader_parameter("uv_scale", Vector2(0.444, 0.444))
+		_mats[id] = w
 	if not _mats.has(id):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = col
@@ -29,11 +39,11 @@ static func _mat(id: String, col: Color) -> StandardMaterial3D:
 
 
 static func stucco() -> Material:
-	return _mat("stucco", Color(0.86, 0.85, 0.81))
+	return _mat("stucco", Color(0.72, 0.7, 0.66))
 
 
 static func stone() -> Material:
-	return _mat("stone", Color(0.68, 0.64, 0.54))
+	return _mat("stone", Color(0.55, 0.52, 0.45))
 
 
 static func dark() -> Material:

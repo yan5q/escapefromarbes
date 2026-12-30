@@ -17,7 +17,8 @@ const PATHS := [
 	[Vector2(32.4, 99.0), Vector2(24.8, 115.6), Vector2(25.4, 122.0)],
 	[Vector2(53.8, 63.7), Vector2(46.2, 76.8), Vector2(43.6, 80.2)],
 ]
-const GRASS := Color(0.3, 0.39, 0.25)
+## Lawns under trodden, dirty snow (it is winter): patches lerp towards SNOW.
+const GRASS := Color(0.42, 0.44, 0.47)
 const SNOW := Color(0.7, 0.74, 0.8)
 const GRAVEL := Color(0.52, 0.45, 0.39)
 const STONE := Color(0.72, 0.69, 0.62)

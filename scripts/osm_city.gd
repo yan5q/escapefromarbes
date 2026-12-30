@@ -345,6 +345,49 @@ static func _rail_pair(st: SurfaceTool, pts: Array, y: float) -> void:
 
 ## Sprite trees (old-school crossed quads: three planes at 60°, alpha-cut bare
 ## winter tree). One mesh for all of them, no shadows, fake night tint.
+## Winter garden plants as crossed pixel-art cards (plant_sprites.png, made by
+## tools/make_plant_sprites.py). Items: [x, y, z, height, kind], kind 0 snowy
+## conifer, 1 evergreen shrub, 2 bare bush, 3 dry grass.
+static func plant_sprites(parent: Node3D, items: Array, layers: int = 1) -> MeshInstance3D:
+	if items.is_empty():
+		return null
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 913
+	for it in items:
+		var c := Vector3(float(it[0]), float(it[1]), float(it[2]))
+		var h := float(it[3])
+		var u0 := float(int(it[4])) * 0.25
+		var rot := rng.randf() * PI
+		for k in 2:
+			var a := rot + float(k) * PI * 0.5
+			var d := Vector3(cos(a), 0.0, sin(a)) * (h * 0.5)
+			var v := [c - d, c + d, c + d + Vector3(0, h, 0), c - d + Vector3(0, h, 0)]
+			var uv := [Vector2(u0, 1.0), Vector2(u0 + 0.25, 1.0), Vector2(u0 + 0.25, 0.0), Vector2(u0, 0.0)]
+			for i in [0, 1, 2, 0, 2, 3]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(uv[i])
+				st.add_vertex(v[i])
+	var mi := MeshInstance3D.new()
+	mi.name = "PlantSprites"
+	mi.mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/textures/exterior/plant_sprites.png")
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.36, 0.37, 0.42)   # night tint, as the trees
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.layers = layers
+	mi.set_meta("no_batch", true)
+	parent.add_child(mi)
+	return mi
+
+
 static func sprite_trees(parent: Node3D, foot_y: float, pts: Array, layers: int = 1) -> MeshInstance3D:
 	if pts.is_empty():
 		return null
