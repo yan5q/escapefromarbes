@@ -15,7 +15,7 @@ class_name LevelBuilder
 	"res://data/floor_repeat.json",   # floor 1
 	"res://data/floor_repeat.json",   # floor 2
 	"res://data/floor_repeat.json",   # floor 3 — top of the main building
-	"res://data/floor4_top.json",     # floor 4 — stair attic only (unreachable)
+	"res://data/floor4_top.json",     # floor 4 — podkroví: mansard corridor + offices + půda
 ]
 
 ## Cellar under the house: floor_repeat footprint, built at y = -floor_height.
@@ -124,6 +124,8 @@ const TEXTURE_PATHS: Dictionary = {
 	"cellar_floor": "res://assets/textures/exterior/exterior_wall.png",
 	"cellar_wall": "res://assets/textures/exterior/exterior_wall.png",
 	"cellar_ceiling": "res://assets/textures/exterior/exterior_wall.png",
+	"attic": "res://assets/textures/furniture/desk_wood_brown.png",
+	"mansard": "res://assets/textures/exterior/exterior_wall.png",
 }
 
 const UV_SCALES: Dictionary = {
@@ -195,6 +197,11 @@ const LAYER_STAIRS := 16
 const LAYER_EXTERIOR := 32  # outer facades / roofs — moonlight only hits this (+ WORLD courtyard)
 
 var _room_light_layer: int = LAYER_WORLD
+var _cur_floor: int = 0          # storey being built (4 = mansard: copper outer walls)
+const ATTIC_FLOOR := 4
+const ATTIC_RECT := Rect2(9.6, 36.92, 8.0, 9.88)   # půda under the pavilion roof
+const PAVILION_TOP := 3.2      # side of the flat top (viewing deck) of the pavilion roof
+const PAVILION_RISE := 6.0     # pavilion roof height above the mansard storey
 var _cellar: bool = false        # building the basement: materials go damp and dark
 var _has_basement: bool = false
 var _tag_exterior_lit: bool = false
@@ -257,6 +264,8 @@ var _placeholder_colors: Dictionary = {
 	"cellar_floor": Color(0.34, 0.33, 0.31),   # bare concrete, damp
 	"cellar_wall": Color(0.6, 0.56, 0.48),     # old lime plaster, yellowed
 	"cellar_ceiling": Color(0.46, 0.44, 0.4),
+	"attic": Color(0.72, 0.64, 0.56),   # old dry planks
+	"mansard": Color(0.3, 0.44, 0.39),  # weathered copper cladding
 }
 
 func _ready() -> void:
@@ -274,7 +283,8 @@ func _ready() -> void:
 			_cellar = true
 			_build_floor(bdata, bnode, -basement_depth, false, "", -1)
 			_cellar = false
-	# Floor 3 is the top inhabited storey; climb collapses there. Floor 4 is stair-only.
+	# Floor 3 is the top full storey (its other wings get roofs); floor 4 is the
+	# mansard podkroví over the street wing, reached by the same stairs.
 	var collapse_from_floor: int = 3
 	for i in floor_files.size():
 		var path: String = floor_files[i]
@@ -287,12 +297,11 @@ func _ready() -> void:
 		floor_node.name = "Floor_%d_%s" % [i, floor_name]
 		add_child(floor_node)
 		var stair_break := ""
-		if i == collapse_from_floor:
-			stair_break = "up"
-		elif i == top_index and i > collapse_from_floor:
-			stair_break = "arrival"
+		if i == top_index and i > collapse_from_floor:
+			stair_break = "top"
 		# Floor 3 needs top-storey ceilings (roofs sit on it); floor 4 seals the stair box.
 		var is_top_floor: bool = i >= collapse_from_floor
+		_cur_floor = i
 		_build_floor(data, floor_node, i * floor_height, is_top_floor, stair_break, i)
 	_build_rooftops(collapse_from_floor)
 	_build_world_skybox()
@@ -1459,6 +1468,7 @@ func _fill_shelves(node: Node3D, along: float, height: float, depth: float, h: i
 # --- Ceiling lights + wall switches ----------------------------------------
 
 const LIGHT_SWITCH_SCRIPT: Script = preload("res://scripts/light_switch.gd")
+const ROOF_LADDER_SCRIPT: Script = preload("res://scripts/roof_ladder.gd")
 
 
 func _build_room_ceiling_lights(parent: Node3D, room: Dictionary, openings: Dictionary,
@@ -2243,6 +2253,8 @@ func _is_flush_interior_door_room(room_id: String) -> bool:
 
 func _door_style_for_pair(a: String, b: String) -> String:
 	## Main-corridor apartment doors stay the paneled double-leaf; wing rooms get flush.
+	if a == "attic" or b == "attic":
+		return "flush"   # plain narrow door onto the půda
 	if a == "main_corridor" or b == "main_corridor":
 		return "corridor"
 	if a == "ground_lvl_corridor" or b == "ground_lvl_corridor":
@@ -2406,7 +2418,8 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 			(ceil_mat as ShaderMaterial).render_priority = 2
 		_add_box(room_node, Vector3(x + w / 2.0, ceiling_y - 0.2, z + d / 2.0),
 			Vector3(w, 0.08, d), ceil_mat, false, mat_id)
-	elif (is_top_floor or force_roof) and not is_open_air and not is_stairs and not is_entrance:
+	elif (is_top_floor or force_roof) and not is_open_air and not is_stairs and not is_entrance \
+			and mat_id != "attic":
 		var ceil_mat: Material = mat
 		var ceil_id: String = mat_id
 		if mat_id == "corridor":
@@ -2461,7 +2474,12 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 	# Living rooms / kitchens get furniture; bathrooms stay empty.
 	# Floor-2 room_6b uses a custom staged layout (desk under poster + twin couches).
 	if (mat_id == "generic_room" or mat_id == "kitchen") and not is_open_air and not cellar:
-		if not (floor_index == 2 and room_id == "room_6b"):
+		if floor_index == ATTIC_FLOOR:
+			# Mansard offices: half moved out — a desk, boxes, nothing else.
+			# (The furniture kit up here trips a Godot render-pairing bug,
+			# "softshadow_count==0 - BUG!", so these are plain boxes.)
+			_build_mansard_office(room_node, x, z, w, d, floor_y)
+		elif not (floor_index == 2 and room_id == "room_6b"):
 			_build_room_furniture(room_node, room, openings, floor_y)
 
 	# Floor 2 / room_6b (east of room_6): closed MacBook under poster + twin white couches.
@@ -2471,6 +2489,10 @@ func _build_room(room: Dictionary, openings: Dictionary, neighbors: Dictionary,
 	# Ceiling louvers + door-side light switch (apartments / bathrooms / kitchens).
 	if _is_apartment_room(mat_id) and not is_open_air and not cellar:
 		_build_room_ceiling_lights(room_node, room, openings, floor_y, ceiling_y, floor_index)
+
+	# Půda: no ceiling — the pavilion roof's timber underside, beams, dust, ladder.
+	if mat_id == "attic":
+		_build_attic_interior(room_node, x, z, w, d, floor_y)
 
 	# Floor 3 / room_1: fairy lights strung around the ceiling perimeter.
 	if floor_index == 3 and room_id == "room_1" and not is_open_air:
@@ -2716,10 +2738,11 @@ func _build_outer_facade(parent: Node3D, side: String, x: float, z: float, w: fl
 		_build_wall_edge(parent, side, x, z, w, d, floor_y, wall_h, _get_material("cellar_wall"),
 			openings, "cellar_wall", span, wall_thickness * 0.55, true, true)
 		return
-	var exterior_mat := _get_material("exterior")
+	var ext_id := "mansard" if _cur_floor == ATTIC_FLOOR else "exterior"
+	var exterior_mat := _get_material(ext_id)
 	_tag_exterior_lit = true
 	_build_wall_edge(parent, side, x, z, w, d, floor_y, wall_h, exterior_mat, openings,
-		"exterior", span, 0.0, true, true, courtyard_windows)
+		ext_id, span, 0.0, true, true, courtyard_windows)
 	_tag_exterior_lit = false
 	var finish: String = _wall_finish_id(mat_id, room_id)
 	if finish == "exterior" or finish == "courtyard_exterior" or finish == "roof":
@@ -4452,15 +4475,13 @@ func _build_rooftops(top_inhabited_floor: int = 3) -> void:
 	# South of courtyard: room_10 and room_1 only — stair box sticks up through the gap.
 	_add_shallow_pitch_roof(parent, 6.37, 23.92, 4.68, 8.71, y_eave, rise, true, slate)
 	_add_shallow_pitch_roof(parent, 16.12, 23.92, 4.68, 8.71, y_eave, rise, true, slate)
-	# Street block (south) — starts east of the low west wing.
-	_add_shallow_pitch_roof(parent, 5.46, 32.63, 20.54, 14.17, y_eave, rise, true, slate)
+	# Street block: the copper mansard storey (floor 4) stands on it; its roof
+	# and the pavilion over the půda are built by _build_mansard_roofs.
+	_build_mansard_roofs(parent, y_eave, y_stair_cap)
 
-	# Low cap over the stair attic + spire (the only volume above floor 3).
+	# Low cap over the stair box (it rises through the mansard's back).
 	_add_shallow_pitch_roof(parent, stair_x, stair_z, stair_w, stair_d, y_stair_cap, rise * 0.7,
 		true, slate)
-	var spire_x: float = stair_x + stair_w * 0.5
-	var spire_z: float = stair_z + stair_d * 0.55
-	_add_roof_spire(parent, Vector3(spire_x, y_stair_cap + rise * 0.7, spire_z), slate)
 
 	_build_gutters_and_drains(parent, y_eave)
 
@@ -4468,6 +4489,353 @@ func _build_rooftops(top_inhabited_floor: int = 3) -> void:
 	_add_flat_roof_pad(parent, 9.23, 0.0, 6.76, 17.03, floor_height, _make_red_roof_material())
 	_tag_exterior_lit = false
 	_apply_visual_layer(parent, LAYER_EXTERIOR)
+
+
+func _make_copper_material() -> ShaderMaterial:
+	var mat := _get_material("roof").duplicate() as ShaderMaterial
+	mat.set_shader_parameter("albedo_color", Color(0.3, 0.45, 0.4))
+	mat.set_shader_parameter("use_texture", 0.0)
+	return mat
+
+
+## The Arbes roof over the street wing, as it stands on the square: a cornice
+## at the eaves, the copper mansard storey (floor 4's outer walls), a low copper
+## hip roof over it, and over the půda a steep pavilion roof whose flat top is a
+## small railed deck with the lantern turret (onion cap and spike) in the middle.
+func _build_mansard_roofs(parent: Node3D, y_eave: float, y_top: float) -> void:
+	var copper := _make_copper_material()
+	var cream := _get_material("exterior")
+	var wing := Rect2(0.0, 32.63, 26.0, 14.17)
+	# Cornice where the stucco ends and the copper begins (street + side faces).
+	_add_box(parent, Vector3(wing.get_center().x, y_eave + 0.12, wing.end.y + 0.12),
+		Vector3(wing.size.x + 0.5, 0.36, 0.5), cream, false)
+	_add_box(parent, Vector3(-0.12, y_eave + 0.12, wing.get_center().y),
+		Vector3(0.5, 0.36, wing.size.y), cream, false)
+	_add_box(parent, Vector3(wing.end.x + 0.12, y_eave + 0.12, wing.get_center().y),
+		Vector3(0.5, 0.36, wing.size.y), cream, false)
+	# Low copper roofs over the mansard either side of the pavilion, and over the corridor strip.
+	var a := ATTIC_RECT
+	_add_shallow_pitch_roof(parent, wing.position.x, wing.position.y, a.position.x - wing.position.x,
+		wing.size.y, y_top, 1.1, false, copper)
+	_add_shallow_pitch_roof(parent, a.end.x, wing.position.y, wing.end.x - a.end.x,
+		wing.size.y, y_top, 1.1, false, copper)
+	_add_shallow_pitch_roof(parent, a.position.x, wing.position.y, a.size.x,
+		a.position.y - wing.position.y, y_top, 0.6, true, copper)
+	# Pavilion: steep copper faces from the storey top up to the deck.
+	var c := a.get_center()
+	var h := PAVILION_TOP * 0.5
+	var y_deck := y_top + PAVILION_RISE
+	var lo := [Vector3(a.position.x, y_top, a.position.y), Vector3(a.end.x, y_top, a.position.y),
+		Vector3(a.end.x, y_top, a.end.y), Vector3(a.position.x, y_top, a.end.y)]
+	var hi := [Vector3(c.x - h, y_deck, c.y - h), Vector3(c.x + h, y_deck, c.y - h),
+		Vector3(c.x + h, y_deck, c.y + h), Vector3(c.x - h, y_deck, c.y + h)]
+	parent.add_child(_shell_mesh(lo, hi, copper, false))
+	# Deck: walkable top with an iron railing (collision so nobody walks off).
+	var iron := _get_material("lantern_metal")
+	_add_box(parent, Vector3(c.x, y_deck - 0.06, c.y), Vector3(PAVILION_TOP, 0.12, PAVILION_TOP),
+		copper, true, "roof")
+	for k in 4:
+		var horiz := k < 2
+		var off := (h - 0.04) * (1.0 if k % 2 == 0 else -1.0)
+		var pos := Vector3(c.x, y_deck + 0.55, c.y + off) if horiz else Vector3(c.x + off, y_deck + 0.55, c.y)
+		var size := Vector3(PAVILION_TOP, 0.05, 0.05) if horiz else Vector3(0.05, 0.05, PAVILION_TOP)
+		_add_box(parent, pos + Vector3(0, 0.5, 0), size, iron, false)     # top rail
+		_add_box(parent, pos + Vector3(0, 0.05, 0), size, iron, false)    # mid rail
+		_kit_collider(parent, pos + Vector3(0, 0.1, 0), Vector3(size.x, 1.3, size.z), "roof")
+		for n in 7:
+			var t := -h + PAVILION_TOP * float(n) / 6.0
+			var bp := Vector3(c.x + t, y_deck + 0.53, c.y + off) if horiz else Vector3(c.x + off, y_deck + 0.53, c.y + t)
+			_add_box(parent, bp, Vector3(0.04, 1.06, 0.04), iron, false)
+	# Lantern turret in the middle of the deck.
+	var dark := _get_material("lantern_metal")
+	_sil_cylinder(parent, copper, Vector3(c.x, y_deck + 0.9, c.y), 0.45, 1.8)
+	var lit := StandardMaterial3D.new()
+	lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lit.albedo_color = Color(1.0, 0.8, 0.5)
+	_sil_cylinder(parent, lit, Vector3(c.x, y_deck + 0.95, c.y), 0.38, 1.1)
+	_kit_collider(parent, Vector3(c.x, y_deck + 1.0, c.y), Vector3(1.0, 2.0, 1.0), "roof")
+	var onion := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.6
+	sm.height = 1.0
+	sm.radial_segments = 12
+	sm.rings = 6
+	onion.mesh = sm
+	onion.material_override = copper
+	onion.position = Vector3(c.x, y_deck + 2.2, c.y)
+	onion.set_meta("exterior_lit", true)
+	parent.add_child(onion)
+	_sil_spire(parent, copper, Vector3(c.x, y_deck + 2.6, c.y), 0.22, 1.6)
+	_add_sphere(parent, Vector3(c.x, y_deck + 4.25, c.y), 0.1, copper, false)
+	# Gable on the street face of the pavilion: attic wall with an arch and two oculi.
+	_add_box(parent, Vector3(c.x, y_top + 1.2, a.end.y + 0.15), Vector3(a.size.x - 1.6, 2.4, 0.3), cream, false)
+	var arch := MeshInstance3D.new()
+	var ac := CylinderMesh.new()
+	ac.top_radius = 1.6
+	ac.bottom_radius = 1.6
+	ac.height = 0.3
+	ac.radial_segments = 20
+	arch.mesh = ac
+	arch.material_override = cream
+	arch.rotation.x = PI * 0.5
+	arch.position = Vector3(c.x, y_top + 2.4, a.end.y + 0.15)
+	arch.set_meta("exterior_lit", true)
+	parent.add_child(arch)
+	for ox in [-2.0, 2.0]:
+		_add_box(parent, Vector3(c.x + ox, y_top + 1.25, a.end.y + 0.31), Vector3(0.7, 0.7, 0.04), dark, false)
+	# Façade floodlight from the square, so the copper roof and the turret read
+	# at night (only lights exterior meshes).
+	var flood := SpotLight3D.new()
+	flood.position = Vector3(c.x, 6.0, 72.0)
+	flood.light_color = Color(0.82, 0.88, 1.0)
+	flood.light_energy = 6.0
+	flood.spot_range = 60.0
+	flood.spot_angle = 14.0
+	flood.spot_attenuation = 0.5
+	flood.light_cull_mask = LAYER_EXTERIOR
+	parent.add_child(flood)
+	flood.look_at_from_position(flood.position, Vector3(c.x, y_top + 2.5, a.end.y - 2.0), Vector3.UP)
+	# The roof hatch on the deck (way back down the půda ladder).
+	var hatch: Node3D = ROOF_LADDER_SCRIPT.new()
+	hatch.name = "RoofHatch"
+	parent.add_child(hatch)
+	hatch.call("setup", "down", Vector3(c.x - 1.05, y_deck, c.y), _attic_ladder_foot(y_eave),
+		_get_material("attic"))
+
+
+func _attic_ladder_foot(floor_y: float) -> Vector3:
+	var c := ATTIC_RECT.get_center()
+	return Vector3(c.x - 1.05, floor_y, c.y + 1.6)
+
+
+## Půda: the pavilion roof seen from inside — the same pyramid as the copper
+## outside, here old boards on rafters, hip rafters, a purlin ring, tie beams
+## and a king post; dust in the air, glass-wool batts and rolls, junk, one bare
+## bulb, and the long ladder up to the hatch in the deck.
+func _build_attic_interior(parent: Node3D, x: float, z: float, w: float, d: float, floor_y: float) -> void:
+	var wood := _get_material("attic")
+	var beam_mat := wood.duplicate() as ShaderMaterial
+	beam_mat.set_shader_parameter("albedo_color", Color(0.36, 0.27, 0.19))
+	var y0 := floor_y + floor_height           # wall tops = pavilion base
+	var y1 := y0 + PAVILION_RISE               # deck
+	var c := Vector2(x + w * 0.5, z + d * 0.5)
+	var h := PAVILION_TOP * 0.5
+	var ins := 0.08
+	var lo := [Vector3(x + ins, y0, z + ins), Vector3(x + w - ins, y0, z + ins),
+		Vector3(x + w - ins, y0, z + d - ins), Vector3(x + ins, y0, z + d - ins)]
+	var hi := [Vector3(c.x - h + ins, y1 - ins, c.y - h + ins), Vector3(c.x + h - ins, y1 - ins, c.y - h + ins),
+		Vector3(c.x + h - ins, y1 - ins, c.y + h - ins), Vector3(c.x - h + ins, y1 - ins, c.y + h - ins)]
+	# Board lining (the roof's shape, inside out) and the deck's underside.
+	parent.add_child(_shell_mesh(lo, hi, wood, true))
+	# Hatch in the deck, over the ladder.
+	var foot := _attic_ladder_foot(floor_y)
+	var hatch_mat := _get_material("lantern_metal")
+	_add_box(parent, Vector3(foot.x, y1 - ins - 0.03, c.y), Vector3(0.85, 0.04, 0.85), hatch_mat, false)
+	# Wall plates along the tops of the walls.
+	for i in 4:
+		var j := (i + 1) % 4
+		_beam(parent, lo[i] + Vector3(0, -0.12, 0), lo[j] + Vector3(0, -0.12, 0), 0.22, beam_mat)
+	# Hip rafters up the four corners, common rafters on each face.
+	for i in 4:
+		var j := (i + 1) % 4
+		_beam(parent, lo[i], hi[i], 0.2, beam_mat)
+		var n := int(lo[i].distance_to(lo[j]) / 0.95)
+		for k in range(1, n):
+			var t := float(k) / float(n)
+			_beam(parent, lo[i].lerp(lo[j], t) + Vector3(0, 0, 0), hi[i].lerp(hi[j], t), 0.12, beam_mat)
+		# Purlin ring half way up.
+		_beam(parent, lo[i].lerp(hi[i], 0.5), lo[j].lerp(hi[j], 0.5), 0.16, beam_mat)
+	# Tie beams across at the wall tops, and the king post to the deck.
+	_beam(parent, Vector3(x, y0 - 0.12, c.y), Vector3(x + w, y0 - 0.12, c.y), 0.24, beam_mat)
+	_beam(parent, Vector3(c.x, y0 - 0.12, z), Vector3(c.x, y0 - 0.12, z + d), 0.24, beam_mat)
+	_beam(parent, Vector3(c.x + 0.6, y0 - 0.12, c.y), Vector3(c.x + 0.6, y1 - 0.1, c.y), 0.22, beam_mat)
+	# Two posts holding the tie beam over the room.
+	for px in [x + w * 0.28, x + w * 0.72]:
+		_beam(parent, Vector3(px, floor_y, c.y), Vector3(px, y0 - 0.24, c.y), 0.2, beam_mat)
+		_kit_collider(parent, Vector3(px, floor_y + 2.4, c.y), Vector3(0.2, 4.8, 0.2), "wood")
+
+	# Glass wool: yellow batts piled by the walls, a few rolls, torn bits on the floor.
+	var wool := wood.duplicate() as ShaderMaterial
+	wool.set_shader_parameter("albedo_color", Color(0.86, 0.72, 0.36))
+	wool.set_shader_parameter("use_texture", 0.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	for pile in [Vector2(x + 0.8, z + 1.0), Vector2(x + w - 1.0, z + d - 2.2), Vector2(x + 0.9, z + d - 1.4)]:
+		for k in rng.randi_range(3, 5):
+			_add_rotated_box(parent, Vector3(pile.x + rng.randf_range(-0.2, 0.2),
+				floor_y + 0.07 + 0.13 * k, pile.y + rng.randf_range(-0.2, 0.2)),
+				Vector3(1.2, 0.12, 0.6), Vector3(0, rng.randf_range(-25, 25), 0), wool)
+		_kit_collider(parent, Vector3(pile.x, floor_y + 0.35, pile.y), Vector3(1.2, 0.7, 0.7), "wood")
+	for k in 3:
+		var roll := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.28
+		cm.bottom_radius = 0.28
+		cm.height = 1.2
+		cm.radial_segments = 10
+		roll.mesh = cm
+		roll.material_override = wool
+		roll.rotation = Vector3(PI * 0.5, rng.randf_range(-0.6, 0.6), 0)
+		roll.position = Vector3(x + w - 0.6, floor_y + 0.28, z + 1.0 + 0.62 * k)
+		parent.add_child(roll)
+	_kit_collider(parent, Vector3(x + w - 0.6, floor_y + 0.3, z + 1.6), Vector3(1.2, 0.6, 1.9), "wood")
+	for k in 9:
+		_add_rotated_box(parent, Vector3(x + rng.randf_range(0.5, w - 0.5), floor_y + 0.02,
+			z + rng.randf_range(0.6, d - 0.6)), Vector3(rng.randf_range(0.15, 0.4), 0.03,
+			rng.randf_range(0.1, 0.3)), Vector3(0, rng.randf_range(0, 180), 0), wool)
+	# Junk: crates, an old trunk, a broken chair.
+	var crate := beam_mat
+	_add_box(parent, Vector3(x + w - 0.8, floor_y + 0.35, z + d * 0.5 + 0.3), Vector3(0.9, 0.7, 0.7), crate, true, "wood")
+	_add_rotated_box(parent, Vector3(x + w - 0.85, floor_y + 0.95, z + d * 0.5 + 0.25), Vector3(0.6, 0.5, 0.5),
+		Vector3(0, 14, 0), crate)
+	var trunk := wood.duplicate() as ShaderMaterial
+	trunk.set_shader_parameter("albedo_color", Color(0.22, 0.17, 0.14))
+	_add_box(parent, Vector3(x + 1.0, floor_y + 0.3, z + d * 0.5 - 0.4), Vector3(0.6, 0.6, 1.1), trunk, true, "wood")
+	_add_rotated_box(parent, Vector3(x + 2.2, floor_y + 0.25, z + 1.4), Vector3(0.45, 0.06, 0.45),
+		Vector3(0, 30, 70), beam_mat)
+	_add_rotated_box(parent, Vector3(x + 2.25, floor_y + 0.25, z + 1.15), Vector3(0.06, 0.5, 0.06),
+		Vector3(40, 0, 0), beam_mat)
+
+	# Dust hanging in the air.
+	var dust := GPUParticles3D.new()
+	dust.amount = 220
+	dust.lifetime = 14.0
+	dust.preprocess = 14.0
+	dust.visibility_aabb = AABB(Vector3(-w * 0.5, -1.0, -d * 0.5), Vector3(w, PAVILION_RISE + floor_height + 1.0, d))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(w * 0.45, 2.6, d * 0.45)
+	pm.gravity = Vector3(0, -0.01, 0)
+	pm.initial_velocity_min = 0.0
+	pm.initial_velocity_max = 0.04
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.15
+	pm.turbulence_noise_speed_random = 0.2
+	dust.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.018, 0.018)
+	var dm := StandardMaterial3D.new()
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.albedo_color = Color(0.9, 0.85, 0.75, 0.35)
+	q.material = dm
+	dust.draw_pass_1 = q
+	dust.position = Vector3(c.x, floor_y + 2.8, c.y)
+	parent.add_child(dust)
+
+	# One bare bulb on a wire from the tie beam.
+	var bulb_y := y0 - 1.4
+	_beam(parent, Vector3(c.x - 1.2, y0 - 0.24, c.y), Vector3(c.x - 1.2, bulb_y, c.y), 0.015, hatch_mat)
+	var bulb := StandardMaterial3D.new()
+	bulb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bulb.albedo_color = Color(1.0, 0.82, 0.55)
+	var bm := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.06
+	sp.height = 0.12
+	bm.mesh = sp
+	bm.material_override = bulb
+	bm.position = Vector3(c.x - 1.2, bulb_y - 0.06, c.y)
+	parent.add_child(bm)
+	var lamp := OmniLight3D.new()
+	lamp.position = Vector3(c.x - 1.2, bulb_y - 0.2, c.y)
+	lamp.light_color = Color(1.0, 0.72, 0.45)
+	lamp.light_energy = 2.4
+	lamp.omni_range = 14.0
+	lamp.omni_attenuation = 1.3
+	lamp.light_cull_mask = _room_light_layer
+	parent.add_child(lamp)
+	var sky := OmniLight3D.new()   # what comes down from the turret's windows
+	sky.position = Vector3(c.x, y1 - 1.0, c.y)
+	sky.light_color = Color(0.55, 0.65, 0.9)
+	sky.light_energy = 1.2
+	sky.omni_range = 9.0
+	sky.light_cull_mask = _room_light_layer
+	parent.add_child(sky)
+
+	# The ladder: from the floor up to the hatch in the deck.
+	var ladder: Node3D = ROOF_LADDER_SCRIPT.new()
+	ladder.name = "RoofLadder"
+	parent.add_child(ladder)
+	ladder.call("setup", "up", Vector3(foot.x, y1, c.y), foot, beam_mat)
+
+
+func _build_mansard_office(parent: Node3D, x: float, z: float, w: float, d: float, floor_y: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(x * 100.0)
+	var desk := _get_material("desk_brown")
+	var box := _get_material("attic").duplicate() as ShaderMaterial
+	box.set_shader_parameter("albedo_color", Color(0.62, 0.5, 0.36))
+	box.set_shader_parameter("use_texture", 0.0)
+	# A desk under the window.
+	var dx := x + w * 0.5
+	var dz := z + d - 0.75
+	_add_box(parent, Vector3(dx, floor_y + 0.74, dz), Vector3(minf(1.6, w - 0.6), 0.05, 0.75), desk, true, "wood")
+	for sx in [-1.0, 1.0]:
+		_add_box(parent, Vector3(dx + sx * (minf(1.6, w - 0.6) * 0.5 - 0.06), floor_y + 0.36, dz),
+			Vector3(0.05, 0.72, 0.7), desk, false)
+	# Moving boxes stacked by the wall.
+	var bx := x + 0.5
+	var bz := z + 1.2 + rng.randf_range(0.0, 2.0)
+	for k in rng.randi_range(2, 4):
+		_add_rotated_box(parent, Vector3(bx + rng.randf_range(-0.05, 0.05), floor_y + 0.22 + 0.44 * k,
+			bz + rng.randf_range(-0.05, 0.05)), Vector3(0.6, 0.44, 0.45),
+			Vector3(0, rng.randf_range(-12, 12), 0), box)
+	_kit_collider(parent, Vector3(bx, floor_y + 0.9, bz), Vector3(0.65, 1.8, 0.5), "wood")
+
+
+## One mesh for a frustum shell (pavilion roof): four sloped faces from the
+## `lo` ring up to the `hi` ring, both windings with matching normals, plus the
+## top when `with_top`. Kept out of StaticBatcher (it mangled the slanted quads).
+func _shell_mesh(lo: Array, hi: Array, mat: Material, with_top: bool) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var quads: Array = []
+	for i in 4:
+		var j := (i + 1) % 4
+		quads.append([lo[i], lo[j], hi[j], hi[i]])
+	if with_top:
+		quads.append([hi[0], hi[1], hi[2], hi[3]])
+	for q in quads:
+		var a: Vector3 = q[0]
+		var b: Vector3 = q[1]
+		var c: Vector3 = q[2]
+		var d: Vector3 = q[3]
+		var n := (b - a).cross(d - a).normalized()
+		var uw := a.distance_to(b) / 1.2
+		var vh := a.distance_to(d) / 1.2
+		for side in [1.0, -1.0]:
+			var tri: Array = [[a, Vector2(0, vh)], [b, Vector2(uw, vh)], [c, Vector2(uw, 0)],
+				[a, Vector2(0, vh)], [c, Vector2(uw, 0)], [d, Vector2(0, 0)]]
+			if side < 0.0:
+				tri = [tri[0], tri[2], tri[1], tri[3], tri[5], tri[4]]
+			for v in tri:
+				st.set_normal(-n * side)   # Godot front faces wind clockwise
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.set_meta("no_batch", true)
+	if _tag_exterior_lit:
+		mi.set_meta("exterior_lit", true)
+	return mi
+
+
+func _beam(parent: Node3D, a: Vector3, b: Vector3, t: float, mat: Material) -> void:
+	var L := a.distance_to(b)
+	if L < 0.01:
+		return
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(t, t, L)
+	mi.mesh = bm
+	mi.material_override = mat
+	var dir := (b - a) / L
+	var up := Vector3.UP if absf(dir.y) < 0.98 else Vector3.RIGHT
+	mi.transform = Transform3D(Basis.looking_at(dir, up), (a + b) * 0.5)
+	parent.add_child(mi)
 
 
 func _make_red_roof_material() -> ShaderMaterial:
@@ -4761,6 +5129,28 @@ func _build_stairs(parent: Node3D, x: float, z: float, w: float, d: float, y_off
 	var border_w := 0.14
 	var x_east: float = x + w - flight_width
 	var z_south: float = z + d - landing_depth
+
+	if stair_break == "top":
+		# Top storey (podkroví): the east flight from below lands on the south
+		# landing; the rest of the well stays open behind a railing; ceiling over all.
+		var ceil_top: float = ceiling_y if ceiling_y > 0.0 else y_offset + floor_height
+		_add_box(parent,
+			Vector3(x + w * 0.5, y_offset - slab_h * 0.5, z_south + landing_depth * 0.5),
+			Vector3(w, slab_h, landing_depth), mat_landing, true, "stairs")
+		_add_box(parent,
+			Vector3(x + w * 0.5, y_offset + 0.01, z_south + border_w * 0.5),
+			Vector3(w * 0.98, 0.02, border_w), mat_border, false, "stairs")
+		var ceil_m := _material_with_world_uv("stairs", Vector2(w, d), 4.0)
+		_add_box(parent,
+			Vector3(x + w * 0.5, ceil_top - 0.08, z + d * 0.5),
+			Vector3(w, 0.12, d), ceil_m, true, "stairs")
+		var rail_w: float = x_east - x
+		_add_stair_railing_panel(parent,
+			Vector3(x + rail_w * 0.5, y_offset + 0.475, z_south), rail_w, 0.95, 0.0)
+		# Keep people from stepping into the well: invisible rail collider.
+		_kit_collider(parent, Vector3(x + rail_w * 0.5, y_offset + 0.6, z_south - 0.04),
+			Vector3(rail_w, 1.2, 0.06), "stairs")
+		return
 
 	if stair_break == "arrival":
 		# Top floor: south landing only (well stays open), high ceiling, no upward flight.

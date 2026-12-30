@@ -3,7 +3,7 @@ class_name PauseMenu
 
 ## Pause screen, GTA IV style: black, a row of tabs across the top
 ## (Map · Journal · Controls · Options · Game), thin rules above and below the
-## content, logo bottom left, key hints and the 4:47 badge bottom right.
+## content, logo bottom left, key hints bottom right.
 ## Esc opens it on the Map, M on the Map, J on the Journal; pressing the same
 ## key again (or Esc) resumes. PROCESS_MODE_ALWAYS + _input so it works while
 ## the tree is paused and even if the game SubViewport would eat the keys.
@@ -273,27 +273,11 @@ func _build() -> void:
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(logo)
 
-	var badge := PanelContainer.new()
-	var bs := StyleBoxFlat.new()
-	bs.bg_color = C_SEL
-	bs.set_corner_radius_all(7)
-	bs.content_margin_left = 8
-	bs.content_margin_right = 8
-	bs.content_margin_top = 6
-	bs.content_margin_bottom = 6
-	badge.add_theme_stylebox_override("panel", bs)
-	badge.add_child(PixelUI.label("4:47", 2, C_INK))
-	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(badge)
-	(func ():
-		badge.size = badge.get_combined_minimum_size()
-		badge.position = Vector2(1280 - MARGIN - badge.size.x, FOOT_Y - badge.size.y * 0.5).round()).call_deferred()
-
 	var hints := HBoxContainer.new()
 	hints.add_theme_constant_override("separation", 28)
 	hints.alignment = BoxContainer.ALIGNMENT_END
 	hints.position = Vector2(400, FOOT_Y - 12)
-	hints.size = Vector2(1280 - MARGIN - 400 - 84, 24)
+	hints.size = Vector2(1280 - MARGIN - 400, 24)
 	hints.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for h in [["Q / E", "TABS"], ["ARROWS", "CHANGE"], ["ESC", "BACK"]]:
 		var pair := HBoxContainer.new()

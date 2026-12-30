@@ -10,7 +10,7 @@ const FLOOR_FILES := [
 	"res://data/floor_repeat.json",
 	"res://data/floor4_top.json",
 ]
-const FLOOR_TITLES := ["PŘÍZEMÍ", "1. PATRO", "2. PATRO", "3. PATRO", "PŮDA"]
+const FLOOR_TITLES := ["PŘÍZEMÍ", "1. PATRO", "2. PATRO", "3. PATRO", "PODKROVÍ"]
 const FLOOR_H := 4.8
 const BUILD_W := 26.0     # x extent (m)
 const BUILD_D := 46.8     # z extent (m); the street facade is at z = BUILD_D
@@ -26,6 +26,7 @@ const NAMES := {
 	"0:filamentor": ["FILAMENTOR", ""],
 	"0:entrance": ["VCHOD", ""],
 	"0:courtyard": ["DVŮR", ""],
+	"4:attic": ["PŮDA", "ŽEBŘÍK NA STŘECHU"],
 }
 const KIND_NAMES := {
 	"kitchen": "KUCHYŇKA",

@@ -1,31 +1,141 @@
 {
   "meta": {
     "floor": 4,
-    "name": "top_floor",
+    "name": "attic_floor",
     "units": "meters",
     "building_width": 26.0,
     "building_depth": 46.8,
-    "note": "Stair attic only — broken well + sealed corridor door. Rest of the building ends at floor 3 with roofs."
+    "note": "Podkroví: the mansard storey over the street wing only. One straight corridor (no branches) with a few offices; opposite the stair door a plain door opens onto the půda, the tall timber roof space under the pavilion roof (built by LevelBuilder._build_attic_interior)."
   },
   "rooms": [
     {
       "id": "staircase_upper",
+      "material_id": "stairs",
       "x": 11.05,
       "z": 23.92,
       "width": 5.07,
       "depth": 8.71,
-      "material_id": "stairs",
-      "note": "Only volume above floor 3 — ceiling, torn stubs, closed door south"
+      "note": "Stairs arrive here from floor 3"
+    },
+    {
+      "id": "main_corridor",
+      "material_id": "corridor",
+      "x": 0.0,
+      "z": 32.63,
+      "width": 26.0,
+      "depth": 4.29
+    },
+    {
+      "id": "room_9",
+      "material_id": "generic_room",
+      "x": 0.0,
+      "z": 36.92,
+      "width": 5.46,
+      "depth": 9.88
+    },
+    {
+      "id": "room_8",
+      "material_id": "generic_room",
+      "x": 5.46,
+      "z": 36.92,
+      "width": 4.14,
+      "depth": 9.88
+    },
+    {
+      "id": "attic",
+      "material_id": "attic",
+      "x": 9.6,
+      "z": 36.92,
+      "width": 8.0,
+      "depth": 9.88,
+      "note": "Půda under the pavilion roof — interior is the roof's shape in timber"
+    },
+    {
+      "id": "room_6",
+      "material_id": "generic_room",
+      "x": 17.6,
+      "z": 36.92,
+      "width": 3.2,
+      "depth": 9.88
+    },
+    {
+      "id": "room_6b",
+      "material_id": "generic_room",
+      "x": 20.8,
+      "z": 36.92,
+      "width": 5.2,
+      "depth": 9.88
     }
   ],
   "doors": [
     {
-      "rooms": ["staircase_upper", "exterior"],
+      "rooms": [
+        "staircase_upper",
+        "main_corridor"
+      ],
       "type": "closed_door",
       "width": 2.45,
       "height": 2.65,
-      "note": "Sealed double door where the corridor would have been"
+      "note": "stairwell corridor double door"
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_9"
+      ]
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_8"
+      ]
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "attic"
+      ],
+      "width": 1.05,
+      "note": "straight across from the stair door"
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_6"
+      ]
+    },
+    {
+      "rooms": [
+        "main_corridor",
+        "room_6b"
+      ]
     }
   ],
-  "windows": []
+  "windows": [
+    {
+      "room": "room_9",
+      "wall": "south",
+      "along_frac": 0.5
+    },
+    {
+      "room": "room_8",
+      "wall": "south",
+      "along_frac": 0.5
+    },
+    {
+      "room": "attic",
+      "wall": "south",
+      "along_frac": 0.5
+    },
+    {
+      "room": "room_6",
+      "wall": "south",
+      "along_frac": 0.5
+    },
+    {
+      "room": "room_6b",
+      "wall": "south",
+      "along_frac": 0.5
+    }
+  ]
 }
