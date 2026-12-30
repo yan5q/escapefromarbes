@@ -61,6 +61,11 @@ Vysavač je žlutý komunitní vysavač baráku. Good ending = v ranní konfront
 utečeš kolem Mr. T bez boje; zapíše si tě a do pátku tě z budovy vyhodí.
 True ending = boss fight vyhraný a odchod hlavními dveřmi.
 
+Pátý povinný quest (Mario, 2. patro, room_9, párty): jde za tebou po schodech
+až na půdu a k žebříku, na plošině na střeše ho vyfotíš na jeho mobil, pak leze
+na věžičku (jen když se díváš) na druhou fotku, sklouzne po mědi a visí za
+okraj plošiny, E ho vytáhne. Dole v kanclu fotku postne.
+
 ## Side questy (původní návrh)
 
 | # | Quest | Kdo | Co se dělá | Odsekne |
@@ -94,8 +99,8 @@ Hráč nemá být úplně ztracený, ale ani vedený za ruku.
 | Fuck it | Odejdeš na náměstí v kapitole 1 |
 | Bad | Omluvíš se Mr. T |
 | Death | Prohraješ boss fight |
-| Good | Utečeš, ale nesplnil jsi všechny 4 side questy. Na náměstí hodiny pořád 4:47. |
-| **True** | Všechny 4 side questy + nahozená ústředna + útěk. Ráno, 4:48, epilog pro každou postavu. |
+| Good | Utečeš, ale nesplnil jsi všech 5 side questů. Na náměstí hodiny pořád 4:47. |
+| **True** | Všech 5 side questů + nahozená ústředna + útěk. Ráno, 4:48, epilog pro každou postavu. |
 
 ## Sklep (nové podlaží -1)
 
@@ -126,7 +131,7 @@ Hráč nemá být úplně ztracený, ale ani vedený za ruku.
    kopnutí do dveří → klíče na gauči → hlavní dveře → karta „4:47 / chapter 2“
    → probuzení u gauče. Kapitola 2: nábytek jinde (kromě příběhových místností),
    blikající světla, hlavní dveře nejdou, Petr tě nezná a pošle tě do sklepa,
-   ústředna v room_5 (sklep) se nechytí → 4 side questy v deníku.
+   ústředna v room_5 (sklep) se nechytí → 5 side questů v deníku.
    Testy: `tools/chapter_test.gd`, `tools/walk_test.gd`.
 5. ~~Side questy.~~ Hotovo: internet (síťová krabice s červenou LED v náhodné sklepní kóji), vysavač (náhodná místnost, Petr řekne patro), startup GRINDSET na 1. patře (keypad 0447, lednice s energiťáky), Patrik (vyber plechovku, E). Petr radí podle stavu a kroužkuje mapu. Test: `tools/side_test.gd`.
 6. ~~Finále.~~ Hotovo: s 4/4 páka udrží 4:48 (true ending s epilogem). S méně questy jde ústředna „vynutit“, ale hodiny se vrátí (good ending vyjmenuje, kdo zůstal zaseknutý). Ráno přijde Mr. T, u hlavních dveří konfrontace: omluva = bad, boss fight = death nebo útěk. Checkpoint „4:48“. Test: `tools/finale_test.gd`.

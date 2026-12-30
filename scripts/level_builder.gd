@@ -200,7 +200,8 @@ var _room_light_layer: int = LAYER_WORLD
 var _cur_floor: int = 0          # storey being built (4 = mansard: copper outer walls)
 const ATTIC_FLOOR := 4
 const ATTIC_RECT := Rect2(9.6, 36.92, 8.0, 9.88)   # půda under the pavilion roof
-const PAVILION_TOP := 3.2      # side of the flat top (viewing deck) of the pavilion roof
+const PAVILION_TOP := 4.2      # side of the flat top (viewing deck) of the pavilion roof
+const DECK_GATE_Z := -1.2      # gates in the deck's west/east railing (offset from centre)
 const PAVILION_RISE := 6.0     # pavilion roof height above the mansard storey
 var _cellar: bool = false        # building the basement: materials go damp and dark
 var _has_basement: bool = false
@@ -4537,15 +4538,29 @@ func _build_mansard_roofs(parent: Node3D, y_eave: float, y_top: float) -> void:
 	for k in 4:
 		var horiz := k < 2
 		var off := (h - 0.04) * (1.0 if k % 2 == 0 else -1.0)
-		var pos := Vector3(c.x, y_deck + 0.55, c.y + off) if horiz else Vector3(c.x + off, y_deck + 0.55, c.y)
-		var size := Vector3(PAVILION_TOP, 0.05, 0.05) if horiz else Vector3(0.05, 0.05, PAVILION_TOP)
-		_add_box(parent, pos + Vector3(0, 0.5, 0), size, iron, false)     # top rail
-		_add_box(parent, pos + Vector3(0, 0.05, 0), size, iron, false)    # mid rail
-		_kit_collider(parent, pos + Vector3(0, 0.1, 0), Vector3(size.x, 1.3, size.z), "roof")
-		for n in 7:
-			var t := -h + PAVILION_TOP * float(n) / 6.0
-			var bp := Vector3(c.x + t, y_deck + 0.53, c.y + off) if horiz else Vector3(c.x + off, y_deck + 0.53, c.y + t)
-			_add_box(parent, bp, Vector3(0.04, 1.06, 0.04), iron, false)
+		# West and east sides have a gate where a ladder goes down to the walkways.
+		var spans: Array = [[-h, h]] if horiz else [[-h, DECK_GATE_Z - 0.45], [DECK_GATE_Z + 0.45, h]]
+		for sp in spans:
+			var t0: float = sp[0]
+			var t1: float = sp[1]
+			var mid := (t0 + t1) * 0.5
+			var L := t1 - t0
+			var pos := Vector3(c.x + mid, y_deck + 0.55, c.y + off) if horiz else Vector3(c.x + off, y_deck + 0.55, c.y + mid)
+			var size := Vector3(L, 0.05, 0.05) if horiz else Vector3(0.05, 0.05, L)
+			_add_box(parent, pos + Vector3(0, 0.5, 0), size, iron, false)     # top rail
+			_add_box(parent, pos + Vector3(0, 0.05, 0), size, iron, false)    # mid rail
+			_kit_collider(parent, pos + Vector3(0, 0.1, 0), Vector3(size.x, 1.3, size.z), "roof")
+			var nb := maxi(1, int(L / 0.55))
+			for n in nb + 1:
+				var t := t0 + L * float(n) / float(nb)
+				var bp := Vector3(c.x + t, y_deck + 0.53, c.y + off) if horiz else Vector3(c.x + off, y_deck + 0.53, c.y + t)
+				_add_box(parent, bp, Vector3(0.04, 1.06, 0.04), iron, false)
+		if not horiz:
+			# Nobody walks off through the gate: an invisible bar; the ladder's
+			# E spot sits just inside it.
+			_kit_collider(parent, Vector3(c.x + off, y_deck + 0.65, c.y + DECK_GATE_Z),
+				Vector3(0.05, 1.3, 0.9), "roof")
+	_build_roof_walkways(parent, y_top, y_deck, iron)
 	# Lantern turret in the middle of the deck.
 	var dark := _get_material("lantern_metal")
 	_sil_cylinder(parent, copper, Vector3(c.x, y_deck + 0.9, c.y), 0.45, 1.8)
@@ -4610,6 +4625,106 @@ func _build_mansard_roofs(parent: Node3D, y_eave: float, y_top: float) -> void:
 	parent.add_child(hatch)
 	hatch.call("setup", "down", Vector3(c.x - 1.05, y_deck, c.y), _attic_ladder_foot(y_eave),
 		_get_material("attic"))
+
+
+## Narrow walkways on the low copper roofs either side of the pavilion: from a
+## ladder down the pavilion's steep face (from the deck gate), across the slope
+## to the ridge, then the whole length of the ridge. Boards on short posts, a
+## handrail on one side, invisible walls so nobody slides off the copper.
+func _build_roof_walkways(parent: Node3D, y_top: float, y_deck: float, iron: Material) -> void:
+	var a := ATTIC_RECT
+	var c := a.get_center()
+	var h := PAVILION_TOP * 0.5
+	var wood := _get_material("attic")
+	var ridge_y := y_top + 1.1
+	var gz := c.y + DECK_GATE_Z
+	var wing_z0 := 32.63 + 0.45
+	var wing_z1 := 46.8 - 0.45
+	for side in [-1.0, 1.0]:
+		var edge_x := a.position.x if side < 0 else a.end.x        # pavilion foot
+		var ridge_x := 4.8 if side < 0 else 21.8                  # low roof ridge
+		var foot := Vector3(edge_x + side * 0.35, y_top + 0.14, gz)
+		var top := Vector3(c.x + side * h, y_deck, gz)
+		var lad: Node3D = ROOF_LADDER_SCRIPT.new()
+		lad.name = "RoofSlopeLadder%s" % ("W" if side < 0 else "E")
+		parent.add_child(lad)
+		lad.call("setup", "slope", top, foot, wood, Vector3(-side, 0, 0))
+		# Across the slope, up to the ridge (the gap at the ridge end joins the ridge walk).
+		var cross_a := Vector3(edge_x + side * 0.1, y_top + 0.1, gz)
+		var cross_b := Vector3(ridge_x - side * 0.3, ridge_y + 0.1, gz)
+		_walk_segment(parent, cross_a, cross_b, wood, iron, true, true)
+		_kit_collider(parent, Vector3(edge_x - side * 0.05, y_top + 0.8, gz), Vector3(0.1, 1.6, 0.8), "roof")
+		# Along the ridge, both ends capped; the side facing the pavilion has a gap.
+		var r0 := Vector3(ridge_x, ridge_y + 0.1, wing_z0)
+		var r1 := Vector3(ridge_x, ridge_y + 0.1, wing_z1)
+		_walk_segment(parent, r0, r1, wood, iron, false, false)
+		var near: float = ridge_x - side * 0.32
+		var far: float = ridge_x + side * 0.32
+		_kit_collider(parent, Vector3(far, ridge_y + 0.75, (wing_z0 + wing_z1) * 0.5),
+			Vector3(0.06, 1.3, wing_z1 - wing_z0), "roof")
+		_kit_collider(parent, Vector3(near, ridge_y + 0.75, (wing_z0 + gz - 0.4) * 0.5),
+			Vector3(0.06, 1.3, gz - 0.4 - wing_z0), "roof")
+		_kit_collider(parent, Vector3(near, ridge_y + 0.75, (gz + 0.4 + wing_z1) * 0.5),
+			Vector3(0.06, 1.3, wing_z1 - gz - 0.4), "roof")
+		for zc in [wing_z0 - 0.05, wing_z1 + 0.05]:
+			_kit_collider(parent, Vector3(ridge_x, ridge_y + 0.75, zc), Vector3(0.7, 1.3, 0.06), "roof")
+		# Handrail on the outer side of the ridge walk.
+		var n := int((wing_z1 - wing_z0) / 1.2)
+		for i in n + 1:
+			var z := lerpf(wing_z0, wing_z1, float(i) / float(n))
+			_add_box(parent, Vector3(far, ridge_y + 0.62, z), Vector3(0.04, 0.95, 0.04), iron, false)
+		_add_box(parent, Vector3(far, ridge_y + 1.1, (wing_z0 + wing_z1) * 0.5),
+			Vector3(0.05, 0.05, wing_z1 - wing_z0), iron, false)
+
+
+## One walkway run a→b: planks on two stringers with posts down to the roof,
+## a collider following the slope, and (optionally) invisible side walls and a
+## handrail on the north side.
+func _walk_segment(parent: Node3D, a: Vector3, b: Vector3, wood: Material, iron: Material,
+		walls: bool, rail: bool) -> void:
+	var L := a.distance_to(b)
+	var dir := (b - a) / L
+	var basis := Basis.looking_at(dir, Vector3.UP)
+	var mid := (a + b) * 0.5
+	var deck := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.6, 0.05, L)
+	deck.mesh = bm
+	deck.material_override = wood
+	deck.transform = Transform3D(basis, mid)
+	parent.add_child(deck)
+	var right := basis.x
+	for s in [-1.0, 1.0]:
+		_beam(parent, a + right * 0.27 * s - Vector3(0, 0.06, 0), b + right * 0.27 * s - Vector3(0, 0.06, 0), 0.05, iron)
+	var nposts := int(L / 1.0)
+	for i in nposts + 1:
+		var p := a.lerp(b, float(i) / float(maxi(nposts, 1)))
+		_add_box(parent, p - Vector3(0, 0.12, 0), Vector3(0.05, 0.16, 0.05), iron, false)
+	var body := StaticBody3D.new()
+	body.set_meta("material_id", "roof")
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.6, 0.1, L)
+	cs.shape = bs
+	body.add_child(cs)
+	body.transform = Transform3D(basis, mid - Vector3(0, 0.03, 0))
+	parent.add_child(body)
+	if walls:
+		for s in [-1.0, 1.0]:
+			var wb := StaticBody3D.new()
+			var wcs := CollisionShape3D.new()
+			var wbs := BoxShape3D.new()
+			wbs.size = Vector3(0.06, 1.4, L)
+			wcs.shape = wbs
+			wb.add_child(wcs)
+			wb.transform = Transform3D(basis, mid + right * 0.33 * s + Vector3(0, 0.7, 0))
+			parent.add_child(wb)
+	if rail:
+		var side := right if right.z < 0.0 else -right   # north side
+		for i in nposts + 1:
+			var p := a.lerp(b, float(i) / float(maxi(nposts, 1))) + side * 0.3
+			_add_box(parent, p + Vector3(0, 0.5, 0), Vector3(0.04, 0.95, 0.04), iron, false)
+		_beam(parent, a + side * 0.3 + Vector3(0, 0.98, 0), b + side * 0.3 + Vector3(0, 0.98, 0), 0.05, iron)
 
 
 func _attic_ladder_foot(floor_y: float) -> Vector3:

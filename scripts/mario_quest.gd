@@ -1,23 +1,27 @@
 extends Node
 class_name MarioQuest
 
-## Mario: peak party guy, 2nd floor, room 9. Chapter 2's optional quest
-## "mario" (not one of Petr's four): go up to the roof deck with him, take his
-## photo on his phone, keep an eye on him while he climbs the turret for a
-## second one, then he slips and hangs off the railing: E hauls him back.
-## Back down in his office he posts it. Owned by the StoryDirector, which
-## forwards interactions here and saves `step` in its side-quest flags.
+## Mario: peak party guy, 2nd floor, room 9. One of chapter 2's five required
+## quests ("mario"): he follows you up the stairs to the půda and the ladder,
+## you take his photo on his phone up on the deck, keep an eye on him while he
+## climbs the turret for a second one, then he slips down the copper and hangs
+## on by one hand: E hauls him back. Back down in his office he posts it.
+## Owned by the StoryDirector, which forwards interactions here and saves
+## `step` in its side-quest flags.
 
 const OFFICE_FLOOR := 2
 const OFFICE_ROOM := "room_9"
 const FLOOR_H := 4.8
 ## Deck layout (offsets from its centre): it's 3.2 m square with the turret in
 ## the middle, so everything happens along the west side, by the hatch.
-const DECK_HALF := 1.6
-const MARIO_DECK := Vector3(-1.2, 0.0, 1.2)     # SW corner, the square behind him
-const PHOTO_SPOT := Vector3(-1.25, 0.05, -1.2)  # NW corner, looking south at him
+const DECK_HALF := LevelBuilder.PAVILION_TOP * 0.5
+const MARIO_DECK := Vector3(-1.55, 0.0, 1.55)   # SW corner, the square behind him
+const PHOTO_SPOT := Vector3(-1.75, 0.05, -0.3)  # west side by the hatch, looking south
 const CLIMB_BASE := Vector3(-0.62, 0.0, 0.0)    # west face of the turret
 const CLIMB_TOP := Vector3(-0.32, 2.62, 0.0)    # up on the onion
+## Following: he walks your trail (breadcrumbs), this far behind you.
+const FOLLOW_GAP := 1.9
+const CRUMB := 0.4
 const MODEL := "res://assets/characters/models/casual.glb"
 ## Steps a save can come back to; anything in between restarts from "roof".
 const SAFE_STEPS := ["", "roof", "down", "done"]
@@ -35,7 +39,8 @@ var _nag_i := 0
 var _prev_brief := ""
 var _party_lights: Array[OmniLight3D] = []
 var _party_t := 0.0
-var _hidden_for_roof := false
+var _following := false
+var _trail: Array[Vector3] = []
 
 
 func setup(director: Node) -> void:
@@ -92,10 +97,11 @@ func _process(delta: float) -> void:
 	var player: Node3D = story._player
 	match step:
 		"roof":
-			# He "grabs his phone and follows": gone once you're out of the room.
-			if not _hidden_for_roof and npc.global_position.distance_to(player.global_position) > 7.0:
-				_hidden_for_roof = true
-				_set_npc_visible(false)
+			if _following:
+				_follow_tick(delta, player)
+			elif npc.visible and npc.global_position.distance_to(player.global_position) < 3.0 \
+					and not story._dialogue_busy and not _busy:
+				_start_following(player)   # after a reload: he picks up where you are
 		"tower":
 			_climb_tick(delta)
 		"hang":
@@ -126,7 +132,7 @@ func interact() -> void:
 		"":
 			await _offer()
 		"roof":
-			story._toast("Mario: roof, bro. podkroví, the půda, there's a ladder. go, i'm right behind you.")
+			story._toast("Mario: roof, bro. top floor, the půda, there's a ladder. lead the way.")
 		"deck":
 			await _photo_one()
 		"down":
@@ -141,7 +147,7 @@ func grab() -> void:
 
 
 func ladder_blocked(mode: String) -> String:
-	if mode == "down" and step in ["deck", "tower", "top", "hang"]:
+	if mode in ["down", "slope"] and step in ["deck", "tower", "top", "hang"]:
 		return "not without mario."
 	return ""
 
@@ -158,7 +164,7 @@ func active() -> bool:
 func brief() -> String:
 	match step:
 		"roof":
-			return "roof with mario — podkroví (4th floor), půda, ladder up"
+			return "roof with mario — top floor, the půda, ladder up"
 		"deck":
 			return "take mario's photo — E on him"
 		"tower":
@@ -195,13 +201,12 @@ func _offer() -> void:
 		{"s": "Mario", "t": "perfect. i need content. the roof. sunrise is like... any minute now."},
 		{"s": "you", "t": "it's been 4:47 for a while."},
 		{"s": "Mario", "t": "so we're early. there's a ladder in the půda, top floor. you take the pic, on my phone. two minutes."},
-		{"s": "Mario", "t": "go go go. i'm right behind you."},
+		{"s": "Mario", "t": "lead the way. i'm right behind you."},
 	])
 	_prev_brief = story._brief_text
-	if story._quests:
-		story._quests.start("mario", "Roof pics", "Mario",
-			"up to the roof with mario: podkroví (4th floor), the půda door opposite the stairs, ladder to the deck. photo on his phone.")
+	story._give_quest("mario")
 	step = "roof"
+	_start_following(story._player)
 	_save()
 	_brief()
 	story._mark(4, "attic")
@@ -212,6 +217,7 @@ func _offer() -> void:
 ## You come out of the hatch; a few seconds later so does he.
 func _join_on_deck() -> void:
 	_busy = true
+	_stop_following()
 	await story.get_tree().create_timer(1.2).timeout
 	var under: Vector3 = _hatch.get("_top") if _hatch else _deck
 	var stand := _deck + MARIO_DECK
@@ -314,17 +320,19 @@ func _on_top() -> void:
 
 func _slip() -> void:
 	var ga := get_node_or_null("/root/GameAudio")
-	# Down the steep west face of the pavilion, face to the copper, one hand on
-	# the deck edge under the railing.
-	var run := LevelBuilder.ATTIC_RECT.size.x * 0.5 - DECK_HALF
-	var down := Vector3(-run, -LevelBuilder.PAVILION_RISE, 0.0).normalized()
-	var hand := _deck + Vector3(-DECK_HALF - 0.05, 0.25, 0.25)
+	# Down the steep south face of the pavilion (towards the square), face to
+	# the copper, one hand on the deck edge under the railing.
+	var out := Vector3(0, 0, 1)
+	var run := LevelBuilder.ATTIC_RECT.size.y * 0.5 - DECK_HALF
+	var rise := LevelBuilder.PAVILION_RISE
+	var down := (out * run - Vector3.UP * rise).normalized()
+	var hand := _deck + Vector3(-0.6, 0.25, DECK_HALF + 0.05)
 	var up := -down
-	var into := Vector3(-down.y, down.x, 0.0)   # towards the roof
+	var into := -(out * rise + Vector3.UP * run).normalized()   # towards the roof
 	var hang := hand + down * 2.05 - into * 0.12
 	npc.call("set_idle_mode", "hang")
 	var tw := create_tween()
-	tw.tween_property(npc, "global_position", npc.global_position + Vector3(-0.35, 0.25, 0), 0.18).set_ease(Tween.EASE_OUT)
+	tw.tween_property(npc, "global_position", npc.global_position + Vector3(0, 0.25, 0.35), 0.18).set_ease(Tween.EASE_OUT)
 	tw.tween_property(npc, "global_position", hang + Vector3(0, 0.3, 0), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_property(npc, "global_position", hang, 0.12)
 	await tw.finished
@@ -341,8 +349,9 @@ func _slip() -> void:
 	_grab = StoryProp.new()
 	_grab.name = "MarioGrab"
 	story._level.add_child(_grab)
-	_grab.global_position = Vector3(_deck.x - DECK_HALF, _deck.y + 1.15, hand.z)
-	_grab.setup("mario_grab", Vector3(0.9, 0.6, 1.4), Vector3.ZERO)
+	_grab.global_position = Vector3(hand.x, _deck.y + 1.15, _deck.z + DECK_HALF)
+	_grab.setup("mario_grab", Vector3(1.4, 0.6, 0.9), Vector3.ZERO)
+	_grab.hint = "pull him up"
 	step = "hang"
 	_nag_t = 3.0
 	_brief()
@@ -357,9 +366,9 @@ func _haul_up() -> void:
 	if ga:
 		ga.call("play", "cloth", npc, 0.0, 0.9)
 	var tw := create_tween()
-	tw.tween_property(npc, "global_position", _deck + Vector3(-DECK_HALF - 0.4, -0.6, 0.25), 0.55).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(npc, "global_position", _deck + Vector3(-0.6, -0.6, DECK_HALF + 0.4), 0.55).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func (): npc.rotation = Vector3.ZERO)
-	tw.tween_property(npc, "global_position", _deck + Vector3(-1.1, 0.0, 0.6), 0.45).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(npc, "global_position", _deck + Vector3(-0.6, 0.0, 1.2), 0.45).set_trans(Tween.TRANS_QUAD)
 	await tw.finished
 	if ga:
 		ga.call("play", "thud", npc, -2.0, 0.9)
@@ -398,14 +407,9 @@ func _finish() -> void:
 	])
 	step = "done"
 	_save()
-	if story._quests:
-		story._quests.complete("mario")
-	# Back to whatever you were doing before he grabbed you.
-	var stale: String = story._brief_text
-	story._refresh_side_brief()
-	if story._brief_text == stale and _prev_brief != "":
-		story._set_brief(_prev_brief)
-	story._checkpoint()
+	# One of the five: completes, moves the objective on, saves (and if it was
+	# the last one, Petr gets mentioned).
+	story._side_done("mario")
 	_busy = false
 
 
@@ -534,6 +538,60 @@ func _show_shot(layer: CanvasLayer, img: Image) -> void:
 
 # --- Helpers ----------------------------------------------------------------------
 
+# --- Following you: he walks the path you walked ----------------------------------
+
+func _start_following(player: Node3D) -> void:
+	_following = true
+	_trail.clear()
+	_trail.append(player.global_position)
+	npc.call("set_idle_mode", "none")
+	# No bumping into you on the stairs.
+	if npc.has_method("set_interactable"):
+		npc.call("set_interactable", false)
+
+
+func _stop_following() -> void:
+	_following = false
+	_trail.clear()
+	npc.call("play_locomotion", 0.0)
+
+
+func _follow_tick(delta: float, player: Node3D) -> void:
+	var pp := player.global_position
+	if pp.distance_to(_trail[_trail.size() - 1]) > CRUMB:
+		_trail.append(pp)
+	var pos := npc.global_position
+	var close := pos.distance_to(pp) < FOLLOW_GAP and absf(pos.y - pp.y) < 1.2
+	if close or _trail.size() < 2:
+		npc.call("play_locomotion", 0.0)
+		npc.call("face_toward", pp)
+		# Idle next to you: E talks to him again.
+		if npc.has_method("set_interactable"):
+			npc.call("set_interactable", true)
+		return
+	if npc.has_method("set_interactable"):
+		npc.call("set_interactable", false)
+	# Hurry when he's fallen behind.
+	var speed := 5.2 if _trail.size() > 18 else 2.9
+	var step_len := speed * delta
+	while step_len > 0.0 and _trail.size() > 1:
+		var target := _trail[0]
+		var to := target - pos
+		var d := to.length()
+		if d <= step_len:
+			pos = target
+			step_len -= d
+			_trail.remove_at(0)
+		else:
+			pos += to / d * step_len
+			step_len = 0.0
+	var dir := pos - npc.global_position
+	npc.global_position = pos
+	npc.call("play_locomotion", speed)
+	if Vector2(dir.x, dir.z).length() > 0.001:
+		npc.call("face_direction", dir)
+
+
 func _to_office() -> void:
 	if npc == null:
 		return
@@ -541,7 +599,8 @@ func _to_office() -> void:
 	npc.global_position = Vector3(c.x + 0.4, OFFICE_FLOOR * FLOOR_H, c.z + 1.2)
 	npc.call("face_direction", Vector3(0, 0, -1))
 	npc.call("set_idle_mode", "party")
-	_hidden_for_roof = false
+	_following = false
+	_trail.clear()
 	_set_npc_visible(true)
 
 

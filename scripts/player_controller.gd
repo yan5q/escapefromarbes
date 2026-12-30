@@ -303,6 +303,18 @@ func can_interact() -> bool:
 	return false
 
 
+## What E would do on the thing in front of you, if it says ("climb up").
+func interact_hint() -> String:
+	if interact_ray == null or not interact_ray.is_colliding():
+		return ""
+	var node: Node = interact_ray.get_collider()
+	while node != null:
+		if node.has_method("interact"):
+			return str(node.call("interact_hint")) if node.has_method("interact_hint") else ""
+		node = node.get_parent()
+	return ""
+
+
 func horizontal_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length()
 

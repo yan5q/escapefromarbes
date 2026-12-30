@@ -77,16 +77,27 @@ func _run() -> void:
 	await _advance_until(story, func(): return mq.step == "roof")
 	_check(story._quests.state("mario") == "active", "quest given")
 	_check(str(story._brief_text).begins_with("roof with mario"), "brief: " + str(story._brief_text))
-	_check(story._quests.done_count() == 0, "optional quest doesn't count")
-	story._player.global_position = Vector3(20.0, 9.65, 34.5)
-	await _frames(5)
-	_check(not mq.npc.visible, "mario gone once you leave")
+	_check(mq._following, "mario follows you")
+	# Walk out of his office into the corridor and east along it.
+	var route: Array[Vector3] = [Vector3(2.7, 9.65, 40.0), Vector3(2.7, 9.65, 34.8), Vector3(12.0, 9.65, 34.8)]
+	story._player.set_physics_process(false)
+	for target in route:
+		for guard in 600:
+			if story._player.global_position.distance_to(target) <= 0.1:
+				break
+			story._player.global_position = story._player.global_position.move_toward(target, 0.06)
+			await process_frame
+	await create_timer(4.0).timeout
+	story._player.set_physics_process(true)
+	var mp: Vector3 = mq.npc.global_position
+	_check(mp.distance_to(story._player.global_position) < 3.0 and mp.x > 8.0,
+		"he walked after you to " + str(mp))
 
 	# Up the ladder: you arrive, he follows through the hatch.
 	story._player.global_position = mq._deck + Vector3(-0.35, 0.05, -0.9)
 	story.on_roof_climb("up")
 	await _advance_until(story, func(): return mq.step == "deck")
-	_check(mq.npc.visible and mq.npc.global_position.distance_to(mq._deck) < 2.0, "mario on the deck")
+	_check(mq.npc.visible and mq.npc.global_position.distance_to(mq._deck) < 2.6, "mario on the deck")
 	_check(story.roof_ladder_blocked("down") != "", "can't leave him up there")
 
 	# Photo 1, then the tower (he only climbs while watched).
@@ -114,7 +125,7 @@ func _run() -> void:
 	story.on_npc_interact("mario", mq.npc, story._player)
 	await _advance_until(story, func(): return mq.step == "done")
 	_check(story._quests.state("mario") == "done", "quest done")
-	_check(story._quests.done_count() == 0, "still 0/4")
+	_check(story._quests.done_count() == 1, "counts: 1/5")
 	_check(not str(story._brief_text).contains("mario"), "objective back to petr's list: " + str(story._brief_text))
 	await _frames(5)
 	_check(not story._player_locked, "player free")
