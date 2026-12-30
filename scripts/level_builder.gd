@@ -3141,7 +3141,7 @@ func _build_courtyard_yard(parent: Node3D, room: Dictionary, deck_y: float, grou
 			if ot == "door" or ot == "closed_door" or ot == "open" or ot == "grate":
 				door_spans.append(Vector2(op["along0"], op["along1"]))
 		var full := _wall_span(room, side)
-		# Nor across the way into the garden beside the annex.
+		# Nor before the fence to the garden beside the annex: you look in over it.
 		var gx: Rect2 = BackYards.GARDEN
 		if side == "north" and z > gx.position.y and z < gx.end.y:
 			door_spans.append(Vector2(gx.position.x, gx.end.x))
@@ -4116,7 +4116,6 @@ func _add_courtyard_wall_plinth(parent: Node3D, side: String, x: float, z: float
 	var h: float = ground_y - deck_y
 	if h < 0.05:
 		return
-	var mat := _material_with_world_uv("exterior", Vector2(2.0, h), 3.5)
 	var axis0: float = span.x
 	var axis1: float = span.y
 	var holes: Array = []
@@ -4135,6 +4134,7 @@ func _add_courtyard_wall_plinth(parent: Node3D, side: String, x: float, z: float
 			continue
 		var mid: float = (seg.x + seg.y) * 0.5
 		var span_len: float = seg.y - seg.x
+		var mat := _material_with_world_uv("exterior", Vector2(span_len, h), 3.5)
 		match side:
 			"north":
 				_add_box(parent, Vector3(mid, cy, z),
@@ -4171,11 +4171,6 @@ func _build_courtyard_fence(parent: Node3D, side: String, x: float, z: float, w:
 			fixed_x = x + w
 		_:
 			return
-	# The garden beside the annex is walkable: no fence on the edge onto it.
-	var a := Vector2(axis0, fixed_z) if horizontal else Vector2(fixed_x, axis0)
-	var b := Vector2(axis1, fixed_z) if horizontal else Vector2(fixed_x, axis1)
-	if BackYards.opens_onto_garden(a, b):
-		return
 	_build_grate_fence(parent, horizontal, axis0, axis1, floor_y, courtyard_fence_height,
 		fixed_x, fixed_z)
 
@@ -4388,6 +4383,23 @@ func _build_surrounding_city() -> void:
 		ground.set_meta("no_batch", true)
 		ground.set_meta("exterior_lit", true)
 		parent.add_child(ground)
+	# Footings of the wings that stand on it: their floor is a yard-drop higher.
+	for f in [["west", 9.23, 0.0, 16.77, 17.03, Vector2(0.0, 17.03)], ["north", 9.23, 0.0, 16.77, 17.03, Vector2(9.23, 26.0)],
+			["east", 9.23, 0.0, 16.77, 17.03, Vector2(0.0, 23.92)], ["north", 0.0, 18.59, 6.37, 5.33, Vector2(0.0, 6.37)]]:
+		_add_courtyard_wall_plinth(parent, f[0], f[1], f[2], f[3], f[4], deck_top, 0.0, [], f[5])
+	# The moon's shadow map only holds the outer shell (Atmosphere): a lid under
+	# the roof closes the gaps the indoor ceilings used to.
+	for r: Rect2 in [Rect2(0.1, 24.0, 25.8, 22.7), Rect2(18.3, 0.1, 7.6, 23.9)]:
+		var lid := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(r.size.x, 0.1, r.size.y)
+		lid.mesh = box
+		lid.position = Vector3(r.get_center().x, 4.0 * floor_height - 0.1, r.get_center().y)
+		lid.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		lid.name = "MoonLid"
+		lid.set_meta("no_batch", true)
+		lid.set_meta("exterior_lit", true)
+		parent.add_child(lid)
 	OsmCity.sprite_trees(parent, foot_y + SchoolCourt.LEVEL, SchoolCourt.trees(), LAYER_EXTERIOR)
 	_build_front_steps(parent, foot_y)
 	StreetFacade.wall_base = _get_material("exterior") as ShaderMaterial

@@ -773,7 +773,8 @@ func _apply_sleep_pose() -> void:
 		_visual.rotation_degrees.y = _rng.randf_range(-18.0, 18.0)
 	_set_lower_body_visible(true)
 	_set_feet_visible(true)
-	_reshape_collision(Vector3(0.7, 0.4, 1.6), 0.2)
+	# On the back the body stretches from the feet (origin) towards -Z.
+	_reshape_collision(Vector3(0.9, 0.5, sprite_height + 0.1), 0.25, -sprite_height * 0.5)
 	_start_sleep_idle()
 
 
@@ -818,7 +819,7 @@ func _set_name_mesh_visible(n: Node, hints: Array, visible_flag: bool) -> void:
 		_set_name_mesh_visible(c, hints, visible_flag)
 
 
-func _reshape_collision(size: Vector3, y_center: float) -> void:
+func _reshape_collision(size: Vector3, y_center: float, z_center: float = 0.0) -> void:
 	_ensure_collision()
 	if _body == null:
 		return
@@ -826,6 +827,7 @@ func _reshape_collision(size: Vector3, y_center: float) -> void:
 	if shape and shape.shape is BoxShape3D:
 		(shape.shape as BoxShape3D).size = size
 		shape.position.y = y_center
+		shape.position.z = z_center
 
 
 func _kill_fx() -> void:

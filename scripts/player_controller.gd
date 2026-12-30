@@ -205,6 +205,11 @@ func focus_on(face: Vector3) -> void:
 	_tween_focus(clampf(rad_to_deg(2.0 * atan(0.6 / d)), 28.0, 60.0), 0.15, 0.9)
 
 
+## Zoom until `half` metres either side of the point fill the frame's height.
+func zoom_to(at: Vector3, half: float, duration: float) -> void:
+	_tween_focus(clampf(rad_to_deg(2.0 * atan(half / maxf(camera.global_position.distance_to(at), 0.1))), 14.0, 60.0), 0.0, duration)
+
+
 func focus_release() -> void:
 	_tween_focus(_base_fov, 0.0, 0.5)
 

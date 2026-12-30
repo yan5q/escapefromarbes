@@ -128,6 +128,9 @@ func _build_lights() -> void:
 	moon.shadow_bias = 0.03
 	moon.shadow_normal_bias = 1.5
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # redrawn every frame: one pass, not two
+	# The outer shell alone keeps it out of the rooms: thousands of indoor props
+	# would otherwise be redrawn into its shadow map every frame.
+	moon.shadow_caster_mask = LAYER_EXTERIOR | LAYER_WORLD
 	moon.light_specular = 0.06
 	# With shadows on, moonlight only reaches interiors through the windows.
 	moon.light_cull_mask = 0xFFFFF

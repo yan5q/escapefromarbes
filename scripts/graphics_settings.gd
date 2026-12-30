@@ -155,6 +155,8 @@ func set_value(key: String, v: Variant) -> void:
 	if values.get(key) == v:
 		return
 	values[key] = v
+	if key != "window_mode":
+		_keep_window_mode()
 	if key == "preset":
 		if int(v) < PRESETS.size():
 			_applying_preset = true
@@ -174,6 +176,7 @@ func set_value(key: String, v: Variant) -> void:
 func reset_defaults() -> void:
 	for d in DEFS:
 		values[d["key"]] = d["default"]
+	_keep_window_mode()
 	_save()
 	_apply_global()
 	apply_to_scene()
@@ -216,6 +219,22 @@ func _is_preset_key(key: String) -> bool:
 
 
 # --- Application -----------------------------------------------------------------------
+
+## Fullscreen can also be entered with the window's own button: adopt that, or
+## changing any other setting would throw the player back to a window.
+func _keep_window_mode() -> void:
+	if DisplayServer.get_name().to_lower().contains("headless"):
+		return
+	var now := 0
+	match DisplayServer.window_get_mode():
+		DisplayServer.WINDOW_MODE_FULLSCREEN:
+			now = 1
+		DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+			now = 2
+	if int(get_value("window_mode")) != now:
+		values["window_mode"] = now
+		changed.emit("window_mode")
+
 
 func _apply_global() -> void:
 	## Window / engine-wide state; safe in any scene.

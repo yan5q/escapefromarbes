@@ -1,5 +1,13 @@
 # Co je nového
 
+## 30. 12. 2026: Opravy
+
+- **Šroubovák:** Patrik jde oslovit, ať míříš na kteroukoli část těla, a dá ti šroubovák i bez zastávky v ThinkHome. Na dveře kanceláře ho stačí mít u sebe, nemusí být vybraný.
+- **Celá obrazovka:** změna nastavení v menu už hru nepřepne zpátky do okna.
+- **Dvůr:** zahrada vedle přístavku je zase za plotem a domy pod sebou mají sokl, takže nelevitují.
+- **Lekačka u cigarety:** všechno za půl vteřiny. Rána na okno, baterka zhasne, pohled se škubne a na sklo narazí příšera s jelení lebkou, parožím a drápy (`scripts/creature.gd`, vlastní model). Ve sklepě stojí tatáž a rozběhne se po tobě. Kdo to doopravdy je, se hráč dozví až ve finále.
+- **Plynulost:** měsíc už nepřekresluje stíny od věcí uvnitř domu a zvuk i příšera se připraví při načítání.
+
 ## 30. 12. 2026: Postavy a chodby
 
 - **Postavy v PSX stylu:** Petr, Patrik, Mario a Mr. T mají nová těla, oblečení a vlasy. Petr má duhovou čepici s vrtulí kšiltem dopředu, Patrik nový obličej.

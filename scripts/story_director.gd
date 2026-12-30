@@ -131,7 +131,7 @@ const HINTS := {
 		[2, "room_5"]],
 	Phase.HAS_SCREWDRIVER: [
 		"got the screwdriver. back to the office.",
-		"3rd floor. select the screwdriver, E on the office door, then kick.",
+		"3rd floor. E on the office door, then E again to kick.",
 		[3, "room_1"]],
 	Phase.KEYS_INSIDE: [
 		"door's open. keys. in there somewhere.",
@@ -264,6 +264,9 @@ func _boot() -> void:
 	_setup_hit_dim()
 	_setup_clocks()
 	_setup_side_quests()
+	_creature = Creature.build(chapter == 1)
+	_creature.position = CREATURE_PARKED
+	_level.add_child(_creature)
 	if chapter >= 2:
 		_apply_chapter_two_world()
 		if bool(save.get("fresh", false)):
@@ -507,8 +510,8 @@ func try_use_item_on_door(door: Door, item_id: String, _player: Node) -> bool:
 		if door.is_screwdriver_lodged():
 			return false
 		door.lodge_screwdriver()
-		_toast("ok... lodged it between the door flights. now kick.")
-		_set_brief("kick the office door")
+		_toast("ok... lodged it between the door flights. now kick. (E)")
+		_set_brief("kick the office door — E")
 		_on_screwdriver_tried()
 		return true
 
@@ -682,14 +685,10 @@ func _handle_office_door(door: Door) -> bool:
 	if _office_handle_broken:
 		if door.is_screwdriver_lodged():
 			return false  # kick path in Door.interact
-		# Lodge screwdriver if it's selected (don't eat E before item use).
-		if _inv != null and _inv.has_method("get_selected_id"):
-			var item_id: String = str(_inv.get_selected_id())
-			if item_id == "screwdriver":
-				return try_use_item_on_door(door, "screwdriver", null)
-			if _inv.has_method("has_item") and bool(_inv.has_item("screwdriver")):
-				_toast("select the screwdriver in the hotbar, then E on the door")
-				return true
+		# Carrying it is enough, whatever slot is selected.
+		if _inv != null and bool(_inv.has_item("screwdriver")):
+			_inv.select_slot(Array(_inv.get_items()).find("screwdriver"))
+			return try_use_item_on_door(door, "screwdriver", null)
 		door.set_locked_state(true, "handle is totally fucked.")
 		if phase >= Phase.HAS_SCREWDRIVER:
 			_toast("need to lodge the screwdriver and kick it.")
@@ -1906,9 +1905,7 @@ func _run_patrik_dialogue(npc: Node) -> void:
 	if phase < Phase.MET_PETR:
 		_toast("someone sleeping. leave him.")
 		return
-	if phase < Phase.THINKHOME_DONE:
-		_toast("thinkhome first... petr said screwdriver")
-		return
+	# Straight to Patrik without ThinkHome is fine: he has the screwdriver either way.
 	if phase >= Phase.HAS_SCREWDRIVER:
 		_toast("Patrik: go. before five.")
 		return
@@ -1979,9 +1976,12 @@ func _pump_dialogue() -> void:
 			_inv.set_bar_visible(true)
 			_inv.give_item("screwdriver", true)
 		phase = Phase.HAS_SCREWDRIVER
+		_thinkhome_hint_done = true
 		_dialogue_busy = false
+		if _patrik and _patrik.has_method("set_interactable"):
+			_patrik.call("set_interactable", true)
 		_set_player_locked(false)
-		_set_brief("your office — select screwdriver, E on the door, then kick")
+		_set_brief("your office, 3rd floor — E on the door, then E again to kick")
 		_checkpoint()
 		_pump_dialogue()
 		return
@@ -3749,40 +3749,63 @@ var _scared := {}            # which one-shot scares already fired (not saved: a
 var _cellar_ghost: Node3D
 
 
-## Chapter 1, mid-cigarette: three hard bangs on the glass of the yard door
-## behind you. You turn, nobody's there.
+## Chapter 1, mid-cigarette, over in half a second: a bang on a dark ground-floor
+## window of the yard whips your head round and a creature is at the glass, lit
+## for a few frames (only it, not the room behind). Gone.
+## (Who it really is stays hidden until the finale: never show or name him here.)
+const YARD_WINDOWS := [Vector3(8.71, 0.0, 23.92), Vector3(18.46, 0.0, 23.92)]   # res1, room_1
+## Built with the level and kept "visible" far below it, so its first appearance
+## has nothing left to compile (that froze the scare for half a second).
+const CREATURE_PARKED := Vector3(13.0, -60.0, 20.0)
+var _creature: Node3D
+
+
 func _yard_knock() -> void:
 	if not _smoking or _scared.has("knock") or _player == null:
 		return
 	_scared["knock"] = true
-	var door: Door = null
-	var best := 9999.0
-	var doors: Array[Door] = []
-	var f0 := _get_floor_node(0)
-	if f0:
-		_collect_doors(f0, doors)
-	for d in doors:
-		if not _is_courtyard_adjacent_door(d):
-			continue
-		var dist := _door_world_pos(d).distance_to(_player.global_position)
-		if dist < best:
-			best = dist
-			door = d
-	var at: Vector3 = _door_world_pos(door) + Vector3(0, 1.3, 0) if door else _player.global_position + _player.global_transform.basis.z * 3.0
+	var pp := _player.global_position
+	var win: Vector3 = YARD_WINDOWS[0]
+	if YARD_WINDOWS[1].distance_to(pp) < win.distance_to(pp):
+		win = YARD_WINDOWS[1]
+	var face := win + Vector3(-0.05, 2.2, 0.3)
+	_creature.position = win + Vector3(-0.08, 0, 1.2)
+	_creature.rotation = Vector3(0, PI, 0)
+	var lamp := OmniLight3D.new()
+	lamp.position = win + Vector3(0.3, 1.5, -0.7)     # from below, like a torch under the chin
+	lamp.light_color = Color(1.0, 0.86, 0.7)
+	lamp.light_energy = 0.0
+	lamp.omni_range = 4.0
+	lamp.light_cull_mask = Creature.LAYER
+	_level.add_child(lamp)
+
+	_set_player_locked(true)
+	var torch: Node3D = _player.flashlight
+	var was_on: bool = _player.is_flashlight_on()
+	torch.visible = false
 	var ga := get_node_or_null("/root/GameAudio")
-	for i in 3:
-		if ga:
-			ga.call("play", "door_close", at, 10.0, 0.62 + 0.05 * i)
-		if _player.has_method("add_trauma"):
-			_player.add_trauma(0.35 if i == 0 else 0.2)
-		await get_tree().create_timer(0.32 if i < 1 else 0.24).timeout
-	if ga and ga.has_method("scare"):
-		ga.call("scare", -6.0)
-	await get_tree().create_timer(0.35).timeout
-	if not _smoking:
-		return
-	_cinematic_look(at, 0.3)
-	_toast("—WHAT. who's there?")
+	if ga:
+		ga.call("play", "door_close", face, 16.0, 0.5)
+		ga.call("scare", 4.0)
+	_player.look_toward(face, 0.12)
+	_player.zoom_to(face, 0.45, 0.12)
+	await get_tree().create_timer(0.12).timeout
+	_player.add_trauma(0.9)
+	lamp.light_energy = 3.0
+	var tw := create_tween()
+	tw.tween_property(_creature, "position:z", win.z + 0.42, 0.07).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lamp, "light_energy", 0.5, 0.04)
+	tw.tween_property(lamp, "light_energy", 3.2, 0.04)
+	tw.tween_interval(0.1)
+	await tw.finished
+	_creature.position = CREATURE_PARKED
+	lamp.queue_free()
+	_player.focus_release()
+	_set_player_locked(false)
+	if was_on:
+		torch.visible = true
+		_player.hitch_flashlight(0.35)
+	_toast("—WHAT. what the fuck was that?")
 	await get_tree().create_timer(2.6).timeout
 	if _smoking:
 		_toast("...nobody. it's 4am. nobody's here.")
@@ -3813,26 +3836,9 @@ func _cellar_ghost_scare() -> void:
 		ga.call("play", "switch", _player.global_position, 0.0, 0.7)
 	if torch:
 		torch.visible = false
-	var ghost: Node3D = NPC_SCRIPT.new()
-	ghost.name = "CellarFigure"
-	_level.add_child(ghost)
+	var ghost := _creature
+	ghost.rotation = Vector3.ZERO     # facing south, at you
 	ghost.global_position = Vector3(22.2, _floor_y_at(-1), maxf(_player.global_position.z - 6.5, 9.6))
-	if ghost.has_method("setup"):
-		ghost.call("setup", "figure", NPC_MR_T, 1.85, "")
-	if ghost.has_method("set_interactable"):
-		ghost.call("set_interactable", false)
-	if ghost.has_method("set_idle_mode"):
-		ghost.call("set_idle_mode", "stalk")
-	if ghost.has_method("face_toward"):
-		ghost.call("face_toward", _player.global_position)
-	# Pure black, unlit: a hole in the dark even with the torch on it.
-	var black := StandardMaterial3D.new()
-	black.albedo_color = Color(0, 0, 0)
-	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for mi in ghost.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).material_override = black
-	for l in ghost.find_children("*", "Label3D", true, false):
-		(l as Node3D).visible = false
 	_cellar_ghost = ghost
 	await get_tree().create_timer(2.0).timeout
 	if torch and was_on:
@@ -3857,13 +3863,16 @@ func _cellar_ghost_scare() -> void:
 				ga.call("scare", -2.0)
 			if _player.has_method("add_trauma"):
 				_player.add_trauma(0.6)
+			# It comes at you, and the torch gives out before it arrives.
+			var rush := create_tween()
+			rush.tween_property(ghost, "global_position:z", _player.global_position.z - 1.6, 0.35).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			await rush.finished
 			break
-	if is_instance_valid(ghost):
-		ghost.queue_free()
+	ghost.position = CREATURE_PARKED
 	_cellar_ghost = null
 	_player.hitch_flashlight(0.25)
 	await get_tree().create_timer(0.6).timeout
-	_toast("...no. no no. there was someone.")
+	_toast("...no. no no. there was something there.")
 
 
 func _floor_y_at(floor_i: int) -> float:

@@ -89,23 +89,14 @@ func _run() -> void:
 	print("cellar door south: ", p)
 	_check(p.z > 33.0 and p.y < -3.4, "through the cellar stair door into the corridor")
 
-	# The garden beside the annex: in from the courtyard, through the gates,
-	# but never over its walls or rails.
-	p = await _walk(Vector3(8.0, -0.9, 21.0), Vector3(-0.15, 0, -1), 4.0)
-	print("courtyard -> garden: ", p)
-	_check(p.z < 15.0 and p.y > -1.2, "from the courtyard into the garden")
-	p = await _walk(Vector3(6.8, -0.9, 16.0), Vector3(0, 0, -1), 9.0)
-	print("garden, through the gates: ", p)
-	_check(p.z < 0.0 and p.y > -1.2, "along the garden through the rail gates")
-	p = await _walk(Vector3(7.0, -0.9, 10.0), Vector3(-1, 0, 0), 3.0)
-	print("garden -> wall: ", p)
-	_check(p.x > 4.4 and p.y > -1.2, "the garden wall holds")
-	p = await _jump_walk(Vector3(7.0, -0.9, 10.0), Vector3(-1, 0, 0), 3.0)
-	print("garden -> jump the wall: ", p)
-	_check(p.x > 4.4 and p.y > -1.2, "the garden wall can't be jumped")
-	p = await _jump_walk(Vector3(5.3, -0.9, 12.0), Vector3(0, 0, -1), 3.0)
-	print("garden -> jump the rail: ", p)
-	_check(p.z > 8.2, "the cross rail can't be jumped beside the gate")
+	# The garden beside the annex is scenery: its fence holds, jumping too.
+	for to in [Vector3(-0.15, 0, -1), Vector3(-1, 0, -0.6)]:
+		p = await _walk(Vector3(8.0, -0.9, 20.5), to, 3.0)
+		print("courtyard -> garden: ", p)
+		_check(p.z > 17.0 and p.x > 6.3 and p.y > -1.2, "the garden fence holds")
+		p = await _jump_walk(Vector3(8.0, -0.9, 20.5), to, 3.0)
+		print("courtyard -> jump the garden fence: ", p)
+		_check(p.z > 17.0 and p.x > 6.3 and p.y > -1.2, "the garden fence can't be jumped")
 
 	print("DONE fails=%d" % _fails)
 	quit()

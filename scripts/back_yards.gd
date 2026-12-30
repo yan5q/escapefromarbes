@@ -3,27 +3,22 @@ class_name BackYards
 
 ## What stands round the tiny Arbes courtyard: the neighbour's strip of garden
 ## beside the low annex, the garden walls, the tall white back wings with their
-## glass lifts and the shed with the rusty roof (world x, z). The garden strip
-## is walkable from the courtyard; everything past its walls is scenery.
+## glass lifts and the shed with the rusty roof (world x, z). All of it is
+## scenery: the courtyard's fence closes it off.
 
 ## The house's own ground: its yard and the strip beside the annex.
 const STRIP_X := 4.6
 const STRIP_Z := -3.2
 const HIGH_GROUND := [Vector2(STRIP_X, STRIP_Z), Vector2(32.0, STRIP_Z), Vector2(32.0, 19.0), Vector2(STRIP_X, 19.0)]
-## The walkable garden: from the garden walls to the annex (x 9.23) and down
-## to the kitchen (z 18.59). The courtyard opens onto it, no fence between.
+## The garden: from the garden walls to the annex (x 9.23) and down to the
+## kitchen (z 18.59).
 const GARDEN := Rect2(STRIP_X, STRIP_Z, 9.23 - STRIP_X, 18.59 - STRIP_Z)
 ## Raised beds along the annex (z from, z to) and the cross rails' gates.
 const BEDS := [[-2.4, 1.6], [3.0, 7.6], [9.2, 13.6]]
 const RAILS_Z := [2.0, 8.2, 14.2]
 const GATE := Vector2(6.1, 7.5)
-## Walls you can't hop: the garden walls are waist high on the garden side.
+## The courtyard fence on this side is waist high; this stops you hopping it.
 const FENCE_H := 3.2
-
-
-## True where a courtyard edge (a→b) borders the garden: no fence there.
-static func opens_onto_garden(a: Vector2, b: Vector2) -> bool:
-	return GARDEN.grow(0.05).has_point((a + b) * 0.5)
 const PLASTER := Color(0.67, 0.66, 0.64)
 const TRIM := Color(0.62, 0.6, 0.56)
 const STEEL := Color(0.36, 0.38, 0.4)
@@ -70,39 +65,13 @@ static func build(root: Node3D, foot_y: float, layers: int) -> void:
 	ArbesStreets._place(root, "YardBulb", glass.st.commit(), foot_y, 0.05, layers)
 
 
-## Floor, walls and obstacles of the garden strip; `high` is its ground.
+## Invisible wall over the courtyard's fence, along both edges onto the garden.
 static func _garden_body(root: Node3D, high: float) -> void:
 	var body := StaticBody3D.new()
-	body.name = "GardenStrip"
-	body.set_meta("material_id", "courtyard_exterior")
+	body.name = "GardenFence"
 	root.add_child(body)
-	var g := GARDEN
-	var mid := g.get_center()
-	ArbesStreets._shape(body, Vector3(g.size.x, 0.3, g.size.y), Transform3D(Basis(), Vector3(mid.x, high - 0.15, mid.y)))
-	var wall := func(a: Vector2, b: Vector2) -> void:
-		var c := (a + b) * 0.5
-		var size := Vector3(maxf(absf(b.x - a.x), 0.3), FENCE_H, maxf(absf(b.y - a.y), 0.3))
-		ArbesStreets._shape(body, size, Transform3D(Basis(), Vector3(c.x, high + FENCE_H * 0.5, c.y)))
-	wall.call(Vector2(g.position.x - 0.05, g.position.y), Vector2(g.position.x - 0.05, g.end.y))   # garden wall
-	wall.call(Vector2(g.position.x, g.position.y - 0.05), Vector2(g.end.x, g.position.y - 0.05))   # back wall
-	wall.call(Vector2(g.end.x + 0.1, g.position.y), Vector2(g.end.x + 0.1, 17.03))                  # the annex
-	# Raised beds: knee high, not something to walk over.
-	for bed in BEDS:
-		ArbesStreets._shape(body, Vector3(1.2, 1.0, float(bed[1]) - float(bed[0])),
-			Transform3D(Basis(), Vector3(8.45, high + 0.5, (float(bed[0]) + float(bed[1])) * 0.5)))
-	# Cross rails, through their gates only.
-	for z in RAILS_Z:
-		wall.call(Vector2(g.position.x, z), Vector2(GATE.x, z))
-		wall.call(Vector2(GATE.y, z), Vector2(g.end.x, z))
-	# Shrubs and the little conifers along the wall.
-	for i in 11:
-		var cs := CollisionShape3D.new()
-		var cyl := CylinderShape3D.new()
-		cyl.radius = 0.45
-		cyl.height = 1.6
-		cs.shape = cyl
-		cs.position = Vector3(5.3, high + 0.8, -2.3 + i * 1.5)
-		body.add_child(cs)
+	for w in [[Vector3(2.96, FENCE_H, 0.1), Vector2(7.8, 17.03)], [Vector3(0.1, FENCE_H, 1.56), Vector2(6.37, 17.81)]]:
+		ArbesStreets._shape(body, w[0], Transform3D(Basis(), Vector3(w[1].x, high + FENCE_H * 0.5, w[1].y)))
 
 
 ## Plain rear wall: patched plaster, small windows, bars on the lowest ones.

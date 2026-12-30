@@ -67,6 +67,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.randomize()
 	_setup_buses()
+	if _scare_stream == null:
+		_scare_task = WorkerThreadPool.add_task(_make_scare)
 	for k in SETS:
 		var arr: Array = []
 		for n in SETS[k]:
@@ -226,37 +228,54 @@ func blip(speaker: String) -> void:
 static var _scare_stream: AudioStreamWAV
 
 
+## Synthesizing takes ~100 ms: done on a worker at boot, never in the scare itself.
+var _scare_task := -1
+
+
+func _finish_scare_task() -> void:
+	if _scare_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_scare_task)
+		_scare_task = -1
+
+
+func _exit_tree() -> void:
+	_finish_scare_task()
+
+
+static func _make_scare() -> void:
+	var rate := 44100
+	var n := int(rate * 1.7)
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 447
+	var freqs := [92.5, 98.0, 138.6, 146.8, 207.7, 311.1, 440.0, 466.2]
+	var ph := []
+	ph.resize(freqs.size())
+	ph.fill(0.0)
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var env := minf(t / 0.008, 1.0) * exp(-t * 2.2)
+		var v := 0.0
+		for k in freqs.size():
+			ph[k] = fposmod(ph[k] + freqs[k] * (1.0 + 0.004 * sin(t * 31.0 + k)) / rate, 1.0)
+			v += (2.0 * ph[k] - 1.0) * (0.16 if k < 4 else 0.1)   # saws
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.35
+		v += lp * 1.4 * exp(-t * 9.0)                                # noise hit
+		v += sin(TAU * (55.0 - 25.0 * t) * t) * 0.9 * exp(-t * 5.0)  # sub thump
+		v = tanh(v * env * 1.6) * 0.95
+		data.encode_s16(i * 2, int(v * 32767.0))
+	_scare_stream = AudioStreamWAV.new()
+	_scare_stream.format = AudioStreamWAV.FORMAT_16_BITS
+	_scare_stream.mix_rate = rate
+	_scare_stream.data = data
+
+
 ## Loud jumpscare stinger, synthesized once: a detuned dissonant brass-like
 ## stab with a noise burst and a sub thump, ringing out for ~1.6 s.
 func scare(volume_db: float = 4.0) -> void:
-	if _scare_stream == null:
-		var rate := 44100
-		var n := int(rate * 1.7)
-		var data := PackedByteArray()
-		data.resize(n * 2)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 447
-		var freqs := [92.5, 98.0, 138.6, 146.8, 207.7, 311.1, 440.0, 466.2]
-		var ph := []
-		ph.resize(freqs.size())
-		ph.fill(0.0)
-		var lp := 0.0
-		for i in n:
-			var t := float(i) / rate
-			var env := minf(t / 0.008, 1.0) * exp(-t * 2.2)
-			var v := 0.0
-			for k in freqs.size():
-				ph[k] = fposmod(ph[k] + freqs[k] * (1.0 + 0.004 * sin(t * 31.0 + k)) / rate, 1.0)
-				v += (2.0 * ph[k] - 1.0) * (0.16 if k < 4 else 0.1)   # saws
-			lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.35
-			v += lp * 1.4 * exp(-t * 9.0)                                # noise hit
-			v += sin(TAU * (55.0 - 25.0 * t) * t) * 0.9 * exp(-t * 5.0)  # sub thump
-			v = tanh(v * env * 1.6) * 0.95
-			data.encode_s16(i * 2, int(v * 32767.0))
-		_scare_stream = AudioStreamWAV.new()
-		_scare_stream.format = AudioStreamWAV.FORMAT_16_BITS
-		_scare_stream.mix_rate = rate
-		_scare_stream.data = data
+	_finish_scare_task()
 	var p := AudioStreamPlayer.new()
 	p.stream = _scare_stream
 	p.volume_db = volume_db
