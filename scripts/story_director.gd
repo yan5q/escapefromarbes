@@ -958,6 +958,10 @@ func _random_lock_floors() -> void:
 			if fi == 2 and (_door_serves_room(d, 2, "room_6b") or _door_serves_room(d, 2, "room_5")):
 				d.set_locked_state(false)
 				continue
+			# Mario's office: the music draws you there, the door must open.
+			if fi == MarioQuest.OFFICE_FLOOR and _door_serves_room(d, fi, MarioQuest.OFFICE_ROOM):
+				d.set_locked_state(false)
+				continue
 			if _rng.randf() < 0.55:
 				d.set_locked_state(true, "locked. whatever.")
 		# Hard guarantee: Petr + Patrik stay open after the random pass.
@@ -969,6 +973,10 @@ func _random_lock_floors() -> void:
 			for d2 in doors:
 				if _is_stair_door(d2, 2):
 					d2.set_locked_state(false)
+		if fi == MarioQuest.OFFICE_FLOOR:
+			var mario := _find_door_for_room(fi, MarioQuest.OFFICE_ROOM)
+			if mario:
+				mario.set_locked_state(false)
 
 
 ## Cellar: nobody has closed these properly in years. Some compartment doors
