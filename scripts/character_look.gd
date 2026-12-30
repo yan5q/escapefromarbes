@@ -2,18 +2,20 @@ extends RefCounted
 class_name CharacterLook
 
 ## PS1 / San Andreas-style "real people" NPCs.
-## Keeps the Quaternius body (skeleton + animations), recolours it per character,
-## hides its cartoon head and bolts on a low-poly head (~300 tris) textured with
-## a face baked from a photo (tools/make_head_textures.py), plus hair / cap.
+## Keeps the Quaternius skeleton + animations, but hides its meshes: the clothed
+## body is scripts/psx_body.gd (texture: tools/make_body_textures.py) and the
+## low-poly head (~300 tris) is textured with a face baked from a photo
+## (tools/make_head_textures.py), plus hair / cap.
 ##
 ## Head units ("D"): 1 D = eye line -> chin, eye centre at the origin, +Y up,
 ## +Z = face forward. The texture layout must match make_head_textures.py.
 
 const SHADER := "res://shaders/character_lowpoly.gdshader"
+const PSX_BODY := preload("res://scripts/psx_body.gd")
 const LOOK_DIR := "res://assets/characters/looks/"
 
-const SEG := 16 ## Segments around the head (22.5 deg each).
-const FRONT_MAX_DEG := 67.5 ## Quads fully inside this get the planar photo UVs.
+const SEG := 12 ## Segments around the head (30 deg each).
+const FRONT_MAX_DEG := 60.0 ## Quads fully inside this get the planar photo UVs.
 const FRONT_X := 1.3
 const FRONT_TOP := 1.0
 const FRONT_BOTTOM := -1.6
@@ -22,78 +24,54 @@ const CROWN_Y := 1.0
 
 ## Head profile rings: [y, half-width, front depth, back depth] in D.
 const PROFILE := [
-	[-1.9, 0.5, 0.5, 0.54], # tucked into the collar, hides the body's neck stub
-	[-1.55, 0.5, 0.5, 0.54],
-	[-1.05, 0.45, 0.45, 0.52],
-	[-0.96, 0.44, 0.76, 0.58],
-	[-0.55, 0.56, 0.86, 0.78],
-	[-0.22, 0.62, 0.90, 0.84],
-	[0.05, 0.64, 0.82, 0.88],
-	[0.38, 0.63, 0.84, 0.92],
-	[0.72, 0.55, 0.70, 0.86],
-	[0.93, 0.34, 0.42, 0.58],
+	[-1.75, 0.47, 0.42, 0.5], # tucked into the collar
+	[-1.3, 0.45, 0.4, 0.52],
+	[-1.0, 0.34, 0.66, 0.52], # chin
+	[-0.9, 0.44, 0.76, 0.6],
+	[-0.6, 0.59, 0.82, 0.76], # jaw corner
+	[-0.42, 0.65, 0.84, 0.84],
+	[0.0, 0.70, 0.79, 0.9],
+	[0.4, 0.70, 0.82, 0.92],
+	[0.74, 0.60, 0.69, 0.84],
+	[0.94, 0.36, 0.42, 0.56],
 ]
 const NOSE_RING := 5
-const NOSE_Z := 1.06
+const NOSE_Z := 1.08
 
 
 static func has_look(look_id: String) -> bool:
 	return _looks().has(look_id)
 
 
+## outfit: see psx_body.gd; the colours are in make_body_textures.py.
 static func _looks() -> Dictionary:
 	return {
+		# Open black windbreaker with a hood over a black tee, black trousers.
 		"petr": {
-			"skin": Color8(226, 172, 156),
-			"body": {
-				"LightBrown": Color8(24, 24, 27), # tee -> black
-				"LightBlue": Color8(44, 48, 60), # jeans
-				"White": Color8(214, 214, 208), # sneaker
-				"Red_Dark": Color8(30, 30, 34), # sneaker trim
-			},
+			"outfit": {"sleeve": 0.565, "leg": 0.075, "hem": 0.86, "width": 1.05, "baggy": 1.04, "collar": "hood", "watch": false},
 			"hair": "propeller_cap",
 			"hair_color": Color8(78, 56, 40),
 			"head_scale": 0.94,
 		},
+		# Navy waistcoat, white shirt with rolled-up sleeves, lanyard.
 		"patrik": {
-			"skin": Color8(168, 120, 104),
-			"body": {
-				"Suit": Color8(20, 20, 23), # black waistcoat + trousers
-				"White": Color8(226, 226, 222), # white shirt
-				"Tie": Color8(120, 122, 128), # grey tie
-				"Black": Color8(40, 30, 26), # shoes
-				"Sleeve": Color8(226, 226, 222), # jacket sleeves -> shirt sleeves
-			},
-			# Waistcoat: re-skin the jacket's arm triangles as shirt sleeves.
-			"sleeves_from": "Suit",
-			"hair": "curly",
-			"hair_color": Color8(92, 62, 36),
+			"outfit": {"sleeve": 0.37, "leg": 0.075, "hem": 0.89, "width": 0.98, "baggy": 1.0, "collar": "shirt", "watch": true},
+			"hair": "wavy",
+			"hair_color": Color8(116, 88, 56),
 			"head_scale": 0.8,
 		},
+		# "That's what she said" tee, black shorts, slides, silver watch.
 		"mario": {
-			"skin": Color8(196, 146, 122),
-			"body": {
-				"LightBrown": Color8(16, 16, 18), # black tee
-				"LightBlue": Color8(22, 22, 24), # black shorts
-				"Shin": Color8(196, 146, 122), # bare legs under the shorts
-				"White": Color8(200, 200, 196), # grey slides
-				"Red_Dark": Color8(176, 176, 172),
-			},
-			"shorts_from": "LightBlue",
+			"outfit": {"sleeve": 0.31, "leg": 0.53, "hem": 0.86, "width": 1.04, "baggy": 1.2, "collar": "", "watch": true},
 			"hair": "curly_top",
-			"hair_color": Color8(38, 20, 8),
+			"hair_color": Color8(66, 44, 30),
 			"head_scale": 0.86,
 		},
+		# Black three-piece suit, red tie.
 		"mr_t": {
-			"skin": Color8(213, 173, 150),
-			"body": {
-				"Suit": Color8(38, 38, 44), # charcoal suit
-				"White": Color8(222, 220, 214), # shirt
-				"Tie": Color8(120, 18, 26), # burgundy tie
-				"Black": Color8(18, 16, 16), # oxfords
-			},
+			"outfit": {"sleeve": 0.55, "leg": 0.075, "hem": 0.83, "width": 1.1, "baggy": 1.04, "collar": "shirt", "watch": false},
 			"hair": "slick",
-			"hair_color": Color8(34, 28, 26),
+			"hair_color": Color8(26, 21, 20),
 			"head_scale": 0.93,
 		},
 	}
@@ -119,216 +97,27 @@ static func apply(model_root: Node3D, look_id: String) -> Array[ShaderMaterial]:
 		if String(mi.name).ends_with("_Head"):
 			old_head = mi
 			mi.visible = false
-			continue
-		if cfg.has("sleeves_from"):
-			_split_sleeves(mi, str(cfg["sleeves_from"]))
-		if cfg.has("shorts_from"):
-			# Trousers cut at the knee: shin triangles become a bare-leg surface.
-			_split_sleeves(mi, str(cfg["shorts_from"]), ["LowerLeg", "Foot"], "Shin")
-		if skel != null:
-			_slim(mi, skel)
-		_recolor_body(mi, cfg, shader, out)
+		else:
+			mi.mesh = null   # not just hidden: the sit / sleep poses switch legs and feet back on
 	if skel != null and old_head != null:
-		_build_head(model_root, skel, old_head, look_id, cfg, shader, out)
+		var body := MeshInstance3D.new()
+		body.name = "LookBody"
+		# The better bodies come from a pack that must not be re-uploaded, so a fresh
+		# clone has none (tools/make_bodies.gd) and falls back to our own.
+		var kit := "_pack" if ResourceLoader.exists(LOOK_DIR + look_id + "_pack.res") else "_body"
+		body.mesh = load(LOOK_DIR + look_id + "_pack.res") if kit == "_pack" \
+			else PSX_BODY.build(old_head.skin, _xform_to(skel, model_root), cfg["outfit"])
+		body.skin = old_head.skin
+		var body_mat := _make_mat(shader, Color.WHITE, load(LOOK_DIR + look_id + kit + ".png"))
+		body_mat.set_shader_parameter("vertex_jitter", 0.6)   # PS1 wobble
+		body_mat.set_shader_parameter("roughness", 0.95)
+		body.material_override = body_mat
+		out.append(body_mat)
+		skel.add_child(body)
+		body.skeleton = NodePath("..")
+		_build_head(model_root, skel, old_head, look_id, cfg, shader, out, body.mesh.get_meta("neck", Vector3.ZERO))
 	model_root.set_meta("look_mats", out)
 	return out
-
-
-# --- Body ---------------------------------------------------------------------
-
-static func _recolor_body(mi: MeshInstance3D, cfg: Dictionary, shader: Shader,
-		out: Array[ShaderMaterial]) -> void:
-	if mi.mesh == null:
-		return
-	var body: Dictionary = cfg["body"]
-	for si in mi.mesh.get_surface_count():
-		var src := mi.mesh.surface_get_material(si)
-		var mname := src.resource_name if src else ""
-		var col: Color = Color8(60, 60, 64)
-		if mname.begins_with("Skin"):
-			col = cfg["skin"]
-			if mname == "Skin_Darker":
-				col = col.darkened(0.12)
-		elif body.has("%s:%s" % [String(mi.name).get_slice("_", 1), mname]):
-			col = body["%s:%s" % [String(mi.name).get_slice("_", 1), mname]]   # per-mesh, e.g. "Feet:Black"
-		elif body.has(mname):
-			col = body[mname]
-		var mat := _make_mat(shader, col)
-		mi.set_surface_override_material(si, mat)
-		out.append(mat)
-
-
-## Splits triangles of `mat_name` that are mostly weighted to arm bones into a
-## separate "Sleeve" surface (same vertex data, partitioned index buffer).
-static func _split_sleeves(mi: MeshInstance3D, mat_name: String,
-		hints: Array = ["Arm", "Wrist"], new_name: String = "Sleeve") -> void:
-	var mesh := mi.mesh as ArrayMesh
-	if mesh == null or mi.skin == null:
-		return
-	var target := -1
-	for si in mesh.get_surface_count():
-		var m := mesh.surface_get_material(si)
-		if m and m.resource_name == mat_name:
-			target = si
-	if target < 0:
-		return
-	var arrays := mesh.surface_get_arrays(target)
-	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	var vcount: int = (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-	if bones.is_empty() or indices.is_empty() or vcount == 0:
-		return
-	var per := bones.size() / vcount
-	var arm_bind := {}
-	for b in mi.skin.get_bind_count():
-		var bname := String(mi.skin.get_bind_name(b))
-		if bname == "":
-			var skel := mi.get_node_or_null(mi.skeleton) as Skeleton3D
-			if skel:
-				bname = skel.get_bone_name(mi.skin.get_bind_bone(b))
-		for h in hints:
-			if str(h) in bname:
-				arm_bind[b] = true
-	var arm_w := PackedFloat32Array()
-	arm_w.resize(vcount)
-	for v in vcount:
-		var w := 0.0
-		for j in per:
-			if arm_bind.has(bones[v * per + j]):
-				w += weights[v * per + j]
-		arm_w[v] = w
-	var body_idx := PackedInt32Array()
-	var sleeve_idx := PackedInt32Array()
-	for t in range(0, indices.size(), 3):
-		var a := indices[t]
-		var b := indices[t + 1]
-		var c := indices[t + 2]
-		var dst := sleeve_idx if (arm_w[a] + arm_w[b] + arm_w[c]) / 3.0 > 0.5 else body_idx
-		dst.append(a)
-		dst.append(b)
-		dst.append(c)
-	if sleeve_idx.is_empty():
-		return
-	var out := ArrayMesh.new()
-	for si in mesh.get_surface_count():
-		var arr := mesh.surface_get_arrays(si)
-		var fmt := mesh.surface_get_format(si)
-		var mat := mesh.surface_get_material(si)
-		if si == target:
-			arr[Mesh.ARRAY_INDEX] = body_idx
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
-		out.surface_set_material(out.get_surface_count() - 1, mat)
-		if si == target:
-			var sarr := arr.duplicate()
-			sarr[Mesh.ARRAY_INDEX] = sleeve_idx
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sarr, [], {}, fmt)
-			var sleeve := StandardMaterial3D.new()
-			sleeve.resource_name = new_name
-			out.surface_set_material(out.get_surface_count() - 1, sleeve)
-	mi.mesh = out
-
-
-## The stock Quaternius outfits are cut very boxy (chunky torso, pillar legs,
-## clown shoes) and read as clothes several sizes too big next to the slimmer
-## photo heads. Pull every vertex towards its bones' axes in bind pose, so the
-## skinning and animations stay intact.
-## Radial factor per bone ("point" = shrink towards the joint instead).
-const SLIM := {
-	"Hips": 0.84, "Abdomen": 0.82, "Torso": 0.82, "Chest": 0.84, "Shoulder": 0.86,
-	"UpperArm": 0.8, "LowerArm": 0.82, "UpperLeg": 0.8, "LowerLeg": 0.82,
-}
-const SLIM_POINT := {"Wrist": 0.88, "Index": 0.88, "Middle": 0.88, "Ring": 0.88, "Pinky": 0.88,
-	"Thumb": 0.88, "Foot": 0.8}
-
-
-static func _slim_rule(bone_name: String) -> Array:
-	var base := bone_name.get_slice(".", 0).rstrip("0123456789")
-	if SLIM.has(base):
-		return ["axis", float(SLIM[base])]
-	if SLIM_POINT.has(base):
-		return ["point", float(SLIM_POINT[base])]
-	return ["none", 1.0]
-
-
-static func _slim(mi: MeshInstance3D, skel: Skeleton3D) -> void:
-	var mesh := mi.mesh as ArrayMesh
-	if mesh == null or mi.skin == null:
-		return
-	# Bone axes in skeleton (= mesh) space, from rest pose.
-	var seg_a := {}
-	var seg_b := {}
-	for b in skel.get_bone_count():
-		var o := skel.get_bone_global_rest(b).origin
-		var end := o
-		var kids := skel.get_bone_children(b)
-		var best := -1
-		for k in kids:
-			var kn := skel.get_bone_name(k)
-			# Prefer the limb continuation (not the shoulder / finger branches).
-			if best < 0 or kn.begins_with("Lower") or kn.begins_with("Abdomen") or kn.begins_with("Torso") \
-					or kn.begins_with("Chest") or kn.begins_with("Neck") or kn.begins_with("Wrist"):
-				best = k
-		if best >= 0:
-			end = skel.get_bone_global_rest(best).origin
-		else:
-			var parent := skel.get_bone_parent(b)
-			var plen := 0.25
-			if parent >= 0:
-				plen = skel.get_bone_global_rest(parent).origin.distance_to(o)
-			end = o + skel.get_bone_global_rest(b).basis.y.normalized() * plen
-		seg_a[b] = o
-		seg_b[b] = end
-	var bind_bone := PackedInt32Array()
-	bind_bone.resize(mi.skin.get_bind_count())
-	for i in mi.skin.get_bind_count():
-		var bn := String(mi.skin.get_bind_name(i))
-		bind_bone[i] = skel.find_bone(bn) if bn != "" else mi.skin.get_bind_bone(i)
-	var out := ArrayMesh.new()
-	for si in mesh.get_surface_count():
-		var arr := mesh.surface_get_arrays(si)
-		var fmt := mesh.surface_get_format(si)
-		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
-		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
-		if not bones.is_empty() and verts.size() > 0:
-			var per := bones.size() / verts.size()
-			for v in verts.size():
-				var p := verts[v]
-				var acc := Vector3.ZERO
-				var wsum := 0.0
-				for j in per:
-					var w := weights[v * per + j]
-					if w <= 0.0:
-						continue
-					var bi := bones[v * per + j]
-					var bone := bind_bone[bi] if bi < bind_bone.size() else -1
-					var q := p
-					if bone >= 0:
-						var rule := _slim_rule(skel.get_bone_name(bone))
-						var a: Vector3 = seg_a[bone]
-						var bb: Vector3 = seg_b[bone]
-						if rule[0] == "axis":
-							var ab := bb - a
-							var t := 0.0
-							if ab.length_squared() > 1e-8:
-								t = clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
-							var c := a + ab * t
-							q = c + (p - c) * float(rule[1])
-						elif rule[0] == "point":
-							var f := float(rule[1])
-							q = a + (p - a) * f
-							if skel.get_bone_name(bone).begins_with("Foot"):
-								q.y = p.y  # keep soles on the ground
-					acc += q * w
-					wsum += w
-				if wsum > 0.0:
-					verts[v] = acc / wsum
-			arr[Mesh.ARRAY_VERTEX] = verts
-		var mat := mesh.surface_get_material(si)
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
-		out.surface_set_material(out.get_surface_count() - 1, mat)
-	mi.mesh = out
 
 
 static func _make_mat(shader: Shader, col: Color, tex: Texture2D = null,
@@ -347,7 +136,7 @@ static func _make_mat(shader: Shader, col: Color, tex: Texture2D = null,
 # --- Head placement -----------------------------------------------------------
 
 static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInstance3D,
-		look_id: String, cfg: Dictionary, shader: Shader, out: Array[ShaderMaterial]) -> void:
+		look_id: String, cfg: Dictionary, shader: Shader, out: Array[ShaderMaterial], neck: Vector3) -> void:
 	var bone := skel.find_bone("Head")
 	if bone < 0:
 		return
@@ -364,7 +153,15 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 	var d := height / (CROWN_Y - NECK_Y) * float(cfg.get("head_scale", 1.0))
 	var center := (lo + hi) * 0.5
 	var head_root := Transform3D(Basis.from_scale(Vector3.ONE * d),
-		Vector3(center.x, lo.y - NECK_Y * d, center.z))
+		Vector3(center.x, lo.y - (NECK_Y + 0.33) * d, center.z))
+	# Pack bodies end in a neck ring: stand the head's own ring on it.
+	var bind := skel.get_bone_global_rest(bone).affine_inverse()
+	var face_mesh: Mesh = _head_mesh() if neck == Vector3.ZERO else load(LOOK_DIR + "head_pack.res")
+	if neck != Vector3.ZERO:
+		head_root.origin = neck - (face_mesh.get_meta("neck") as Vector3) * d
+		for i in old_head.skin.get_bind_count():   # the rest pose is not the bind pose
+			if old_head.skin.get_bind_name(i) == &"Head":
+				bind = old_head.skin.get_bind_pose(i)
 
 	var attach := BoneAttachment3D.new()
 	attach.name = "LookHeadMount"
@@ -372,8 +169,7 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 	skel.add_child(attach)
 	var holder := Node3D.new()
 	holder.name = "LookHead"
-	holder.transform = skel.get_bone_global_rest(bone).affine_inverse() \
-		* skel_xf.affine_inverse() * head_root
+	holder.transform = bind * skel_xf.affine_inverse() * head_root
 	attach.add_child(holder)
 
 	var tex := load(LOOK_DIR + look_id + "_head.png") as Texture2D
@@ -389,9 +185,10 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 		blinker.set("open_tex", tex)
 		blinker.set("closed_tex", load(blink_path))
 		holder.add_child(blinker)
-	_add_mesh(holder, "LookFace", _head_mesh(), head_mat)
+	_add_mesh(holder, "LookFace", face_mesh, head_mat)
 
-	var hair_mat := _make_mat(shader, Color(1, 1, 1, 1), null, true)
+	var hair_mat := _make_mat(shader, Color(1, 1, 1, 1),
+		null if cfg["hair"] == "propeller_cap" else load(LOOK_DIR + "hair_strands.png"), true)
 	out.append(hair_mat)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(look_id)
@@ -404,9 +201,10 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 			prop.position = Vector3(0.0, CROWN_Y + 0.16, -0.04)
 			holder.add_child(prop)
 			_add_mesh(prop, "LookBlades", _propeller_mesh(), hair_mat)
-		"curly":
+		"wavy":
+			# Chin-length waves, parted in the middle, forehead showing (Patrik).
 			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
-				{"front": 0.36, "side": -0.3, "back": -0.95}, 0.2, 0.1, 0.18, 110, 0.24), hair_mat)
+				{"front": 0.62, "side": -0.4, "back": -1.0}, 0.2, 0.09, 0.14, 90, 0.26), hair_mat)
 		"curly_top":
 			# Short back and sides, a mop of curls on top (Mario).
 			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
@@ -427,8 +225,9 @@ static func _add_mesh(parent: Node3D, mesh_name: String, mesh: Mesh, mat: Materi
 # --- Head mesh ----------------------------------------------------------------
 
 static func _ring_point(ring: Array, theta: float) -> Vector3:
-	var s := sin(theta)
-	var c := cos(theta)
+	# Slightly squared off: PS1 heads are blocks, not balls.
+	var s := signf(sin(theta)) * pow(absf(sin(theta)), 0.85)
+	var c := signf(cos(theta)) * pow(absf(cos(theta)), 0.85)
 	var depth: float = ring[2] if c > 0.0 else ring[3]
 	return Vector3(float(ring[1]) * s, float(ring[0]), depth * c)
 
@@ -531,7 +330,7 @@ static func _head_mesh() -> ArrayMesh:
 				n = (nrm[v[0]][v[1]] as Vector3).normalized()
 				deg = degs[di]
 				di += 1
-			var vv := (FRONT_TOP - p.y) / (FRONT_TOP - FRONT_BOTTOM)
+			var vv := minf((FRONT_TOP - p.y) / (FRONT_TOP - FRONT_BOTTOM), 0.995)
 			var uv: Vector2
 			if front:
 				uv = Vector2((p.x + FRONT_X) / (2.0 * FRONT_X) * 0.5, vv)
@@ -540,7 +339,28 @@ static func _head_mesh() -> ArrayMesh:
 			st.set_normal(n)
 			st.set_uv(uv)
 			st.add_vertex(p)
+	for side in [1.0, -1.0]:
+		_ear(st, side)
 	return st.commit()
+
+
+## A wedge standing off the head, textured with the ear painted on the side.
+static func _ear(st: SurfaceTool, side: float) -> void:
+	var p := [Vector3(0.68, 0.1, 0.06), Vector3(0.65, -0.36, 0.06), Vector3(0.76, -0.3, -0.1),
+		Vector3(0.83, 0.12, -0.12), Vector3(0.66, 0.08, -0.2), Vector3(0.62, -0.32, -0.16)]
+	for f in [[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4], [0, 3, 4], [1, 5, 2]]:
+		var q := []
+		for i in f:
+			q.append((p[i] as Vector3) * Vector3(side, 1, 1))
+		var n: Vector3 = (q[2] - q[0]).cross(q[1] - q[0]).normalized()
+		if n.dot(q[0] - Vector3(0.6 * side, -0.1, -0.06)) < 0.0:
+			q.reverse()
+			n = -n
+		for v in q:
+			var deg: float = side * (89.0 + (v.z + 0.03) * 60.0)
+			st.set_normal(n)
+			st.set_uv(Vector2(0.75 + deg / 720.0, (FRONT_TOP - v.y) / (FRONT_TOP - FRONT_BOTTOM)))
+			st.add_vertex(v)
 
 
 static func _seg_deg(k: int) -> float:
@@ -562,7 +382,7 @@ static func _hair_mesh(base: Color, rng: RandomNumberGenerator, hairline: Dictio
 		var a := absf(_seg_deg(k))
 		var low: float
 		if a <= 90.0:
-			low = lerpf(float(hairline["front"]), float(hairline["side"]), a / 90.0)
+			low = lerpf(float(hairline["front"]), float(hairline["side"]), smoothstep(35.0, 85.0, a))
 		else:
 			low = lerpf(float(hairline["side"]), float(hairline["back"]), smoothstep(90.0, 150.0, a))
 		low += rng.randf_range(-0.06, 0.06)
@@ -632,18 +452,20 @@ static func _hair_mesh(base: Color, rng: RandomNumberGenerator, hairline: Dictio
 
 
 static func _hair_shade(base: Color, rng: RandomNumberGenerator) -> Color:
-	return base.lightened(rng.randf_range(0.0, 0.28)).darkened(rng.randf_range(0.0, 0.3)).srgb_to_linear()
+	return (base * rng.randf_range(0.75, 1.3)).srgb_to_linear()
 
 
 ## Triangle facing outward for the winding used by the head (a, below, below-next).
 static func _tri(st: SurfaceTool, a: Vector3, ca: Color, b: Vector3, cb: Color,
 		c: Vector3, cc: Color) -> void:
-	st.set_color(ca)
-	st.add_vertex(a)
-	st.set_color(cb)
-	st.add_vertex(b)
-	st.set_color(cc)
-	st.add_vertex(c)
+	# Strand texture wrapped around the head; unwrapped per triangle at the nape.
+	var u0 := atan2(a.x, a.z)
+	for v in [[a, ca], [b, cb], [c, cc]]:
+		var p: Vector3 = v[0]
+		var u := u0 + angle_difference(u0, atan2(p.x, p.z))
+		st.set_uv(Vector2(u / TAU * 6.0, -p.y))
+		st.set_color(v[1])
+		st.add_vertex(p)
 
 
 # --- Propeller cap (Petr) -----------------------------------------------------
@@ -672,12 +494,16 @@ static func _cap_mesh() -> ArrayMesh:
 			col_pts.append(sp + outward * float(grow[j]) + Vector3(0, 0.05 * j, 0))
 		grid.append(col_pts)
 	var top := Vector3(0.0, CROWN_Y + 0.14, -0.04)
+	var strap := Color8(34, 62, 150).srgb_to_linear()
+	var buckle := _surface_point(0.42, PI) + Vector3(0, 0, -0.1)
+	_box(st, buckle, Vector3(0.2, 0.26, 0.06), Color8(20, 24, 40))
 	for k in SEG:
 		var k2 := (k + 1) % SEG
-		var c := _cap_panel_color(_seg_deg(k) + 11.25).srgb_to_linear()
+		var c := _cap_panel_color(wrapf(_seg_deg(k) + 180.0 / SEG + 180.0, -180.0, 180.0)).srgb_to_linear()
 		for j in ys.size() - 1:
-			_tri(st, grid[k][j], c, grid[k][j + 1], c, grid[k2][j + 1], c)
-			_tri(st, grid[k][j], c, grid[k2][j + 1], c, grid[k2][j], c)
+			var cj := strap if j == 0 and absf(wrapf(_seg_deg(k) + 180.0 / SEG + 180.0, -180.0, 180.0)) < 35.0 else c
+			_tri(st, grid[k][j], cj, grid[k][j + 1], cj, grid[k2][j + 1], cj)
+			_tri(st, grid[k][j], cj, grid[k2][j + 1], cj, grid[k2][j], cj)
 		_tri(st, grid[k][ys.size() - 1], c, top, c, grid[k2][ys.size() - 1], c)
 	# Brim: forward arc at the cap's lower edge, both faces (green underside).
 	var arc := 5
@@ -689,12 +515,11 @@ static func _cap_mesh() -> ArrayMesh:
 		var sp := _surface_point(0.3, th)
 		var outward := Vector3(sp.x, 0.0, sp.z).normalized()
 		var p_in := sp + outward * 0.07
-		var reach := 1.0 * cos(th * 0.9)
+		var reach := 1.0 * cos(deg_to_rad(deg) * 0.9)
 		inner.append(p_in)
 		outer.append(p_in + Vector3(outward.x * reach * 0.45, -0.14, outward.z * reach))
 	for i in arc:
-		var deg := lerpf(-70.0, 70.0, (float(i) + 0.5) / float(arc))
-		var top_c := _cap_panel_color(deg).srgb_to_linear()
+		var top_c := _cap_panel_color(180.0).srgb_to_linear()
 		var under := Color8(24, 104, 50).srgb_to_linear()
 		_tri(st, inner[i], top_c, outer[i], top_c, outer[i + 1], top_c)
 		_tri(st, inner[i], top_c, outer[i + 1], top_c, inner[i + 1], top_c)

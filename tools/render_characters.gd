@@ -39,7 +39,7 @@ func _initialize() -> void:
 		npc.setup(c[0], c[1], c[2], c[0])
 		npc.rotation_degrees.y = yaw
 		if args.size() > 3 and args[3] == "poses":
-			npc.set_idle_mode(["sit", "sleep", "stalk"][i])
+			npc.set_idle_mode(["sit", "sleep", "stalk", "sit"][i])
 		if args.size() > 3 and args[3] == "acts":
 			# walk / wave / talk gesture side by side.
 			match i:

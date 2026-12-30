@@ -68,7 +68,7 @@ func _run() -> void:
 	var story := _story()
 	var mq = story._mario
 	_check(mq != null and mq.npc != null, "mario spawned")
-	_check(mq.npc.global_position.y > 9.0 and mq.npc.global_position.y < 10.0 and mq.npc.global_position.z > 36.9,
+	_check(mq.npc.global_position.y > 9.0 and mq.npc.global_position.y < 10.0 and mq.npc.global_position.z > 35.6,
 		"mario in room_9, 2nd floor " + str(mq.npc.global_position))
 	_check(mq._deck != Vector3.ZERO, "deck found " + str(mq._deck))
 

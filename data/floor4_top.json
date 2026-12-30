@@ -23,48 +23,48 @@
       "x": 0.0,
       "z": 32.63,
       "width": 26.0,
-      "depth": 4.29
+      "depth": 3.0
     },
     {
       "id": "room_9",
       "material_id": "generic_room",
       "x": 0.0,
-      "z": 36.92,
+      "z": 35.63,
       "width": 5.46,
-      "depth": 9.88
+      "depth": 11.17
     },
     {
       "id": "room_8",
       "material_id": "generic_room",
       "x": 5.46,
-      "z": 36.92,
+      "z": 35.63,
       "width": 4.14,
-      "depth": 9.88
+      "depth": 11.17
     },
     {
       "id": "attic",
       "material_id": "attic",
       "x": 9.6,
-      "z": 36.92,
+      "z": 35.63,
       "width": 8.0,
-      "depth": 9.88,
+      "depth": 11.17,
       "note": "Půda under the pavilion roof — interior is the roof's shape in timber"
     },
     {
       "id": "room_6",
       "material_id": "generic_room",
       "x": 17.6,
-      "z": 36.92,
+      "z": 35.63,
       "width": 3.2,
-      "depth": 9.88
+      "depth": 11.17
     },
     {
       "id": "room_6b",
       "material_id": "generic_room",
       "x": 20.8,
-      "z": 36.92,
+      "z": 35.63,
       "width": 5.2,
-      "depth": 9.88
+      "depth": 11.17
     }
   ],
   "doors": [

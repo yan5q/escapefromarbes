@@ -12,7 +12,7 @@
       "id": "room_5",
       "x": 16.12,
       "z": 0.0,
-      "width": 9.88,
+      "width": 7.54,
       "depth": 7.54,
       "material_id": "generic_room",
       "note": "Above ground filamentor / north-east wing"
@@ -97,10 +97,19 @@
       "id": "west_corridor",
       "x": 20.8,
       "z": 7.54,
-      "width": 5.2,
+      "width": 2.86,
       "depth": 13.0,
       "material_id": "corridor",
-      "note": "Wide hall (plan): full width to building east beside rooms 2–4 / under room 5. Ends at wc2 north."
+      "note": "Hall beside the courtyard rooms, same width as its continuation south."
+    },
+    {
+      "id": "sealed_east",
+      "x": 23.66,
+      "z": 0.0,
+      "width": 2.34,
+      "depth": 20.54,
+      "material_id": "storage",
+      "note": "Sealed void along the building's east wall: keeps room_5 and the hall narrow."
     },
     {
       "id": "west_corridor_south",
@@ -149,51 +158,51 @@
       "x": 0.0,
       "z": 32.63,
       "width": 26.0,
-      "depth": 4.29,
+      "depth": 3.0,
       "material_id": "corridor"
     },
     {
       "id": "room_9",
       "x": 0.0,
-      "z": 36.92,
+      "z": 35.63,
       "width": 5.46,
-      "depth": 9.88,
+      "depth": 11.17,
       "material_id": "generic_room",
       "note": "Stacked on ground res3"
     },
     {
       "id": "room_8",
       "x": 5.46,
-      "z": 36.92,
+      "z": 35.63,
       "width": 5.59,
-      "depth": 9.88,
+      "depth": 11.17,
       "material_id": "generic_room",
       "note": "Stacked on ground res2"
     },
     {
       "id": "room_7",
       "x": 11.05,
-      "z": 36.92,
+      "z": 35.63,
       "width": 5.07,
-      "depth": 9.88,
+      "depth": 11.17,
       "material_id": "generic_room",
       "note": "Stacked on entrance — south window centered over street door"
     },
     {
       "id": "room_6",
       "x": 16.12,
-      "z": 36.92,
+      "z": 35.63,
       "width": 4.68,
-      "depth": 9.88,
+      "depth": 11.17,
       "material_id": "generic_room",
       "note": "Stacked on ground room_2"
     },
     {
       "id": "room_6b",
       "x": 20.8,
-      "z": 36.92,
+      "z": 35.63,
       "width": 5.2,
-      "depth": 9.88,
+      "depth": 11.17,
       "material_id": "generic_room",
       "note": "Stacked on ground room_3"
     }

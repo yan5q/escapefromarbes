@@ -7,6 +7,9 @@ const VIEWS := {
 	# name: [player feet pos, look-at point]
 	"entrance": [Vector3(13.6, -1.6, 45.5), Vector3(13.6, 0.5, 36.0)],
 	"corridor": [Vector3(1.2, 9.6, 34.8), Vector3(26.0, 10.6, 34.8)],
+	"hall_end": [Vector3(19.5, 9.6, 34.6), Vector3(26.0, 10.9, 34.7)],
+	"hall_door": [Vector3(9.5, 9.6, 34.0), Vector3(6.5, 10.6, 37.0)],
+	"hall_w": [Vector3(4.0, 14.4, 34.8), Vector3(26.0, 15.4, 34.8)],
 	"petr": [Vector3(21.6, 9.6, 46.2), Vector3(24.5, 10.3, 39.0)],
 	"patrik": [Vector3(17.0, 9.6, 6.8), Vector3(22.0, 9.8, 2.5)],
 	"office": [Vector3(18.4, 14.4, 32.0), Vector3(18.4, 15.6, 24.5)],
@@ -14,7 +17,7 @@ const VIEWS := {
 	"street": [Vector3(2.0, -1.6, 53.0), Vector3(16.0, 2.0, 44.0)],
 	"stairs": [Vector3(13.0, 9.6, 34.5), Vector3(13.6, 11.0, 26.0)],
 	"petr_close": [Vector3(23.2, 9.6, 43.2), Vector3(25.2, 10.1, 41.2)],
-	"patrik_close": [Vector3(22.0, 9.6, 6.6), Vector3(21.0, 9.6, 3.5)],
+	"patrik_close": [Vector3(20.6, 9.6, 6.4), Vector3(19.5, 9.6, 4.0)],
 	"yard_w": [Vector3(12.0, 0.7, 21.0), Vector3(-20.0, 3.0, 10.0)],
 	"yard_nw": [Vector3(5.0, 0.7, 12.0), Vector3(-15.0, 3.0, -12.0)],
 	"end0": [Vector3(17.5, 1.6, 35.0), Vector3(24.5, 1.4, 29.5)],

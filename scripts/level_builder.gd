@@ -183,9 +183,9 @@ const UV_SCALES: Dictionary = {
 	"cellar_ceiling": Vector2(1.0, 1.0),
 }
 
-@export var corridor_border_width: float = 0.34
+@export var corridor_border_width: float = 0.42
 @export var corridor_band_spacing: float = 3.6
-@export var corridor_band_width: float = 0.38
+@export var corridor_band_width: float = 0.24
 ## Shallow barrel-vault rise for the main hallway ceiling (meters).
 @export var corridor_vault_rise: float = 0.62
 
@@ -201,7 +201,7 @@ var _room_light_layer: int = LAYER_WORLD
 var _cur_floor: int = 0          # storey being built (4 = mansard: copper outer walls)
 var _street_windows: Array = []   # rects of the windows on the square, for StreetFacade
 const ATTIC_FLOOR := 4
-const ATTIC_RECT := Rect2(9.6, 36.92, 8.0, 9.88)   # půda under the pavilion roof
+const ATTIC_RECT := Rect2(9.6, 35.63, 8.0, 11.17)   # půda under the pavilion roof
 const PAVILION_TOP := 4.2      # side of the flat top (viewing deck) of the pavilion roof
 const DECK_GATE_Z := -1.2      # gates in the deck's west/east railing (offset from centre)
 const PAVILION_RISE := 6.0     # pavilion roof height above the mansard storey
@@ -1734,6 +1734,16 @@ func _build_corridor_lanterns(parent: Node3D, room: Dictionary, openings: Dictio
 		lights.append(built["light"])
 		glows.append(built["glow"])
 		shells.append(built["shell"])
+	# Light coming back off the end walls: without it every door reveal that faces
+	# away from the lanterns is a black slot. Same switch as the lanterns. It sits
+	# behind the wall (no shadows here), so the wall itself gets no hot spot.
+	for past in [-2.5, (w if along_x else d) + 2.5]:
+		var at := Vector3(x + past, floor_y + 1.9, z + d * 0.5) if along_x \
+			else Vector3(x + w * 0.5, floor_y + 1.9, z + past)
+		var bounce := _make_warm_omni(at, 12.0, 0.9)
+		bounce.light_specular = 0.0
+		root.add_child(bounce)
+		lights.append(bounce)
 
 	var stair_door := _corridor_stair_door_opening(room_id, openings)
 	if stair_door.is_empty():
@@ -3697,6 +3707,23 @@ func _build_corridor_room_door(parent: Node3D, side: String, horizontal: bool, a
 	var frame_inset: float = -apt_sign * (wall_thickness * 0.5 + frame_d * 0.35)
 	var jamb_inset: float = apt_sign * 0.02
 
+	# Moulding: a raised band round the outside of the architrave, on plinth blocks.
+	var band_at: float = (fixed_z if horizontal else fixed_x) + frame_inset - apt_sign * 0.025
+	for m in [
+		[a - frame_w + 0.025, door_h * 0.5, 0.05, door_h + frame_w * 2.0, 0.0],
+		[b + frame_w - 0.025, door_h * 0.5, 0.05, door_h + frame_w * 2.0, 0.0],
+		[mid, door_h + frame_w - 0.025, width + frame_w * 2.0, 0.05, 0.0],
+		[mid, door_h + frame_w + 0.02, width + frame_w * 2.0 + 0.1, 0.05, 0.04],
+		[a - frame_w * 0.5, 0.13, frame_w + 0.03, 0.26, 0.012],
+		[b + frame_w * 0.5, 0.13, frame_w + 0.03, 0.26, 0.012],
+	]:
+		var across: float = band_at - apt_sign * float(m[4]) * 0.5
+		var deep: float = frame_d + float(m[4])
+		_add_box(parent,
+			Vector3(m[0], floor_y + m[1], across) if horizontal else Vector3(across, floor_y + m[1], m[0]),
+			Vector3(m[2], m[3], deep) if horizontal else Vector3(deep, m[3], m[2]),
+			mat_frame, false, "corridor_door")
+
 	if horizontal:
 		var z_leaf: float = fixed_z + leaf_inset
 		var z_frame: float = fixed_z + frame_inset
@@ -3726,7 +3753,7 @@ func _build_corridor_room_door(parent: Node3D, side: String, horizontal: bool, a
 		# Wood threshold
 		_add_box(parent,
 			Vector3(mid, floor_y + 0.03, fixed_z + apt_sign * 0.02),
-			Vector3(width * 0.98, 0.06, 0.14), mat_threshold, false, "door_wood")
+			Vector3(width * 0.98, 0.06, wall_thickness + 0.2), mat_threshold, false, "door_wood")
 
 		var left_hinge := Node3D.new()
 		left_hinge.name = "LeftHinge"
@@ -3771,7 +3798,7 @@ func _build_corridor_room_door(parent: Node3D, side: String, horizontal: bool, a
 			Vector3(jamb_depth_v, 0.06, width), mat_frame, false, "corridor_door")
 		_add_box(parent,
 			Vector3(fixed_x + apt_sign * 0.02, floor_y + 0.03, mid),
-			Vector3(0.14, 0.06, width * 0.98), mat_threshold, false, "door_wood")
+			Vector3(wall_thickness + 0.2, 0.06, width * 0.98), mat_threshold, false, "door_wood")
 
 		var left_hinge_v := Node3D.new()
 		left_hinge_v.name = "LeftHinge"
@@ -5042,7 +5069,7 @@ func _build_gutters_and_drains(parent: Node3D, y_eave: float) -> void:
 	_add_gutter_run(parent, true, 16.12, x1, z0 - out, y_gutter, metal)         # north (NE wing)
 	_add_gutter_run(parent, false, z0, z1, x1 + out, y_gutter, metal)           # east
 	_add_gutter_run(parent, false, 18.59, 32.63, x0 - out, y_gutter, metal)     # west service
-	_add_gutter_run(parent, false, 36.92, z1, x0 - out, y_gutter, metal)        # west street rooms
+	_add_gutter_run(parent, false, 35.63, z1, x0 - out, y_gutter, metal)        # west street rooms
 
 	# Courtyard light-well — only along real wall segments (gaps between wings stay clear).
 	# North rim: open from x=6.37–16.12 (no upper floor there); walls start at room_2.

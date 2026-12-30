@@ -2386,7 +2386,7 @@ func _room_center(floor_i: int, room_id: String) -> Vector3:
 		"room_1":
 			return Vector3(18.46, floor_i * FLOOR_H, 28.27)
 		"room_5":
-			return Vector3(21.06, floor_i * FLOOR_H, 3.77)
+			return Vector3(19.89, floor_i * FLOOR_H, 3.77)
 		"room_6b":
 			return Vector3(23.4, floor_i * FLOOR_H, 41.86)
 		"thinkhome":
@@ -3259,7 +3259,7 @@ func _setup_startup() -> void:
 	var pad := Node3D.new()
 	pad.name = "StartupKeypad"
 	_level.add_child(pad)
-	pad.global_position = Vector3(dp.x + 1.6, FLOOR_H + 1.35, 36.92 - 0.13)
+	pad.global_position = Vector3(dp.x + 1.6, FLOOR_H + 1.35, 35.63 - 0.13)
 	pad.rotation.y = PI
 	_box_mesh(pad, Vector3(0.12, 0.16, 0.03), Vector3.ZERO, _clock_mat("pad", Color(0.1, 0.1, 0.11), 0.4, 0.5))
 	var lm := StandardMaterial3D.new()
