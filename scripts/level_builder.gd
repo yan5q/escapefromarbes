@@ -698,6 +698,7 @@ func _opening_clear_rects(room: Dictionary, openings: Dictionary,
 	return rects
 
 
+## `clears`: doors, and whatever has been placed so far (each _place adds its own).
 func _furn_hits_clear(cx: float, cz: float, half_x: float, half_z: float, clears: Array) -> bool:
 	var item := Rect2(cx - half_x, cz - half_z, half_x * 2.0, half_z * 2.0)
 	for c in clears:
@@ -809,7 +810,7 @@ func _build_room_furniture(parent: Node3D, room: Dictionary, openings: Dictionar
 
 	# Storage cabinets — corners / solid walls only; skip door & window bays.
 	var n_cabs := 1 + (h % 2)
-	_place_cabinets(furn, x, z, w, d, floor_y, n_cabs, cab_mat_id, h, cab_clears,
+	_place_cabinets(furn, x, z, w, d, floor_y, n_cabs, cab_mat_id, h, cab_clears + door_clears,
 		door_side, window_side)
 
 
@@ -1137,6 +1138,7 @@ func _place_couch_at_window(parent: Node3D, x: float, z: float, w: float, d: flo
 			half_z = along * 0.5
 	if _furn_hits_clear(cx, cz, half_x, half_z, clears):
 		return
+	clears.append(Rect2(cx - half_x, cz - half_z, half_x * 2.0, half_z * 2.0))
 	_add_couch(parent, Vector3(cx, floor_y, cz), along, depth, yaw, mat_id, convertible)
 
 
@@ -1176,6 +1178,7 @@ func _place_couch_on_side_near_door(parent: Node3D, x: float, z: float, w: float
 		cz = z + d * 0.5
 		if _furn_hits_clear(cx, cz, depth * 0.5, along * 0.5, clears):
 			return
+	clears.append(Rect2(cx - depth * 0.5, cz - along * 0.5, depth, along))
 	_add_couch(parent, Vector3(cx, floor_y, cz), along, depth, yaw, mat_id, convertible)
 
 
@@ -1297,6 +1300,7 @@ func _try_add_desk(parent: Node3D, cx: float, floor_y: float, cz: float,
 		half_z = desk_x * 0.5
 	if _furn_hits_clear(cx, cz, half_x, half_z, clears):
 		return false
+	clears.append(Rect2(cx - half_x, cz - half_z, half_x * 2.0, half_z * 2.0))
 	_add_desk(parent, Vector3(cx, floor_y, cz), desk_x, desk_z, yaw, desk_mat_id)
 	return true
 
@@ -1381,6 +1385,7 @@ func _try_place_cabinet(parent: Node3D, x: float, z: float, w: float, d: float,
 		return false
 	if _furn_hits_clear(cx, cz, half_x, half_z, clears):
 		return false
+	clears.append(Rect2(cx - half_x, cz - half_z, half_x * 2.0, half_z * 2.0))
 	_add_cabinet(parent, Vector3(cx, floor_y, cz), along_w, depth, height, yaw, mat_id)
 	return true
 

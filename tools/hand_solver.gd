@@ -101,7 +101,25 @@ static func solve(t: SceneTree, keys := false, last := true) -> void:
 				await _to(t, g, g.key_pos(g.KEYS.find(ch)))
 				await _button(t, true)
 				await _button(t, false)
-		"drawer":
+		"pick":
+			await _to(t, g, Vector2(-g._sweet, 0))      # the wrong spot sticks
+			await _button(t, true)
+			await t.create_timer(1.2).timeout
+			if not g.live:
+				print("FAIL  the lock turned in the wrong spot")
+			await _button(t, false)
+			await _to(t, g, Vector2(g._sweet, 0))
+			if last:
+				await _button(t, true)
+				await t.create_timer(1.3).timeout
+				await _button(t, false)
+		"burn":
+			for w: Vector2 in g.WIRES if last else g.WIRES.slice(0, 2):
+				await _to(t, g, w)
+				await _button(t, true)
+				await t.create_timer(1.0).timeout
+				await _button(t, false)
+		"drawer", "trash":
 			await _to(t, g, Vector2.ZERO)
 			var pieces: Array = g.junk()
 			pieces.reverse()

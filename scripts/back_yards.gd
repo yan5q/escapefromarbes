@@ -139,8 +139,10 @@ static func _shed(p: ArbesStreets.Paint, y: float) -> void:
 
 
 static func _gardens(p: ArbesStreets.Paint, low: float, high: float, sprites: Array, cut: ArbesStreets.Cutout) -> void:
-	# Trodden snow and rubble dust on the low ground round the school's court.
-	ArbesPark._flat(p, Color(0.4, 0.4, 0.42), [Vector2(-33.0, 12.0), Vector2(-30.0, 27.0), Vector2(6.4, 27.0), Vector2(STRIP_X, 18.6), Vector2(STRIP_X, STRIP_Z), Vector2(32.0, STRIP_Z), Vector2(32.0, -46.0), Vector2(-16.0, -46.0)], low + 0.002)
+	# Trodden snow and rubble dust on the low ground round the school's court,
+	# up to the house: its cellar lies lower than this.
+	ArbesPark._flat(p, Color(0.4, 0.4, 0.42), [Vector2(-33.0, 12.0), Vector2(-30.0, 27.0), Vector2(0.0, 27.0), Vector2(0.0, 18.59), Vector2(STRIP_X, 18.59), Vector2(STRIP_X, STRIP_Z), Vector2(-16.0, -46.0)], low + 0.002)
+	ArbesPark._flat(p, Color(0.4, 0.4, 0.42), [Vector2(STRIP_X, STRIP_Z), Vector2(32.0, STRIP_Z), Vector2(32.0, -46.0), Vector2(-16.0, -46.0)], low + 0.002)
 	# The neat strip beside the annex, up on the yard's level.
 	ArbesPark._flat(p, ArbesPark.GRASS, [Vector2(STRIP_X, STRIP_Z), Vector2(9.2, STRIP_Z), Vector2(9.2, 17.0), Vector2(6.3, 18.5), Vector2(STRIP_X, 18.5)], high + 0.02)
 	ArbesPark._flat(p, Color(0.45, 0.44, 0.42), [Vector2(STRIP_X, 14.4), Vector2(9.2, 14.4), Vector2(9.2, 17.0), Vector2(6.3, 18.5), Vector2(STRIP_X, 18.5)], high + 0.03)

@@ -780,7 +780,7 @@ static func trim(ctx: Dictionary, room: Node3D) -> void:
 	if mat_id == "generic_room" or mat_id == "corridor":
 		var n := rng.randi_range(1, 3) if mat_id == "generic_room" else rng.randi_range(0, 2)
 		var st := {"ctx": ctx, "rng": rng, "rect": rect, "fy": fy,
-			"blocks": FloorClutter._footprints(room, fy),
+			"blocks": FloorClutter._footprints(room, fy), "tall": FloorClutter._footprints(room, fy, 1.1),
 			"doors": _door_rects(rect, openings, 0.9), "windows": _window_rects(rect, openings)}
 		for i in n:
 			_picture(st, mat_id == "corridor")
@@ -868,8 +868,8 @@ static func _picture(st: Dictionary, small: bool) -> void:
 			if (r as Rect2).intersects(probe):
 				bad = true
 		# Tall furniture in front? (low pieces like couches are fine)
-		for b in st["blocks"]:
-			if (b as Rect2).intersects(probe) and rng.randf() < 0.7:
+		for b in st["tall"]:
+			if (b as Rect2).intersects(probe):
 				bad = true
 		if bad:
 			continue

@@ -169,7 +169,7 @@ const CHAPTER_TITLES := {1: "The night shift", 2: "Again"}
 ## Chapter 2's quests. All five are required; characters hand them out.
 const SIDE_QUESTS := [
 	["internet", "Petr's internet", "Petr",
-		"find the network box in the basement (red light) and plug the cable back in. stairs down: ground floor, under the first flight, by the courtyard door."],
+		"his switch in the basement is dead. sspš's it department has spare ones. out the main door, right, round the corner, down preslova."],
 	["vacuum", "The vacuum", "Petr",
 		"find the building's yellow vacuum and bring it to petr (2nd floor, sablík do senátu)."],
 	["startup", "Energy drinks", "Patrik",
@@ -522,6 +522,11 @@ func on_door_interact(door: Door, _player: Node) -> bool:
 
 	if door.story_id == "startup":
 		return _handle_startup_door(door)
+	if door.story_id == "school_it" and not door.is_open():
+		_burst_into_it()
+		return false
+	if door.story_id == "school_back" or door.story_id == "school_front":
+		return _handle_school_door(door)
 
 	# Main entrance: needs keys at the end.
 	if door == _main_door or door.story_id == "main_entrance":
@@ -636,6 +641,10 @@ func on_npc_interact(npc_id: String, npc: Node, _player: Node) -> void:
 		"mario":
 			if _mario:
 				_mario.call("interact")
+		"martin":
+			_talk_to_martin()
+		"it_admin", "it_junior":
+			_talk_to_it()
 		"mr_t":
 			_start_confrontation(true)
 
@@ -761,6 +770,11 @@ func _handle_main_door(door: Door) -> bool:
 		_clear_brief()
 		_begin_escape_whiteout(door)
 		return true
+	if _school_errand():
+		if door.locked:
+			_toast("...it opens. now it opens.")
+			door.set_locked_state(false)
+		return false
 	if chapter >= 2:
 		door.set_locked_state(true, "it doesn't budge. not locked. just... doesn't.")
 		_toast("it doesn't budge. not locked. just... doesn't.")
@@ -2722,13 +2736,20 @@ func _sync_guidance(delta: float) -> void:
 	var keys := _level.get_node_or_null("OfficeKeys") as Node3D
 	var net := _level.get_node_or_null("NetBox") as StoryProp
 	var pad := _level.get_node_or_null("StartupKeypad") as Node3D
-	var plug: bool = st.call("internet") == "active" and not bool(_side.get("net_fixed", false))
+	var plug: bool = _school_errand() and not bool(_side.get("net_fixed", false))
 	var can: bool = st.call("startup") == "active" and not bool(_side.get("energy_taken", false))
 	var inside: bool = bool(_side.get("startup_open", false))
 	var drawer: bool = chapter == 1 and _patrik_told and phase == Phase.THINKHOME_DONE
 	var opened: bool = _drawer != null and _drawer.has_meta("open")
 	QuestHighlight.apply(keys, phase == Phase.KEYS_INSIDE)
-	QuestHighlight.apply(net, plug, 0.45)
+	QuestHighlight.apply(net, plug and _has_switch(), 0.45)
+	var burnt: bool = bool(_side.get("servers_burnt", false))
+	var burn: bool = plug and bool(_side.get("it_asked", false)) and not burnt
+	var grab: bool = plug and burnt and not _has_switch()
+	QuestHighlight.apply(_wires, burn, 0.4)
+	QuestHighlight.apply(_it_switch, grab, 0.25)
+	_wires.hint = "set it on fire" if burn else ""
+	_it_switch.hint = "take the switch" if grab else ""
 	QuestHighlight.apply(pad, can and not inside)
 	QuestHighlight.apply(_can_box, can and inside, 0.5)
 	if is_instance_valid(_vac_pickup):
@@ -2736,8 +2757,14 @@ func _sync_guidance(delta: float) -> void:
 	QuestHighlight.apply(_drawer, drawer and not opened, 0.8)
 	if _tray:
 		QuestHighlight.apply(_tray.get_node_or_null("Screwdriver") as Node3D, drawer)
+	for d in _school_doors:
+		_school_doors[d].hint = _school_door_hint(d) if _school_errand() else ""
+	for bin: StoryProp in get_tree().get_nodes_in_group("school_bins"):
+		var dig := plug and not bin.has_meta("dug") and not _has_clip() and not bool(_side.get("school_open", false))
+		QuestHighlight.apply(bin, dig and bool(_side.get("school_tried", false)), 1.35)
+		bin.hint = "dig through it" if dig else ""
 	if net:
-		net.hint = "plug the cable back in" if plug else ""
+		net.hint = ("put the switch in" if _has_switch() else "look inside") if plug else ""
 	if _drawer:
 		_drawer.hint = ("look through the drawer" if opened else "open the top drawer") if drawer else ""
 	if _can_spot:
@@ -2748,6 +2775,8 @@ func _sync_guidance(delta: float) -> void:
 		_office_door.hint = "wedge the screwdriver in" if phase == Phase.HAS_SCREWDRIVER else ""
 	if _main_door:
 		_main_door.hint = "unlock it" if phase == Phase.HAS_KEYS and _inv and _inv.has_item("keys") else ""
+		if plug and not _main_door.is_open():
+			_main_door.hint = "open"
 
 	var target := _guide_target()
 	if _quests:
@@ -2768,6 +2797,15 @@ func _guide_target() -> Array:
 func _where_words(target: Array) -> String:
 	if target.size() != 2 or _player == null:
 		return ""
+	var errand := phase == Phase.CH2_MET_PETR and target == SCHOOL_MARK
+	if errand and SchoolInside.contains(_player.global_position):
+		return "in here. the stairs and both corridors start in the hall with the mosaic."
+	if errand and MapZones.outside(_player):
+		return "sspš, the red one on the map (M)."
+	if errand:
+		return "out the main door, right along the row, round the corner, down preslova."
+	if MapZones.outside(_player):
+		return "back at arbes. it's on the map (M)."
 	if _player_in_room(int(target[0]), str(target[1])):
 		return "right here."
 	var up := int(target[0]) - _player_floor()
@@ -2931,7 +2969,7 @@ func _run_petr_chapter_two(npc: Node) -> void:
 		{"s": "Petr", "t": "did i? man, i've been glued to this couch all night. must've been half asleep."},
 		{"s": "you", "t": "what time is it?"},
 		{"s": "Petr", "t": "4:47. says the laptop, says the wall, says everything. timeservers must be down."},
-		{"s": "Petr", "t": "listen, since you're up. my net's dead. the cable goes down to a network box in the basement. look for a red light."},
+		{"s": "Petr", "t": "listen, since you're up. my net's dead. the switch in the basement burned out. sspš, the school round the corner on preslova, their it department has a shelf full of them. get me one."},
 		{"s": "Petr", "t": "and the building's vacuum walked off again. yellow one. i do the floors at two, can't do floors without it."},
 		{"s": "you", "t": "...anything else?"},
 		{"s": "Petr", "t": "nah. bring stuff back here, i'm not going anywhere."},
@@ -3080,8 +3118,12 @@ func _build_master_clock() -> void:
 func on_prop_interact(prop_id: String, prop: Node) -> void:
 	if _is_free_roam():
 		return
+	if prop_id == "cupboard":
+		if _sablik:
+			_sablik.hide_in(prop)
+		return
 	if prop_id != "master_clock":
-		on_prop_side(prop_id)
+		on_prop_side(prop_id, prop)
 		return
 	if _dialogue_busy or (_dialogue and _dialogue.has_method("is_open") and _dialogue.is_open()):
 		return
@@ -3106,11 +3148,12 @@ const VAC_ROOMS := [
 const FLOOR_WORDS := {-1: "the basement", 0: "the ground floor", 1: "the 1st floor", 2: "the 2nd floor", 3: "the 3rd floor"}
 
 var _scene_lock := false
-var _side := {}            # net_fixed, vac_taken, vac_given, startup_open, energy_taken, patrik_awake
-var _net_room := ""
+var _side := {}            # school_bolted, school_tried, school_open, school_unbolted, it_asked, servers_burnt, martin_met, net_fixed, vac_taken, vac_given, startup_open, energy_taken, patrik_awake
+var _net_room := ""        # in the basement
 var _vac_spot: Array = []  # [floor, room]
 var _net_led: MeshInstance3D
 var _net_light: OmniLight3D
+var _net_switch: Node3D
 var _vac_pickup: Node3D
 var _startup_door: Door
 var _can_spot: StoryProp   # the trolley you press E on
@@ -3126,6 +3169,7 @@ func _setup_side_quests() -> void:
 	get_tree().create_timer(1.0).timeout.connect(func ():
 		for n in get_tree().get_nodes_in_group("story_reserve"):
 			n.queue_free(), CONNECT_ONE_SHOT)
+	_setup_school()
 	_build_net_box()
 	_build_drawers()
 	_setup_startup()
@@ -3136,6 +3180,12 @@ func _setup_side_quests() -> void:
 func _apply_side_state() -> void:
 	if bool(_side.get("net_fixed", false)):
 		_set_net_led(true)
+	elif bool(_side.get("servers_burnt", false)):
+		_set_school_burning()
+	_it_switch.visible = not bool(_side.get("net_fixed", false)) and not _has_switch()
+	for k in [["school_open", "school_back"], ["school_unbolted", "school_front"]]:
+		if bool(_side.get(k[0], false)):
+			_school_doors[k[1]].set_locked_state(false)
 	if bool(_side.get("vac_taken", false)) and is_instance_valid(_vac_pickup):
 		_vac_pickup.queue_free()
 		_vac_pickup = null
@@ -3192,7 +3242,7 @@ func _side_step() -> Array:
 	if st.call("internet") == "active":
 		if bool(_side.get("net_fixed", false)):
 			return ["tell petr his net's back — sablík do senátu", [2, "room_6b"]]
-		return ["plug petr's internet back in — grey box, red light", [-1, _net_room]]
+		return [_school_step(), [-1, _net_room] if _has_switch() else SCHOOL_MARK]
 	if st.call("vacuum") == "active":
 		if _inv != null and _inv.has_item("vacuum"):
 			return ["bring the vacuum to petr — sablík do senátu", [2, "room_6b"]]
@@ -3209,6 +3259,8 @@ func _side_step() -> Array:
 func _refresh_side_brief() -> void:
 	if chapter < 2 or _quests == null:
 		return
+	if _school_errand() and not bool(_side.get("net_fixed", false)):
+		_quests.update("internet", _school_step())
 	var b := _side_brief()
 	if b != "":
 		_set_brief(b)
@@ -3243,7 +3295,15 @@ func _say(lines: Array) -> void:
 func _side_advice() -> Array:
 	var st := func (id: String) -> String: return _quests.state(id) if _quests else ""
 	if st.call("internet") == "active" and not bool(_side.get("net_fixed", false)):
-		return ["my net. the line runs down to the basement, some box down there. look for a red light.", [-1, _net_room]]
+		if _has_switch():
+			return ["you got one? it goes in the box in the basement. grey one, red light.", [-1, _net_room]]
+		if bool(_side.get("servers_burnt", false)):
+			return ["why do i smell smoke. ...did you get the switch?", SCHOOL_MARK]
+		if bool(_side.get("it_asked", false)):
+			return ["they told you to fuck off? yeah. that's it for you. they only ever leave that room when the servers go down.", SCHOOL_MARK]
+		if bool(_side.get("school_tried", false)) and not bool(_side.get("school_open", false)):
+			return ["the back door? that lock's older than the school. bend a paper clip. it's a school, their bins are full of them.", SCHOOL_MARK]
+		return ["a switch. sspš, round the corner on preslova, third floor, it department. front door's bolted at night. go through NEXT ZONE, that gets you in their courtyard.", SCHOOL_MARK]
 	if st.call("vacuum") == "active" and not bool(_side.get("vac_taken", false)):
 		return ["the vacuum. somebody heard it bumping around on %s. don't ask me why." % _vac_where(),
 			[int(_vac_spot[0]), str(_vac_spot[1])]]
@@ -3280,7 +3340,410 @@ func _vac_where() -> String:
 	return "%s, room %s. the light's on in there" % [FLOOR_WORDS.get(int(_vac_spot[0]), "some floor"), str(_vac_spot[1]).trim_prefix("room_")]
 
 
-# Internet: Petr's uplink in a cellar compartment, cable pulled out by hand.
+# Internet: the switch in the cellar is dead and SSPŠ's IT has spares. The front
+# door is bolted, so: through NEXT ZONE into the court, a paper clip out of the
+# bins, the back door. IT (third floor) tells you to fuck off; with their server
+# room (ground floor) on fire they leave, and the switch goes into the cellar box.
+# (Doors, bins and rooms: SchoolInside, SchoolCourt.)
+
+const SCHOOL_MARK := [0, "entrance"]       # the house plan has no school: it rings the way out
+const BIN_JUNK := ["pizza boxes. all pizza boxes.", "somebody's homework. a D. fair.", "wet. why is it wet.",
+	"energy drink cans. so that's where they go.", "a whole keyboard. no clip."]
+var _school_doors := {}      # story id -> Door
+var _wires: StoryProp        # in the server room
+var _it_switch: StoryProp    # on IT's shelf
+var _it_people: Array[Node3D] = []
+var _sablik: Sablik          # walks the corridors once IT has said no
+var _fire: Node3D
+
+
+func _setup_school() -> void:
+	for d: Door in get_tree().get_nodes_in_group("level_doors"):
+		if d.story_id in ["school_back", "school_front", "next_zone"]:
+			_school_doors[d.story_id] = d
+	for b in _level.find_children("SchoolBin*", "", true, false):
+		b.add_to_group("school_bins")
+	var school := (_school_doors["school_back"] as Door).get_parent() as Node3D
+	_wires = _school_prop(school, "ServerWires", "server_wires", SchoolInside.wires_spot(), Vector3(0.7, 0.6, 0.12))
+	for i in 14:      # what you hold the lighter to
+		ItemModels.segment(_wires, Vector3(-0.26 + i * 0.04, 0.25, -0.03), Vector3(-0.28 + i * 0.043, -0.12 - 0.05 * (i % 4), 0.02), 0.012, 0.012,
+			ItemModels.mat("wire%d" % (i % 3), [Color(0.6, 0.12, 0.1), Color(0.12, 0.35, 0.65), Color(0.6, 0.5, 0.12)][i % 3], false))
+	_it_switch = _school_prop(school, "ItSwitch", "it_switch", SchoolInside.shelf_spot(), Vector3(0.5, 0.3, 0.45))
+	_it_switch.add_child(ItemModels.build("switch", "world", false))
+	if chapter >= 2:
+		_spawn_it(school)
+		_spawn_martin(school)
+		_sablik = Sablik.new()
+		_sablik.name = "Sablik"
+		_sablik.story = self
+		add_child(_sablik)
+		_sablik.setup(school.global_transform)
+
+
+## The street door only gives while Petr's cable is out (and until you've told him).
+func _school_errand() -> bool:
+	return chapter >= 2 and phase == Phase.CH2_MET_PETR and _quests != null and _quests.state("internet") == "active"
+
+
+func _school_prop(school: Node3D, node: String, id: String, at: Transform3D, size: Vector3) -> StoryProp:
+	var prop := StoryProp.new()
+	prop.name = node
+	school.add_child(prop)
+	prop.transform = at
+	prop.setup(id, size, Vector3.ZERO)
+	return prop
+
+
+## The two of them, up there at 4:47, not working: one in a VR headset swinging at
+## nothing at the television, the other on the couch.
+func _spawn_it(school: Node3D) -> void:
+	for d in [["it_admin", NPC_PATRIK, 1.84, "Pickle", Vector3(9.85, 0, -22.9), "vr", Vector3.FORWARD], ["it_junior", NPC_PATRIK, 1.72, "Junior admin", Vector3(12.15, 0, -24.3), "sit", Vector3.BACK]]:
+		var npc: Node3D = NPC_SCRIPT.new()
+		npc.name = "NPC_%s" % d[0]
+		_level.add_child(npc)
+		npc.call("setup", d[0], d[1], d[2], d[3], true)
+		var room := school.global_transform * SchoolInside.room_at(SchoolInside.IT)
+		npc.global_position = room * ((d[4] as Vector3) + Vector3(0, SchoolInside.it_floor(), 0))
+		npc.call("face_direction", room.basis * (d[6] as Vector3))
+		if d[5] != "":
+			npc.call("set_idle_mode", d[5])
+		_it_people.append(npc)
+	var admin := _it_people[0]
+	admin.set("_greeted", true)
+	admin.call("set_head_look", false)      # can't see you
+	var swing := Timer.new()
+	swing.wait_time = 1.15
+	swing.autostart = true
+	admin.add_child(swing)
+	swing.timeout.connect(func () -> void:
+		if admin.visible and not _dialogue_busy:
+			admin.call("_one_shot", admin.ANIM_LUNGE))
+	_wear_headset(admin)
+
+
+func _wear_headset(who: Node3D) -> void:
+	var skel := who.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var black := ItemModels.mat("vr", Color(0.03, 0.03, 0.035), false, 0.95, 0.0, 0.05)
+	var gear := {}
+	for bone in ["Head", "Middle1.R", "Middle1.L"]:
+		var mount := BoneAttachment3D.new()
+		skel.add_child(mount)
+		mount.bone_name = bone
+		var it := Node3D.new()
+		it.name = "Vr"
+		mount.add_child(it)
+		gear[bone] = it
+		if bone == "Head":
+			ItemModels.box(it, Vector3(0.21, 0.12, 0.12), Vector3(0, 0, 0.15), black)
+			ItemModels.box(it, Vector3(0.24, 0.04, 0.3), Vector3(0, 0.02, 0.0), black)
+			ItemModels.box(it, Vector3(0.03, 0.02, 0.005), Vector3(0.06, 0.0, 0.212), ItemModels.mat("vr_led", Color(0.7, 0.85, 1.0), false))
+		else:
+			ItemModels.box(it, Vector3(0.035, 0.035, 0.13), Vector3(0, 0, 0.03), black)
+	# Straight on them as they stand; after that it goes where the bones go.
+	await get_tree().create_timer(0.3).timeout
+	for bone in gear:
+		gear[bone].global_basis = Basis(Vector3.UP, who.rotation.y)
+	gear["Head"].global_position = (who.call("head_position") as Vector3) - Vector3.UP * 0.035
+
+
+## IT's door opens and both of them scream.
+func _burst_into_it() -> void:
+	if not _it_people[0].visible or _scene_lock or _dialogue_busy:
+		return
+	for i in 2:
+		var npc := _it_people[i]
+		var mouth := AudioStreamPlayer3D.new()
+		mouth.stream = preload("res://scripts/game_audio.gd").yell([230.0, 410.0][i])
+		mouth.bus = "SFX"
+		mouth.unit_size = 6.0
+		mouth.volume_db = 4.0
+		npc.add_child(mouth)
+		mouth.position.y = 1.5
+		mouth.finished.connect(mouth.queue_free)
+		mouth.play()
+		npc.call("react", "startle")
+	_player.add_trauma(0.5)
+	if _school_errand() and not bool(_side.get("it_asked", false)):
+		await _step_into_it()
+		await _talk_to_it()
+		_it_people[0].call("turn_toward", _it_people[0].global_position + (_it_room().basis * Vector3.FORWARD))      # back to the game
+	else:
+		_toast("Pickle: AAAH! THE DOOR! FUCK OFF!")
+
+
+func _it_room() -> Transform3D:
+	return (_it_switch.get_parent() as Node3D).global_transform * SchoolInside.room_at(SchoolInside.IT)
+
+
+## Two steps past the door: from outside, the wall hides the one on the couch.
+func _step_into_it() -> void:
+	var room := _it_room()
+	var y := _player.global_position.y
+	_set_player_locked(true)
+	_player.set_physics_process(false)
+	var both := (_it_people[0].call("head_position") as Vector3).lerp(_it_people[1].call("head_position"), 0.5)
+	_player.look_toward(both, 0.5)
+	await get_tree().create_timer(0.45).timeout      # the door swings open
+	var way := [Vector3(14.0, 0, -22.6), Vector3(12.95, 0, -22.5), Vector3(12.3, 0, -21.85)]
+	if SchoolInside.in_room(_player.global_position):
+		way = [way[2]]
+	var walk := create_tween()
+	var from := _player.global_position
+	for q: Vector3 in way:
+		var to := room * q
+		to.y = y
+		walk.tween_property(_player, "global_position", to, maxf(from.distance_to(to) / 2.4, 0.05))
+		from = to
+	await walk.finished
+	_player.velocity = Vector3.ZERO
+	_player.set_physics_process(true)
+	_player.look_toward(both, 0.25)
+
+
+## In SSPŠ's court with a bottle, looking for people for Sablík's campaign.
+const MARTIN_LINES := ["leaflets. that's all i'm asking. two hundred letterboxes, tops.",
+	"we have a slogan, we have a candidate, we have a bottle. what we don't have is people.",
+	"room 6b, second floor at arbes. sablík do senátu. tell them martin sent you."]
+var _martin: Node3D
+var _martin_line := 0
+
+
+func _spawn_martin(school: Node3D) -> void:
+	_martin = NPC_SCRIPT.new()
+	_martin.name = "NPC_martin"
+	_level.add_child(_martin)
+	_martin.call("setup", "martin", NPC_PATRIK, 1.86, "Martin")
+	_martin.global_position = school.global_transform * Vector3(48.5, SchoolCourt.LEVEL, -16.3)
+	_martin.call("face_direction", school.global_basis * Vector3(0.6, 0, 1.0))
+	var skel := _martin.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var hand := BoneAttachment3D.new()
+	hand.name = "Bottle"
+	skel.add_child(hand)
+	hand.bone_name = "Middle1.R"
+	var bottle := ItemModels.build("bozkov", "world", false)
+	hand.add_child(bottle)
+	# Upright in the hand as he stands; after that it goes where the hand goes.
+	await get_tree().create_timer(0.3).timeout
+	bottle.global_basis = Basis(Vector3.UP, _martin.rotation.y)
+
+
+func _talk_to_martin() -> void:
+	if _scene_lock or _dialogue_busy:
+		return
+	if bool(_side.get("martin_met", false)):
+		await _say([{"s": "Martin", "t": MARTIN_LINES[_martin_line % MARTIN_LINES.size()]}])
+		_martin_line += 1
+		return
+	await _say([
+		{"s": "Martin", "t": "evening! or morning. martin. you look like somebody with free weekends."},
+		{"s": "you", "t": "it's 4:47. why are you standing in a school courtyard in a suit?"},
+		{"s": "Martin", "t": "campaign. sablík do senátu. we need people."},
+		{"s": "you", "t": "and the blue božkov?"},
+		{"s": "Martin", "t": "campaign budget."},
+		{"s": "Martin", "t": "leaflets, signatures, somebody to hold the ladder for the posters. no experience, no pay, great team."},
+		{"s": "you", "t": "petr's sitting in your office right now."},
+		{"s": "Martin", "t": "exactly. petr sits. i need people who stand."},
+		{"s": "you", "t": "i'll think about it."},
+		{"s": "Martin", "t": "that's what everybody says. second floor, room 6b. bring a friend."},
+	])
+	_side["martin_met"] = true
+	_checkpoint()
+
+
+func _talk_to_it() -> void:
+	if _scene_lock or _dialogue_busy:
+		return
+	if not _school_errand():
+		await _say([{"s": "Pickle", "t": "it's closed. we're always closed."}])
+		return
+	if bool(_side.get("it_asked", false)):
+		await _say([{"s": "Pickle", "t": "still here? fuck off."}])
+		return
+	await _say([
+		{"s": "Pickle", "t": "AAAAAAH! WHO OPENED THE DOOR?!"},
+		{"s": "Junior admin", "t": "AAAH! PICKLE! THE DOOR! CLOSE THE DOOR!"},
+		{"s": "Pickle", "t": "I'M IN THE MIDDLE OF A SONG! FUCK OFF!"},
+		{"s": "you", "t": "isn't this the it department? aren't you supposed to be working?"},
+		{"s": "Junior admin", "t": "we are. we're testing it. the headset."},
+		{"s": "you", "t": "i need a network switch. the one at arbes is dead."},
+		{"s": "Junior admin", "t": "we have, like, forty."},
+		{"s": "Pickle", "t": "shut up. they're inventory. inventory stays on the shelf. and you FUCK OFF. i lost my combo."},
+		{"s": "Pickle", "t": "and stay away from the server room. ground floor, left corridor, second door on the right. if anything happens to it we both have to run."},
+	])
+	_side["it_asked"] = true
+	_toast("...ground floor. left. second door on the right. thanks.")
+	_refresh_side_brief()
+	_checkpoint()
+
+
+func _burn_servers() -> void:
+	if bool(_side.get("servers_burnt", false)):
+		_toast("yeah. that's not going out.")
+		return
+	if not _school_errand() or not bool(_side.get("it_asked", false)):
+		_toast("sspš's servers. humming. somebody should really tidy these wires.")
+		return
+	if _scene_lock or HandGame.running(self):
+		return
+	if not await HandGame.play(self, "burn", _wires, _wires.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.07))):
+		return
+	_side["servers_burnt"] = true
+	_set_school_burning()
+	if _player.has_method("add_trauma"):
+		_player.add_trauma(0.4)
+	_toast("oh. that went fast. ...and there's the alarm.")
+	_refresh_side_brief()
+	_checkpoint()
+
+
+## The servers on fire, and nobody left upstairs to say no.
+func _set_school_burning() -> void:
+	if _fire == null:
+		_fire = SchoolInside.burn(_wires.get_parent())
+	_wires.visible = false
+	for npc in _it_people:
+		npc.visible = false
+		npc.call("set_interactable", false)
+
+
+func _take_switch() -> void:
+	if _has_switch() or not _it_switch.visible:
+		return
+	if not _school_errand():
+		_toast("switches. a whole shelf of them.")
+	elif not bool(_side.get("servers_burnt", false)):
+		_toast("Pickle: hands. off. the shelf.")
+	elif not _inv.give_item("switch", true):
+		_toast("hands full.")
+	else:
+		_it_switch.visible = false
+		_toast("eight ports. nobody said no this time.")
+		_refresh_side_brief()
+		_checkpoint()
+
+
+func _has_switch() -> bool:
+	return _inv != null and _inv.has_item("switch")
+
+
+func _has_clip() -> bool:
+	return _inv != null and _inv.has_item("clip")
+
+
+func _school_step() -> String:
+	if _has_switch():
+		return "put the switch in the network box — arbes, basement, red light"
+	if bool(_side.get("servers_burnt", false)):
+		return "it ran for it — back up to the third floor, take a switch off their shelf"
+	if bool(_side.get("it_asked", false)):
+		return "burn sspš's servers down — ground floor, left corridor, second door on the right"
+	if bool(_side.get("school_open", false)):
+		return "ask sspš's it department for a switch — third floor, left corridor, first door on the right"
+	if _has_clip():
+		return "pick sspš's back door with the paper clip — the steps in the corner of the courtyard"
+	if bool(_side.get("school_tried", false)):
+		return "sspš's back door needs something thin and bent — dig through the bins in the courtyard"
+	if bool(_side.get("school_bolted", false)):
+		return "sspš is bolted from the inside — try the back, through the NEXT ZONE door on preslova"
+	return "petr needs a switch from sspš, the school on preslova — get in, find the it department"
+
+
+func _school_door_hint(id: String) -> String:
+	var door: Door = _school_doors[id]
+	if not door.locked:
+		return "" if door.is_open() else "open"
+	if id == "school_front":
+		return "unbolt it" if SchoolInside.contains(_player.global_position) else "open"
+	return "pick the lock" if _has_clip() else "open"
+
+
+func _handle_school_door(door: Door) -> bool:
+	if not door.locked:
+		return false
+	if door.story_id == "school_front" and SchoolInside.contains(_player.global_position):
+		_side["school_unbolted"] = true
+		door.set_locked_state(false)
+		_toast("a bolt. on the inside. that's it, that's the security.")
+		return false
+	if not _school_errand():
+		return false
+	if door.story_id == "school_front":
+		_side["school_bolted"] = true
+		_refresh_side_brief()
+		return false
+	if _has_clip():
+		_pick_school(door)
+		return true
+	_side["school_tried"] = true
+	_refresh_side_brief()
+	door.locked_message = "locked. old lock, though. something thin and bent would do it. a paper clip."
+	return false
+
+
+func _pick_school(door: Door) -> void:
+	if _scene_lock or HandGame.running(self):
+		return
+	# At the lock, from the side you stand on.
+	var side := signf(door.to_local(_player.global_position).z)
+	var out := door.global_basis.z.normalized() * side
+	var at := door.global_position + Vector3(0, 0.84, 0) + out * 0.07
+	if not await HandGame.play(self, "pick", null, Transform3D(Basis(Vector3.UP.cross(out), Vector3.UP, out), at)):
+		return
+	_inv.remove_item("clip")
+	_side["school_open"] = true
+	door.set_locked_state(false)
+	door.force_open()
+	_toast("...it turned. the clip's done for. so am i, if anybody asks.")
+	_refresh_side_brief()
+	_checkpoint()
+
+
+## Which bin has it is rolled per night, but never the first one you try.
+func _dig_bin(bin: Node3D) -> void:
+	if not _school_errand() or bool(_side.get("school_open", false)) or bool(_side.get("net_fixed", false)):
+		_toast("sspš's bins. no thanks.")
+		return
+	if _has_clip():
+		_toast("got a clip already. i'm done with bins.")
+		return
+	if _scene_lock or HandGame.running(self):
+		return
+	if bin.has_meta("dug"):
+		_toast("been through that one.")
+		return
+	var dug := get_tree().get_nodes_in_group("school_bins").filter(func (b: Node) -> bool: return b.has_meta("dug")).size()
+	(bin.get_node("Lid") as Node3D).create_tween().tween_property(bin.get_node("Lid"), "rotation:x", -1.9, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("play", "creak", bin, -8.0, 1.3)
+	if dug < 1 + absi(_seed) % 3:
+		bin.set_meta("dug", true)
+		_toast(BIN_JUNK[dug])
+		return
+	var tray := bin.get_node_or_null("Tray") as Node3D
+	if tray == null:
+		tray = Node3D.new()
+		tray.name = "Tray"
+		tray.position.y = 0.98
+		bin.add_child(tray)
+		var clip := Node3D.new()
+		clip.name = "Clip"
+		clip.position = Vector3(0, -0.045, 0.0)
+		clip.add_child(ItemModels.build("clip", "world", false))
+		clip.get_child(0).rotation = Vector3(-PI * 0.5, 0.5, 0)
+		tray.add_child(clip)
+		HandGame.fill_bin(tray)
+	if not await HandGame.play(self, "trash", bin, tray.global_transform * Transform3D(HandGame.FLAT, Vector3(0, -0.02, 0))):
+		return
+	if not _inv.give_item("clip", true):
+		_toast("hands full.")
+		return
+	bin.set_meta("dug", true)
+	tray.get_node("Clip").queue_free()
+	_toast("a paper clip. holding somebody's detention slip together.")
+	_refresh_side_brief()
+	_checkpoint()
+
 
 func _build_net_box() -> void:
 	var b := _room_bounds(-1, _net_room)
@@ -3321,8 +3784,13 @@ func _build_net_box() -> void:
 	var dark := _clock_mat("netbox_dark", Color(0.05, 0.05, 0.06), 0.6, 0.3)
 	_box_mesh(prop, Vector3(0.56, 0.62, 0.24), Vector3(0, 0, 0), steel)
 	_box_mesh(prop, Vector3(0.46, 0.2, 0.02), Vector3(0, 0.12, 0.125), dark)       # patch panel
+	# The new switch, once it's in; until then the panel is an empty slot.
+	_net_switch = Node3D.new()
+	_net_switch.visible = false
+	prop.add_child(_net_switch)
+	_box_mesh(_net_switch, Vector3(0.44, 0.12, 0.02), Vector3(0, 0.12, 0.134), _clock_mat("netbox_switch", Color(0.2, 0.25, 0.34), 0.45, 0.4))
 	for i in 8:
-		_box_mesh(prop, Vector3(0.03, 0.025, 0.012), Vector3(-0.17 + i * 0.05, 0.12, 0.137), steel)
+		_box_mesh(_net_switch, Vector3(0.03, 0.025, 0.004), Vector3(-0.17 + i * 0.05, 0.12, 0.145), steel)
 	# The pulled cable hangs loose under the box.
 	var cable := _box_mesh(prop, Vector3(0.018, 0.55, 0.018), Vector3(0.12, -0.5, 0.1),
 		_clock_mat("cable", Color(0.12, 0.35, 0.65), 0.6, 0.2))
@@ -3340,12 +3808,21 @@ func _build_net_box() -> void:
 
 func _plug_net() -> void:
 	var box := _level.get_node("NetBox") as Node3D
-	if not await HandGame.play(self, "plug", box, box.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.06, 0.146))):
+	if not _has_switch():
+		_toast("the switch in here is burnt black. petr needs a new one.")
 		return
+	_net_switch.visible = true
+	if not await HandGame.play(self, "plug", box, box.global_transform * Transform3D(Basis.IDENTITY, Vector3(0, 0.06, 0.15))):
+		_net_switch.visible = false
+		return
+	_inv.remove_item("switch")
 	_side["net_fixed"] = true
 	_set_net_led(true)
-	_toast("somebody pulled it out. by hand. ...green.")
-	_quests.update("internet", "plugged back in. tell petr (2nd floor, sablík do senátu).")
+	if _fire:      # somebody put it out
+		_fire.queue_free()
+		_fire = null
+	_toast("new switch, old cable. ...green.")
+	_quests.update("internet", "the new switch is in. tell petr (2nd floor, sablík do senátu).")
 	_refresh_side_brief()
 	_checkpoint()
 
@@ -3353,6 +3830,7 @@ func _plug_net() -> void:
 func _set_net_led(ok: bool) -> void:
 	if _net_led == null:
 		return
+	_net_switch.visible = ok
 	if ok:   # the cable runs down from the panel again
 		var cable := _level.get_node("NetBox/LooseCable") as Node3D
 		cable.position = Vector3(0.03, -0.15, 0.15)
@@ -3712,10 +4190,14 @@ func _petr_net_done() -> void:
 	await _say([
 		{"s": "you", "t": "your net."},
 		{"s": "Petr", "t": "...it's back. huh. what was it?"},
-		{"s": "you", "t": "someone pulled the cable. by hand."},
-		{"s": "Petr", "t": "down there? someone probably needed the socket for their laptop. classic."},
+		{"s": "you", "t": "dead switch. there's a new one in. from sspš."},
+		{"s": "Petr", "t": "they just gave it to you? they never give anybody anything."},
+		{"s": "you", "t": "they were busy. something was on fire."},
+		{"s": "Petr", "t": "huh. classic."},
 	])
 	_side_done("internet")
+	if _main_door:      # and the house has you again
+		_main_door.force_close(true, "it doesn't budge. not locked. just... doesn't.")
 
 
 func _petr_vacuum_done() -> void:
@@ -3860,7 +4342,7 @@ func on_roof_climb(mode: String) -> void:
 		_mario.call("on_climb", mode)
 
 
-func on_prop_side(prop_id: String) -> bool:
+func on_prop_side(prop_id: String, prop: Node = null) -> bool:
 	match prop_id:
 		"mario_grab":
 			if _mario:
@@ -3868,6 +4350,15 @@ func on_prop_side(prop_id: String) -> bool:
 			return true
 		"patrik_drawer":
 			_use_drawer()
+			return true
+		"school_bin":
+			_dig_bin(prop)
+			return true
+		"server_wires":
+			_burn_servers()
+			return true
+		"it_switch":
+			_take_switch()
 			return true
 		"net_box":
 			if bool(_side.get("net_fixed", false)):
@@ -4159,11 +4650,17 @@ func _scare_done(key: String) -> void:
 
 
 ## The tape tears for a moment (post_grade.gdshader).
-func _tape_glitch(duration: float) -> void:
+## The picture's shader (post_grade), if there is one.
+func _tape() -> ShaderMaterial:
 	var view := _player.get_viewport().get_parent() as SubViewportContainer
-	if view == null or not view.material is ShaderMaterial:
+	return view.material as ShaderMaterial if view else null
+
+
+func _tape_glitch(duration: float) -> void:
+	var tape := _tape()
+	if tape == null:
 		return
-	var tear := func(v: float) -> void: (view.material as ShaderMaterial).set_shader_parameter("glitch", v)
+	var tear := func(v: float) -> void: tape.set_shader_parameter("glitch", v)
 	create_tween().tween_method(tear, 0.22, 0.0, duration)
 
 

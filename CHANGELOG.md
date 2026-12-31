@@ -1,5 +1,18 @@
 # Co je nového
 
+## 31. 12. 2026: Petrův internet vede přes školu
+
+- **Nový quest:** Petr potřebuje switch z IT oddělení SSPŠ. Dveře Arbesu, které ve druhé kapitole jinak nepovolí, tě kvůli tomu pustí ven a po odevzdání se zase zaseknou.
+- **Dvě cesty do školy:** hlavní vchod na Preslově je zavřený zevnitř na závoru. Druhá vede dveřmi **NEXT ZONE** v boku školy, krátkým modrým průjezdem s mříží rovně na dvůr a po šesti schodech v rohu k zadním dveřím.
+- **Dvůr** je uzavřený blok podle skutečnosti: zadní křídlo jde od školy rovně až k nízké budově naproti, uprostřed je zahrada s altánem, stromem a plaňkovým plotem, u nízké budovy parkoviště (`scripts/school_court.gd`).
+- **Popelnice:** stojí v řadě u zahrady na dvoře. V jedné z nich je pod odpadky kancelářská sponka a s tou otevřeš zámek zadních dveří (dvě nové práce rukama v `scripts/hand_game.gd`).
+- **IT a servery:** IT sedí ve třetím patře, v levé chodbě za prvními dveřmi vpravo. Místo práce tam tlustý Pickle v modré mikině mává ve VR brýlích před televizí a druhý kouká z gauče. Jakmile otevřeš dveře, oba začnou řvát a pošlou tě do háje. Místnost je podle videa: rovně okno do dvora, vpravo gauč a za ním stůl s televizí a monitory, vlevo druhý stůl se zapnutými monitory a regál se switchi. V přízemí v levé chodbě za druhými dveřmi vpravo je serverovna. Zapálíš ji, ajťáci utečou, nahoře si vezmeš switch z regálu a zapojíš ho do síťové krabice ve sklepě Arbesu (`scripts/school_inside.gd`, `tools/school_test.gd`).
+- **Sablík:** nový nepřítel ve škole. Starý, vyšší než ty, modré sako, bílá košile, žluté kalhoty, cigareta a úsměv, a nikdy nepřestane mluvit, takže ho slyšíš dřív, než ho vidíš. Přijde, až tě IT pošle do háje. Zabít nejde: utečeš mu sprintem, v podřepu tě neslyší, do místností nechodí, občas si musí zapálit a po chvíli odejde. Na chodbách jsou plechové skříně: E a jsi uvnitř, díváš se škvírami. Když tě vidí vlézt dovnitř, vytáhne tě, jinak jen zaklepe a jde dál. Zblízka tě dusí jeho kouř: obraz se vlní a dvojí a kašleš. Když tě chytí, vyvede tě na dvůr a o nic nepřijdeš. Obličej je malovaný, hlášky jsou zatím zástupné (`LINES` v `scripts/sablik.gd`, `tools/sablik_test.gd`).
+- **Martin:** nová postava na dvoře školy. Modrý oblek, šedá vesta, červená kravata, odstáté uši a modrý Božkov v ruce. Shání lidi do kampaně Sablík do senátu. Obličej je malovaný.
+- **Přízemí a čtyři patra školy:** jedno schodiště se sloupy i vzadu na podestách, na každém patře mozaika a dvě chodby podle fotek. Levá vede rovně podél pravé stěny haly, okna má vlevo a třídy vpravo, v přízemí modré skříňky a bílé lavičky. Pravá má oblouky, dveře po obou stranách a portréty, v přízemí je krátká a končí u BISTRO!. Ze třetího patra vedou zvláštní schody s podestou do nízkého čtvrtého patra s prkennou podlahou (`scripts/school_hall.gd`, `tools/school_floors_test.gd`).
+- **Úklid po celém domě:** ve sklepní kuchyňce, sprše a chodbě už nevisí metr nad zemí kus dvora, skříně nestojí v gaučích a obrazy nevisí za skříněmi. Hlídá to `tools/rooms_test.gd` ve všech místnostech.
+- **Preslova:** lampy, koše a značky už nestojí v silnici, chodníky nevedou přes vozovku a na rohu u náměstí nechybí asfalt. Hlídá to `tools/street_test.gd`.
+
 ## 30. 12. 2026: Éčko u dveří
 
 - **Hint u dveří:** když míříš na dveře, pod kurzorem je „E open“ / „E close“, u kanclu „E jam the screwdriver in“ a „E kick“. Po vykopnutí kanclu hint u dveří zmizí. Žebřík na střechu a Mario na zábradlí ho mají pořád.

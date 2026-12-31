@@ -7,6 +7,8 @@ shader_type canvas_item;
 uniform float vhs : hint_range(0.0, 1.5, 0.05) = 1.0;
 // Tape damage for scares, 0..1; StoryDirector drives it.
 uniform float glitch : hint_range(0.0, 1.0, 0.01) = 0.0;
+// Cigarette smoke in your eyes, 0..1; Sablik drives it.
+uniform float smoke : hint_range(0.0, 1.0, 0.01) = 0.0;
 const float LINES = 800.0;
 
 uniform float aberration : hint_range(0.0, 0.01, 0.0001) = 0.0018;
@@ -54,6 +56,7 @@ void fragment() {
 		uv.x += wob * vhs;
 	}
 	uv = (uv - 0.5) * (0.994 + 0.005 * sin(TIME * 0.43)) + 0.5;     // the room breathes, barely
+	uv += smoke * 0.014 * vec2(sin(uv.y * 8.0 + TIME * 1.9) + 0.5 * sin(uv.y * 19.0 - TIME * 2.7), cos(uv.x * 7.0 + TIME * 1.6));
 	vec2 c = uv - 0.5;
 	float r2 = dot(c, c);
 
@@ -63,6 +66,12 @@ void fragment() {
 	col.r = texture(TEXTURE, uv + off).r;
 	col.g = texture(TEXTURE, uv).g;
 	col.b = texture(TEXTURE, uv - off).b;
+	if (smoke > 0.0) {      // watering eyes: everything twice, behind a grey haze that drifts
+		vec2 two = vec2(0.016 * smoke * (1.0 + 0.5 * sin(TIME * 1.1)), 0.004 * smoke);
+		col = mix(col, 0.5 * (texture(TEXTURE, uv + two).rgb + texture(TEXTURE, uv - two).rgb), min(smoke * 1.5, 0.8));
+		float haze = 0.6 + 0.2 * sin(uv.x * 5.0 + TIME * 0.7 + 2.0 * sin(uv.y * 3.0 - TIME * 0.4)) + 0.2 * sin(uv.y * 6.0 + TIME * 0.5);
+		col = mix(col, vec3(0.2, 0.2, 0.19), smoke * 0.55 * haze);
+	}
 
 	if (vhs > 0.0) {
 		// Luma a little soft, colour much softer and dragged to the right.

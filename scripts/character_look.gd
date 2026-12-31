@@ -81,6 +81,31 @@ static func _looks() -> Dictionary:
 			"hair_color": Color8(122, 88, 48),
 			"head_scale": 0.88,
 		},
+		# Blue suit, grey waistcoat, red tie; ears that stand out, a ring in the right one.
+		"martin": {
+			"outfit": {"sleeve": 0.55, "leg": 0.075, "hem": 0.83, "width": 0.98, "baggy": 1.0, "collar": "shirt", "watch": false},
+			"hair": "mop",
+			"hair_color": Color8(88, 62, 44),
+			"head_scale": 0.86,
+			"ears": 1.75,
+		},
+		# Pickle from IT: a big belly in a blue hoodie, brown curls, a beard and three chins.
+		"it_admin": {
+			"outfit": {"sleeve": 0.5, "leg": 0.075, "hem": 0.84, "width": 1.42, "belly": 0.29, "baggy": 1.8, "collar": "hood", "watch": false},
+			"hair": "curly_top",
+			"hair_color": Color8(84, 54, 34),
+			"head_scale": 1.02,
+			"chins": 3,
+			"face_width": 1.16,
+			"skin": Color8(182, 128, 108),
+		},
+		# Old: a blue jacket over a white shirt, yellow trousers, a grey crop.
+		"sablik": {
+			"outfit": {"sleeve": 0.55, "leg": 0.075, "hem": 0.83, "width": 0.98, "baggy": 1.0, "collar": "shirt", "watch": false},
+			"hair": "slick",
+			"hair_color": Color8(150, 150, 148),
+			"head_scale": 0.92,
+		},
 	}
 
 
@@ -176,7 +201,7 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 	skel.add_child(attach)
 	var holder := Node3D.new()
 	holder.name = "LookHead"
-	holder.transform = bind * skel_xf.affine_inverse() * head_root
+	holder.transform = bind * skel_xf.affine_inverse() * head_root * Transform3D(Basis.from_scale(Vector3(float(cfg.get("face_width", 1.0)), 1, 1)), Vector3.ZERO)
 	attach.add_child(holder)
 
 	var tex := load(LOOK_DIR + look_id + "_head.png") as Texture2D
@@ -193,6 +218,35 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 		blinker.set("closed_tex", load(blink_path))
 		holder.add_child(blinker)
 	_add_mesh(holder, "LookFace", face_mesh, head_mat)
+
+	if cfg.has("ears"):
+		var ears := SurfaceTool.new()
+		ears.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for side in [-1.0, 1.0]:
+			_ear(ears, side, float(cfg["ears"]))
+		_add_mesh(holder, "LookEars", ears.commit(), head_mat)
+		var ring := BoxMesh.new()
+		ring.size = Vector3(0.035, 0.12, 0.05)
+		var silver := _make_mat(shader, Color(0.75, 0.76, 0.8))
+		out.append(silver)
+		_add_mesh(holder, "LookEarring", ring, silver)
+		holder.get_node("LookEarring").position = Vector3(-0.71, -0.58, 0.0)
+
+	if cfg.has("chins"):      # fat rolls under the jaw, each rounder and further out than the last
+		var skin := _make_mat(shader, cfg["skin"])
+		skin.set_shader_parameter("roughness", 0.6)
+		out.append(skin)
+		for i in int(cfg["chins"]):
+			var roll := SphereMesh.new()
+			roll.radius = 1.0
+			roll.height = 2.0
+			roll.radial_segments = 20
+			roll.rings = 12
+			var chin := "LookChin%d" % i
+			_add_mesh(holder, chin, roll, skin)
+			var it := holder.get_node(chin) as Node3D
+			it.position = Vector3(0.0, -0.98 - 0.23 * i, 0.4 + 0.07 * i)
+			it.scale = Vector3(0.46 + 0.1 * i, 0.2 + 0.03 * i, 0.44 + 0.06 * i)
 
 	var hair_mat := _make_mat(shader, Color(1, 1, 1, 1),
 		null if cfg["hair"] == "propeller_cap" else load(LOOK_DIR + "hair_strands.png"), true)
@@ -216,6 +270,10 @@ static func _build_head(model_root: Node3D, skel: Skeleton3D, old_head: MeshInst
 			# Short back and sides, a mop of curls on top (Mario).
 			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
 				{"front": 0.55, "side": 0.12, "back": -0.6}, 0.06, 0.02, 0.1, 80, 0.17, 3), hair_mat)
+		"mop":
+			# Thick and tousled, a fringe over the forehead, ears free (Martin).
+			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
+				{"front": 0.45, "side": 0.16, "back": -0.62}, 0.13, 0.04, 0.12, 70, 0.2), hair_mat)
 		"slick":
 			_add_mesh(holder, "LookHair", _hair_mesh(cfg["hair_color"], rng,
 				{"front": 0.62, "side": 0.25, "back": -0.5}, 0.07, 0.015, 0.06), hair_mat)
@@ -352,13 +410,17 @@ static func _head_mesh() -> ArrayMesh:
 
 
 ## A wedge standing off the head, textured with the ear painted on the side.
-static func _ear(st: SurfaceTool, side: float) -> void:
+## `big`: how far it stands off the head, and how tall, against an ordinary one.
+static func _ear(st: SurfaceTool, side: float, big := 1.0) -> void:
 	var p := [Vector3(0.68, 0.1, 0.06), Vector3(0.65, -0.36, 0.06), Vector3(0.76, -0.3, -0.1),
 		Vector3(0.83, 0.12, -0.12), Vector3(0.66, 0.08, -0.2), Vector3(0.62, -0.32, -0.16)]
 	for f in [[0, 1, 2], [0, 2, 3], [3, 2, 5], [3, 5, 4], [0, 3, 4], [1, 5, 2]]:
 		var q := []
 		for i in f:
-			q.append((p[i] as Vector3) * Vector3(side, 1, 1))
+			var e: Vector3 = p[i]
+			if big > 1.0:
+				e = Vector3(0.64 + (e.x - 0.64) * big * 1.35, -0.12 + (e.y + 0.12) * lerpf(1.0, big, 0.6), e.z)
+			q.append(e * Vector3(side, 1, 1))
 		var n: Vector3 = (q[2] - q[0]).cross(q[1] - q[0]).normalized()
 		if n.dot(q[0] - Vector3(0.6 * side, -0.1, -0.06)) < 0.0:
 			q.reverse()

@@ -89,7 +89,7 @@ class Body:
         self.x, self.y, self.z = np.moveaxis(p, -1, 0)
         self.ax = np.abs(self.x)
         self.on = {}
-        self.end = {"petr": 0.565, "patrik": 0.37, "mario": 0.31, "mr_t": 0.55, "honza": 0.31}[cid]    # sleeve length
+        self.end = {"petr": 0.565, "patrik": 0.37, "mario": 0.31, "mr_t": 0.55, "honza": 0.31, "martin": 0.55, "sablik": 0.55, "it_admin": 0.5}[cid]    # sleeve length
         for name, (x, y, w, h) in RECTS.items():
             m = np.zeros((N, N), bool)
             m[y * 2:(y + h) * 2, x * 2:(x + w) * 2] = True
@@ -351,25 +351,56 @@ def mario(b):
 
 
 def mr_t(b):
-    black = (29, 29, 33)
+    return suit(b, (29, 29, 33), (42, 42, 48), (23, 23, 27), (27, 27, 31))
+
+
+def martin(b):
+    return suit(b, (34, 58, 118), (44, 72, 138), (118, 121, 126), (32, 54, 110), 0.27)      # jacket open wide over the waistcoat
+
+
+def it_admin(b):
+    """Pickle: a blue hoodie with crumbs on it, and jeans."""
     front = b.on["front"]
-    b.cloth(b.torso | b.on["sleeve"], black, 0.32, 20)
-    edge = (b.y - 1.02) * 0.155
+    top = b.torso | b.on["sleeve"] | b.on["collar"]
+    b.cloth(top, (26, 50, 112), 0.45, 26)
+    p = np.stack([b.x, b.y, b.z], -1)
+    b.dim(b.on["sleeve"] & (b.ax > b.end - 0.04) & (b.ax % 0.006 < 0.003), 0.6)     # ribbed cuffs, hem
+    b.dim(b.torso & (b.y < 0.88) & ((b.ax % 0.012) < 0.005), 0.7)
+    pocket = front & (b.y > 0.9) & (b.y < 1.05) & (b.ax < 0.15 - (b.y - 0.9) * 0.35)
+    b.dim(pocket, 0.88)
+    b.dim(front & (np.abs(b.y - 1.05) < 0.003) & (b.ax < 0.1), 0.45)
+    b.flat(front & (np.abs(b.ax - 0.035) < 0.003) & (b.y > 1.27) & (b.y < 1.45), (206, 206, 190))   # strings
+    b.flat(front & (noise3(p, (120, 120, 120), 33) > 0.72) & (b.y > 1.02) & (b.y < 1.3), (206, 164, 64))   # crisps
+    b.cloth(b.legs, (44, 46, 54), 0.4, 22)
+    b.seams()
+    b.shoes((40, 40, 42), (190, 190, 184), (120, 120, 118))
+    return 0.84
+
+
+def sablik(b):
+    return suit(b, (30, 66, 150), (40, 80, 168), (150, 150, 152), (190, 150, 26), 0.3, (142, 142, 146), (150, 150, 152))      # no waistcoat, no tie: white all the way
+
+
+def suit(b, jacket, lapels, waistcoat, trousers, opening=0.155, tie_col=(178, 20, 34), white=(224, 224, 228)):
+    """Three pieces, white shirt, a tie."""
+    front = b.on["front"]
+    b.cloth(b.torso | b.on["sleeve"], jacket, 0.32, 20)
+    edge = (b.y - 1.02) * opening
     lapel = front & (b.ax > edge) & (b.ax < edge + 0.05 * np.clip((b.y - 1.02) / 0.3, 0, 1)) & (b.y > 1.02)
     notch = np.abs(b.y - 1.37 - (b.ax - 0.08) * 0.5) < 0.006
-    b.cloth(lapel, (42, 42, 48), 0.15, 8)
+    b.cloth(lapel, lapels, 0.15, 8)
     b.dim(lapel & ((b.ax > edge + 0.05 * np.clip((b.y - 1.02) / 0.3, 0, 1) - 0.004) | (notch & (b.ax > edge + 0.02))), 0.3)
     inside = front & (b.ax < edge)
-    b.cloth(inside, (23, 23, 27), 0.2, 10)                                          # waistcoat
+    b.cloth(inside, waistcoat, 0.2, 10)      # waistcoat
     b.dim(inside & (b.ax > edge - 0.006), 0.4)
     b.dim(inside & (np.abs(b.ax - (b.y - 1.19) * 0.2) < 0.003), 0.4)
     shirt = inside & (b.ax < (b.y - 1.19) * 0.2)
-    b.cloth(shirt, (224, 224, 228), 0.08)
+    b.cloth(shirt, white, 0.08)
     knot = b.y > 1.435
     tie = shirt & (b.ax < np.where(knot, 0.013 + (b.y - 1.435) * 0.15, 0.011 + (1.435 - b.y) * 0.07))
-    b.cloth(tie, (178, 20, 34), 0.25, 14)
+    b.cloth(tie, tie_col, 0.25, 14)
     b.dim(tie & (np.abs(b.y - 1.435) < 0.003), 0.5)
-    b.cloth(b.on["collar"] & ~tie, (228, 228, 231), 0.08)
+    b.cloth(b.on["collar"] & ~tie, white, 0.08)
     b.dim(front & (np.abs(b.x) < 0.002) & (b.y < 1.02), 0.35)
     for y in (0.95, 1.01):
         b.flat(front & (np.hypot(b.x - 0.012, b.y - y) < 0.006), (74, 74, 80))
@@ -378,7 +409,7 @@ def mr_t(b):
     b.dim(front & (np.abs(b.y - 0.965) < 0.004) & (np.abs(b.ax - 0.125) < 0.035), 0.35)   # pocket flaps
     b.dim(b.on["back"] & (b.ax < 0.002), 0.5)
     b.flat(b.on["sleeve"] & (b.ax > b.end - 0.013), (226, 226, 229))                        # shirt cuffs
-    b.cloth(b.legs, (27, 27, 31), 0.3, 18)
+    b.cloth(b.legs, trousers, 0.3, 18)
     b.seams()
     b.shoes((22, 20, 20), (12, 11, 11), (12, 11, 11))
     return 0.83
@@ -463,7 +494,7 @@ def hair_strands():
 
 
 def main():
-    for i, paint in enumerate((petr, patrik, mario, mr_t, honza)):
+    for i, paint in enumerate((petr, patrik, mario, mr_t, honza, martin, sablik, it_admin)):
         for pack in [None] + (sys.argv[2:3] if paint.__name__ in PACK else []):
             b = Body(paint.__name__, 40 + i * 10, sys.argv[1], pack)
             b.bare()

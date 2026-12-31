@@ -174,6 +174,8 @@ func set_idle_mode(mode: String) -> void:
 			# Frozen on the wave's raised-arm frame: a hand sign for photos,
 			# one hand on the railing, reaching up the turret.
 			hold_clip(ANIM_WAVE, 0.42)
+		"vr":      # arms out in front, waiting for the next block
+			_play_clip_group(ANIM_WINDUP, true)
 		"stalk":
 			_play_clip_group(ANIM_IDLE, true)
 			start_idle_breath()
@@ -275,6 +277,8 @@ func _physics_process(delta: float) -> void:
 		if _react_busy <= 0.0 and not _crumpled and _locomotion == "idle":
 			if _idle_mode == "none" or _idle_mode == "stalk" or _idle_mode == "party":
 				_play_clip_group(ANIM_IDLE, true)
+			elif _idle_mode == "vr":
+				_play_clip_group(ANIM_WINDUP, true)
 	_startle_cd = maxf(_startle_cd - delta, 0.0)
 	if story_id == "mr_t" or _crumpled or not is_inside_tree():
 		return
@@ -319,7 +323,7 @@ func face_toward(world_pos: Vector3) -> void:
 
 ## Dialogue: whoever stands turns to face you (sitting / lying ones only look).
 func turn_toward(world_pos: Vector3) -> void:
-	if not _idle_mode in ["none", "party", "stalk"]:
+	if not _idle_mode in ["none", "party", "stalk", "vr"]:
 		return
 	var dir := world_pos - global_position
 	var yaw := rotation.y + angle_difference(rotation.y, atan2(dir.x, dir.z))
@@ -618,6 +622,9 @@ func _apply_character_materials(n: Node) -> void:
 				mat.set_shader_parameter("albedo_color", Color(1, 1, 1, 1))
 				mat.set_shader_parameter("albedo_texture", albedo_tex)
 				mat.set_shader_parameter("use_texture", 1.0)
+			elif use_model_texture and src is BaseMaterial3D:      # painted in plain colours
+				mat.set_shader_parameter("albedo_color", (src as BaseMaterial3D).albedo_color)
+				mat.set_shader_parameter("use_texture", 0.0)
 			else:
 				mat.set_shader_parameter("albedo_color", Color(0, 0, 0, 1))
 				mat.set_shader_parameter("use_texture", 0.0)

@@ -86,6 +86,30 @@ CHARACTERS = {
         "hair_back_y": -0.7,
         "neck_from": -1.06,
     },
+    "martin": {   # painted: see paint_martin
+        "photo": None,
+        "skin": (184, 134, 110),
+        "hair": (84, 60, 44),
+        "hair_side_y": 0.12,
+        "hair_back_y": -0.62,
+        "neck_from": -1.12,
+    },
+    "it_admin": {   # painted: see paint_pickle
+        "photo": None,
+        "skin": (182, 128, 108),
+        "hair": (78, 50, 32),
+        "hair_side_y": 0.1,
+        "hair_back_y": -0.6,
+        "neck_from": -1.14,
+    },
+    "sablik": {   # painted: see paint_sablik
+        "photo": None,
+        "skin": (146, 106, 88),
+        "hair": (138, 138, 136),
+        "hair_side_y": 0.1,
+        "hair_back_y": -0.6,
+        "neck_from": -1.12,
+    },
 }
 
 
@@ -222,6 +246,166 @@ def paint_mr_t(cfg):
     return face, skin
 
 
+def paint_martin(cfg):
+    """Martin, painted by hand like Mr. T: narrow face, a fringe, a wide grin (no photo)."""
+    skin, hair = cfg["skin"], cfg["hair"]
+    rnd = random.Random(11)
+    face = Image.new("RGB", (N, N), skin)
+    px = face.load()
+
+    def blob(x, y, cx, cy, rx, ry):
+        return math.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2)
+
+    for py in range(N):
+        for qx in range(N):
+            x, y = unit_of_px(qx, py)
+            ax = abs(x)
+            k = 1.02 - 0.3 * max(0.0, ax - 0.38)
+            k += 0.12 * blob(ax, y, 0.36, -0.3, 0.13, 0.1)              # cheeks pushed up by the grin
+            k += 0.13 * blob(x, y, -0.02, -0.25, 0.045, 0.24)           # nose
+            k -= 0.2 * blob(ax, y, 0.26, 0.06, 0.15, 0.07)              # eye sockets
+            k -= 0.14 * blob(ax, y, 0.26, -0.11, 0.12, 0.03)
+            k -= 0.18 * blob(x, y, 0.11, -0.32, 0.045, 0.16)
+            k -= 0.3 * blob(ax, y, 0.055, -0.47, 0.03, 0.02)            # nostrils
+            k -= 0.24 * blob(ax, y, 0.33 - 0.25 * (y + 0.6), -0.58, 0.03, 0.14)      # smile lines
+            k -= 0.16 * blob(x, y, 0, -0.9, 0.12, 0.025)
+            c = shade(skin, k + rnd.uniform(-0.02, 0.02))
+            c = mix(c, (204, 112, 98), 0.35 * blob(ax, y, 0.38, -0.32, 0.12, 0.09))
+            # The grin: lips curling up at the corners, a row of teeth between them.
+            top, low = -0.56 + 0.7 * ax * ax, -0.77 + 1.75 * ax * ax
+            if ax < 0.34 and low - 0.035 < y < top + 0.03:
+                c = shade((176, 92, 84), 0.95 + rnd.uniform(-0.04, 0.04))
+                if ax < 0.31 and low < y < top:
+                    c = (232, 226, 212) if y > low + 0.03 else (92, 40, 40)
+                    if y > low + 0.03 and abs((ax * 18) % 1.0 - 0.5) > 0.44:
+                        c = (204, 196, 182)
+            # Narrowed, smiling eyes.
+            lid = 0.045 - 1.7 * (ax - 0.26) ** 2
+            if 0.14 < ax < 0.38 and -0.03 + 1.0 * (ax - 0.26) ** 2 < y < lid:
+                c = (214, 206, 196)
+                if abs(ax - 0.26) < 0.045:
+                    c = (74, 62, 52)
+                if abs(ax - 0.26) < 0.018:
+                    c = (24, 20, 20)
+                if abs(x - (0.245 if x > 0 else -0.275)) < 0.012 and y > 0.01:
+                    c = (236, 232, 226)
+            elif 0.13 < ax < 0.39 and lid <= y < lid + 0.02:
+                c = (70, 46, 38)
+            by = 0.16 + 0.1 * (ax - 0.1) - 0.7 * max(0.0, ax - 0.3)
+            if 0.09 < ax < 0.46 and abs(y - by) < 0.036:
+                c = shade((88, 62, 46), rnd.uniform(0.8, 1.25))
+            # The fringe hangs in uneven locks.
+            if y > 0.36 + 0.09 * math.sin(x * 9.0 + 0.8) + 0.05 * math.sin(x * 27.0) - 0.3 * ax + 0.1 * x:
+                c = shade(hair, rnd.uniform(0.75, 1.3))
+            if y < cfg["neck_from"]:
+                c = shade(skin, 0.82)
+            px[qx, py] = c
+    return face, skin
+
+
+def paint_sablik(cfg):
+    """Sablik, painted from nothing (no photo): gaunt, sunken eyes behind round wire
+    glasses, a grey beard and a grin that goes on too far."""
+    skin = cfg["skin"]
+    rnd = random.Random(23)
+    face = Image.new("RGB", (N, N), skin)
+    px = face.load()
+
+    def blob(x, y, cx, cy, rx, ry):
+        return math.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2)
+
+    for py in range(N):
+        for qx in range(N):
+            x, y = unit_of_px(qx, py)
+            ax = abs(x)
+            k = 1.0 - 0.35 * max(0.0, ax - 0.34)
+            k += 0.12 * blob(x, y, 0.0, -0.2, 0.045, 0.24)              # nose
+            k += 0.1 * blob(ax, y, 0.4, -0.2, 0.12, 0.07)               # cheekbones
+            k -= 0.3 * blob(ax, y, 0.44, -0.46, 0.09, 0.16)             # hollow cheeks
+            k -= 0.42 * blob(ax, y, 0.26, 0.0, 0.17, 0.12)              # sunken eyes
+            k -= 0.3 * blob(ax, y, 0.055, -0.44, 0.03, 0.02)
+            for fold in (0.36, 0.47, 0.58):                             # a lined forehead
+                k -= 0.13 * blob(y, 0, fold + 0.02 * math.sin(x * 7), 0, 0.016, 1) * (ax < 0.42)
+            for r in (0.0, 0.05):                                       # folds round the grin
+                k -= 0.2 * blob(ax, y, 0.43 + r - 0.2 * (y + 0.55), -0.45, 0.018, 0.16)
+            c = shade(skin, k + rnd.uniform(-0.03, 0.03))
+            # Grey beard, from the ears down and round the mouth.
+            if y < -0.52 + 0.55 * max(0.0, ax - 0.3) ** 0.8 and y > cfg["neck_from"] + 0.05:
+                c = mix(c, shade((132, 130, 126), rnd.uniform(0.6, 1.2)), 0.8)
+            # Lips pulled back off long yellow teeth.
+            top, low = -0.6 + 0.85 * ax * ax, -0.79 + 1.7 * ax * ax
+            if ax < 0.45 and low - 0.03 < y < top + 0.03:
+                c = shade((128, 62, 58), 0.95 + rnd.uniform(-0.05, 0.05))
+                if ax < 0.43 and low < y < top:
+                    c = shade((176, 156, 96), rnd.uniform(0.92, 1.05))
+                    if abs((ax * 13) % 1.0 - 0.5) > 0.42 or abs(y - (top + low) / 2) < 0.011:
+                        c = (70, 44, 34)
+            # Eyes wide open: white all round a pinprick.
+            e = math.hypot((ax - 0.26) / 0.1, y / 0.07)
+            if e < 1:
+                c = (190, 182, 166)
+                if e > 0.82:
+                    c = (120, 66, 58)
+                d = math.hypot(ax - 0.26, y)
+                if d < 0.034:
+                    c = (92, 110, 112)
+                if d < 0.016:
+                    c = (10, 10, 12)
+            by = 0.19 + 0.16 * (ax - 0.12)
+            if 0.1 < ax < 0.43 and abs(y - by) < 0.03:
+                c = shade((150, 148, 144), rnd.uniform(0.65, 1.25))
+            # Round wire glasses.
+            if abs(math.hypot(ax - 0.265, y + 0.015) - 0.18) < 0.014 or (ax < 0.09 and abs(y - 0.03) < 0.013) or (ax > 0.44 and abs(y - 0.03) < 0.013):
+                c = (44, 42, 42)
+            if y > 0.72 - 0.3 * ax + 0.03 * math.sin(x * 31.0):
+                c = shade(cfg["hair"], rnd.uniform(0.7, 1.25))
+            if y < cfg["neck_from"]:
+                c = shade(skin, 0.8)
+            px[qx, py] = c
+    return face, skin
+
+
+def paint_pickle(cfg):
+    """Pickle from IT, made up (no photo): round red cheeks, a short brown beard, small eyes, mid-shout."""
+    skin = cfg["skin"]
+    rnd = random.Random(5)
+    face = Image.new("RGB", (N, N), skin)
+    px = face.load()
+
+    def blob(x, y, cx, cy, rx, ry):
+        return math.exp(-((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2)
+
+    for py in range(N):
+        for qx in range(N):
+            x, y = unit_of_px(qx, py)
+            ax = abs(x)
+            k = 1.03 - 0.22 * max(0.0, ax - 0.45)
+            k += 0.12 * blob(ax, y, 0.4, -0.3, 0.18, 0.15) + 0.13 * blob(x, y, 0, -0.32, 0.09, 0.1)
+            k -= 0.16 * blob(ax, y, 0.26, 0.05, 0.14, 0.08) + 0.3 * blob(ax, y, 0.05, -0.42, 0.03, 0.02)
+            c = shade(skin, k + rnd.uniform(-0.02, 0.02))
+            c = mix(c, (196, 84, 70), 0.5 * blob(ax, y, 0.42, -0.3, 0.16, 0.13))
+            beard = -0.94 < y < -0.5 + 0.7 * max(0.0, ax - 0.4)      # the chins below it are bare
+            if beard or (ax < 0.24 and -0.52 < y < -0.47):
+                c = shade(cfg["hair"], rnd.uniform(0.7, 1.35))
+            mouth = math.hypot(x / 0.17, (y + 0.67) / 0.1)
+            if mouth < 1:
+                c = (52, 18, 18) if mouth < 0.82 else (150, 70, 62)
+                if y > -0.62 and ax < 0.11 and mouth < 0.82:
+                    c = (222, 214, 192)
+            e = math.hypot((ax - 0.26) / 0.075, y / 0.042)
+            if e < 1:
+                c = (214, 206, 196) if math.hypot(ax - 0.26, y) > 0.03 else (58, 74, 48)
+            by = 0.17 - 0.22 * (ax - 0.26)
+            if 0.13 < ax < 0.4 and abs(y - by) < 0.034:
+                c = shade(cfg["hair"], rnd.uniform(0.7, 1.2))
+            if y > 0.52 - 0.25 * ax + 0.05 * math.sin(x * 23.0):
+                c = shade(cfg["hair"], rnd.uniform(0.7, 1.3))
+            if y < cfg["neck_from"]:
+                c = shade(skin, 0.82)
+            px[qx, py] = c
+    return face, skin
+
+
 def paint_back(cfg, skin, front):
     hair = cfg["hair"]
     rnd = random.Random(hash(cfg.get("photo") or "mr_t") & 0xFFFF)
@@ -303,7 +487,7 @@ def main():
         if cfg["photo"]:
             front, skin = front_from_photo(cfg)
         else:
-            front, skin = paint_mr_t(cfg)
+            front, skin = {"martin": paint_martin, "sablik": paint_sablik, "it_admin": paint_pickle}.get(cid, paint_mr_t)(cfg)
         back = paint_back(cfg, skin, front)
         atlas = Image.new("RGB", (N * 2, N))
         atlas.paste(front, (0, 0))

@@ -13,7 +13,7 @@ const SCHOOL_BAYS := 17
 const EAVES := 22.0
 const SCHOOL_TOP := 17.1       # eaves as drawn in _school, stretched to EAVES
 const DOOR_BAY := 2
-const GATE_BAY := 16
+const GATE_BAY := 12            # in line with the court's lane
 const CAR_COLORS := [
 	Color(0.85, 0.85, 0.84), Color(0.55, 0.57, 0.6), Color(0.62, 0.07, 0.06), Color(0.08, 0.2, 0.48), Color(0.1, 0.1, 0.11),
 	Color(0.88, 0.62, 0.08), Color(0.1, 0.34, 0.2), Color(0.82, 0.32, 0.06), Color(0.3, 0.55, 0.72), Color(0.34, 0.07, 0.13),
@@ -24,7 +24,7 @@ const CAR_COLORS := [
 ## ring. Everything else is behind invisible walls, though the streets go on.
 const WALK_STREET := [
 	Vector2(26.0, 46.6), Vector2(66.0, 46.85), Vector2(66.0, 63.0), Vector2(-34.0, 63.0), Vector2(-53.68, 54.27), Vector2(-62.21, 41.59),
-	Vector2(-85.0, -23.2), Vector2(-74.34, -38.13), GATE_L, GATE_R, Vector2(-39.85, 44.88), Vector2(-35.72, 47.27),
+	Vector2(-85.0, -23.2), Vector2(-74.34, -38.13), SCHOOL_DOOR_L, SCHOOL_DOOR_R, GATE_L, GATE_R, Vector2(-46.63, 31.24), Vector2(-39.85, 44.88), Vector2(-35.72, 47.27),
 	Vector2(-15.0, 46.95), Vector2(0.0, 46.6),
 ]
 const WALK_PATHS := [
@@ -34,8 +34,14 @@ const WALK_PATHS := [
 const WALK_RING := 14.7
 ## The school gate (into SchoolCourt) and the house door: no wall across these.
 ## A step in front of the wall, or merging drops them as points on a straight line.
-const GATE_L := Vector2(-48.11, 27.58)
-const GATE_R := Vector2(-46.88, 30.64)
+const GATE_L := Vector2(-54.97, 10.62)
+const GATE_R := Vector2(-53.73, 13.67)
+## The school's own door on Preslova, the same way.
+const SCHOOL_DOOR_L := Vector2(-72.03, -31.62)
+const SCHOOL_DOOR_R := Vector2(-70.89, -28.79)
+## Its opening, as painted in the facade atlas: half width, height (real metres).
+const DOOR_HALF := 1.26
+const DOOR_TOP := 3.15
 ## Real neighbours' colours, by the first corner of their footprint.
 const TINTS := {
 	Vector2(-0.35, 46.8): Color(0.5, 0.46, 0.43),       # grey-brown, left of the house
@@ -113,13 +119,18 @@ class Atlas:
 	## A cell over x0..x1, y0..y1 at depth z, facing +z. Narrower than the cell,
 	## it is cropped round its middle; wider, stretched. Heights always stretch.
 	func quad(cell: String, x0: float, x1: float, y0: float, y1: float, z: float, lit := false, tint := Color.WHITE) -> void:
+		part(cell, Rect2(0, 0, 1, 1), x0, x1, y0, y1, z, lit, tint)
+
+	## The same with only `sub` of the cell on it (0..1, from the bottom left).
+	func part(cell: String, sub: Rect2, x0: float, x1: float, y0: float, y1: float, z: float, lit := false, tint := Color.WHITE) -> void:
 		var c: Array = CELLS[cell]
 		var wm: float = c[2]
-		var crop := minf(x1 - x0, wm) / wm
-		var u0 := (float(c[0]) + 0.5 - crop * 0.5) / COLS
-		var u1 := (float(c[0]) + 0.5 + crop * 0.5) / COLS
-		var v0 := float(c[1]) / ROWS          # top of the cell
-		var v1 := (float(c[1]) + 1.0) / ROWS
+		var crop := minf((x1 - x0) / sub.size.x, wm) / wm
+		var left := float(c[0]) + 0.5 - crop * 0.5
+		var u0 := (left + crop * sub.position.x) / COLS
+		var u1 := (left + crop * sub.end.x) / COLS
+		var v0 := (float(c[1]) + 1.0 - sub.end.y) / ROWS          # top
+		var v1 := (float(c[1]) + 1.0 - sub.position.y) / ROWS
 		var n := (xf.basis * Vector3.BACK).normalized()
 		var pts := [xf * Vector3(x0, y0, z), xf * Vector3(x1, y0, z), xf * Vector3(x1, y1, z), xf * Vector3(x0, y1, z)]
 		var uvs := [Vector2(u0, v1), Vector2(u1, v1), Vector2(u1, v0), Vector2(u0, v0)]
@@ -186,7 +197,7 @@ class Cutout:
 
 
 ## Meshes that get the pixel-art tiles (see _place).
-const PX_WALLS := ["Neighbours", "Front", "SchoolSide", "SchoolYard", "BackYards", "Court"]
+const PX_WALLS := ["SchoolInside", "Neighbours", "Front", "SchoolSide", "SchoolYard", "BackYards", "Court"]
 const PX_GROUND := ["Paving"]
 
 
@@ -235,6 +246,7 @@ static func build(parent: Node3D, foot_y: float, layers: int) -> void:
 	_school_side(root, foot_y, layers)
 	_school_yard(root, foot_y, layers)
 	SchoolCourt.build(root, foot_y, layers)
+	SchoolInside.build(root, foot_y, layers)
 	Traffic.add_to(root, foot_y, layers)
 	# The school also shows over the courtyard wall, so it stays on indoors.
 	for n in root.get_children():
@@ -270,7 +282,7 @@ static func _ground(root: Node3D, foot_y: float) -> void:
 			var a := ring[i]
 			var b := ring[(i + 1) % ring.size()]
 			var mid := (a + b) * 0.5
-			if mid.distance_to((GATE_L + GATE_R) * 0.5) < 0.5 or mid.distance_to(Vector2(13.0, 46.6)) < 0.5:
+			if mid.distance_to((GATE_L + GATE_R) * 0.5) < 0.5 or mid.distance_to((SCHOOL_DOOR_L + SCHOOL_DOOR_R) * 0.5) < 0.5 or mid.distance_to(Vector2(13.0, 46.6)) < 0.5:
 				continue
 			_shape(fence, Vector3(a.distance_to(b) + 0.3, 7.0, 0.4),
 				Transform3D(Basis(Vector3.UP, -(b - a).angle()), Vector3(mid.x, foot_y + 3.5, mid.y)))
@@ -334,7 +346,7 @@ static func _paving(root: Node3D, foot_y: float, layers: int) -> void:
 	p.face(grey, [at * Vector3(0, 0.028, 3.3), at * Vector3(0, 0.028, 0), at * Vector3(-4.5, 0.028, -16.2),
 		at * Vector3(-10.2, 0.028, -15.0), at * Vector3(-3.6, 0.028, 0.5)], Vector3.UP)
 	# Zebras: over Preslova at both ends, and over V Botanice.
-	for z in [[Vector2(-42.5, 47.4), Vector2(-51.7, 52.7)], [Vector2(-76.0, -36.6), Vector2(-85.0, -29.2)],
+	for z in [[Vector2(-42.5, 47.4), Vector2(-51.7, 52.7)], [Vector2(-77.2, -35.6), Vector2(-85.0, -29.2)],
 			[Vector2(-77.35, -44.79), Vector2(-83.06, -53.59)]]:
 		var a: Vector2 = z[0]
 		var b: Vector2 = z[1]
@@ -625,7 +637,7 @@ static func _furniture(root: Node3D, foot_y: float, layers: int) -> void:
 	meter.poly(black, PackedVector2Array([Vector2(-0.3, 1.45), Vector2(0.3, 1.45), Vector2(0.3, 1.52), Vector2(-0.3, 1.62)]), -0.2, 0.2, true)
 	meter.rect(blue, -0.13, 0.13, 0.95, 1.35, 0.15, 0.16)
 	put.call(meter, at.call(9.6, 50.2, 0.0), Vector3(0.4, 1.5, 0.3))
-	for b in [[2.6, 50.2, 0.0], [-17.0, 50.2, 0.0], [-47.4, 38.9, 25.0], [-61.4, 2.2, 22.0]]:
+	for b in [[2.6, 50.2, 0.0], [-17.0, 50.2, 0.0], [-45.9, 38.9, 25.0], [-61.1, 2.1, 22.0]]:
 		var p := Paint.new()
 		p.rect(Color(0.5, 0.45, 0.38), -0.3, 0.3, 0.0, 0.85, -0.3, 0.3, true)
 		p.rect(steel, -0.22, 0.22, 0.85, 1.0, -0.22, 0.22, true)
@@ -646,7 +658,7 @@ static func _furniture(root: Node3D, foot_y: float, layers: int) -> void:
 				var l := _label(signs, b[4], Vector3.ZERO, 110, Color(0.85, 0.85, 0.85), layers)
 				l.transform = xf * Transform3D(Basis(Vector3.UP, side), Vector3(0.7, (y0 + y1) * 0.5, 0.02 if side == 0.0 else -0.02))
 	# Zebra signs, bollards at the corner.
-	for z in [[-43.6, 48.9, 60.0], [-77.4, -34.6, 200.0]]:
+	for z in [[-40.4, 47.5, 60.0], [-75.6, -33.1, 200.0]]:
 		var p := Paint.new()
 		p.rect(steel, -0.03, 0.03, 0.0, 3.0, -0.03, 0.03, true)
 		p.rect(blue, -0.32, 0.32, 2.3, 2.94, 0.03, 0.05, true)
@@ -743,7 +755,11 @@ static func _school(root: Node3D, foot_y: float, layers: int) -> void:
 		# The ground floor is open where the gate goes through to the court.
 		var gate0 := bay * (GATE_BAY + 0.5) - 1.65
 		var gate1 := gate0 + 3.3
-		for run in ([[x0, gate0], [gate1, x1]] if x1 > gate1 else [[x0, x1]]):
+		var door0 := bay * (DOOR_BAY + 0.5) - DOOR_HALF
+		var door1 := door0 + DOOR_HALF * 2.0
+		if x0 == 0.0:
+			p.rect(OCHRE, door0, door1, DOOR_TOP * SCHOOL_TOP / EAVES, 4.7, -0.1, z)
+		for run in ([[x0, gate0], [gate1, x1]] if x1 > gate1 else [[x0, door0], [door1, x1]] if x0 == 0.0 else [[x0, x1]]):
 			p.rect(OCHRE, run[0], run[1], 0.0, 4.7, -0.1, z)
 		if x1 > gate1:
 			p.rect(OCHRE, gate0, gate1, 3.65, 4.7, -0.1, z)
@@ -774,8 +790,15 @@ static func _school(root: Node3D, foot_y: float, layers: int) -> void:
 			p.poly(CREAM, band, z, z + 0.14)
 			for s in [-2.0, 1.65]:
 				p.rect(CREAM, cx + s, cx + s + 0.35, 0.0, 2.5, z, z + 0.14)
+		elif i == DOOR_BAY:
+			# Round the opening; the leaves themselves are a Door (SchoolInside).
+			var h := DOOR_TOP * SCHOOL_TOP / EAVES
+			var side := 0.5 - DOOR_HALF / bay
+			atlas.part("door", Rect2(0, 0, side, h / 4.7), bx0, cx - DOOR_HALF, 0.0, h, z)
+			atlas.part("door", Rect2(1.0 - side, 0, side, h / 4.7), cx + DOOR_HALF, bx1, 0.0, h, z)
+			atlas.part("door", Rect2(0, h / 4.7, 1, 1.0 - h / 4.7), bx0, bx1, h, 4.7, z)
 		else:
-			atlas.quad("door" if i == DOOR_BAY else "ground", bx0, bx1, 0.0, 4.7, z, i != DOOR_BAY and rng.randf() < 0.06)
+			atlas.quad("ground", bx0, bx1, 0.0, 4.7, z, rng.randf() < 0.06)
 		atlas.quad("mid_first" if mid else "first", bx0, bx1, 4.7, 9.0, z, rng.randf() < 0.08)
 		atlas.quad("mid_second" if mid else "second", bx0, bx1, 9.0, eave, z, rng.randf() < 0.06)
 		if mid:
@@ -853,8 +876,6 @@ static func _school(root: Node3D, foot_y: float, layers: int) -> void:
 		l.double_sided = false
 		l.layers = layers
 		holder.add_child(l)
-	NoteSpot.make(holder, Transform3D(Basis(), Vector3(door_x, 1.5, 0.2)), Vector3(2.5, 3.0, 0.5),
-		"sspš. locked. it's four in the morning.")
 
 
 ## The school seen from V Botanice: the blank gable under its red mansard, the
