@@ -4,6 +4,49 @@ extends SceneTree
 ## that have no painted art yet.   godot --headless --path . --script tools/gen_icons.gd
 
 const ICONS := {
+	"clip": {
+		"rows": [
+			"................",
+			"...........XX...",
+			"..........XSSX..",
+			".........XSXXSX.",
+			"........XSXSXSX.",
+			".......XSXSXSX..",
+			"......XSXSXSX...",
+			".....XSXSXSX....",
+			".....XSXXSX.....",
+			".....XSSSX......",
+			"....XSXXX.......",
+			"...XSX..........",
+			"..XSX...........",
+			".XSX............",
+			".XX.............",
+			"................",
+		],
+		"pal": {"X": Color(0.07, 0.07, 0.08), "S": Color(0.78, 0.8, 0.84)},
+	},
+	"switch": {
+		"rows": [
+			"................",
+			"................",
+			"................",
+			"...XXXXXXXXXXX..",
+			"..XTTTTTTTTTTX..",
+			".XTTTTTTTTTTBX..",
+			"XXXXXXXXXXXXBX..",
+			"XGBGBGBGBGBXBX..",
+			"XBBBBBBBBBBXBX..",
+			"XKBKBKBKBKBXBX..",
+			"XKBKBKBKBKBXX...",
+			"XBBBBBBBBBBX....",
+			"XXXXXXXXXXXX....",
+			"................",
+			"................",
+			"................",
+		],
+		"pal": {"X": Color(0.06, 0.06, 0.07), "T": Color(0.42, 0.5, 0.62), "B": Color(0.24, 0.3, 0.4),
+			"G": Color(0.3, 0.95, 0.45), "K": Color(0.09, 0.09, 0.1)},
+	},
 	"energy": {
 		"rows": [
 			"................",

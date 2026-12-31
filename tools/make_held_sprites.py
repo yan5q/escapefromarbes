@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""First-person sprites for the screwdriver, the can and the vacuum.
+"""First-person sprites for the screwdriver, the paper clip, the switch, the can and the vacuum.
 
 The hand is the one from item_cutter_held.png with the cutter taken out; the
 item is drawn between its fingers and its palm, 90x90 px, saved 4x like the rest.
@@ -81,6 +81,23 @@ def screwdriver(img):
         bar(img, (x + 1.9, y + 1.8), (x, y), 11.6, RUBBER)
 
 
+def clip(img):
+    d = ImageDraw.Draw(img)
+    wire = [(3, 9), (24, 30), (33, 34), (35, 30), (27, 21), (22, 20), (21, 24), (31, 36)]
+    d.line(wire, fill=STEEL[1] + (255,), width=3, joint="curve")
+    d.line([(x, y - 1) for x, y in wire], fill=STEEL[0] + (255,), width=1)
+
+
+def switch(img):
+    d = ImageDraw.Draw(img)
+    d.polygon([(2, 22), (12, 8), (52, 26), (43, 42)], fill=(108, 126, 154, 255))
+    d.polygon([(2, 22), (43, 42), (43, 56), (2, 35)], fill=(60, 74, 100, 255))
+    for i in range(6):
+        x, y = 5 + i * 6.2, 27 + i * 3.05
+        d.polygon([(x, y + 1), (x + 4, y + 3), (x + 4, y + 7), (x, y + 5)], fill=(22, 21, 22, 255))
+        d.point((x + 1, y - 1), fill=(96, 230, 120, 255))
+
+
 def can(img):
     lid = [(214, 208, 192), (180, 175, 164), (132, 128, 122), (92, 88, 86)]
     bar(img, (31, 66), (17, 11), 29, GREEN)
@@ -111,7 +128,7 @@ def vacuum(img):
 
 def main():
     fingers, palm = layers()
-    for name, draw, in_front in (("screwdriver", screwdriver, True), ("energy", can, False), ("vacuum", vacuum, True)):
+    for name, draw, in_front in (("screwdriver", screwdriver, True), ("clip", clip, True), ("switch", switch, True), ("energy", can, False), ("vacuum", vacuum, True)):
         item = Image.new("RGBA", (N, N))
         draw(item)
         item = outline(item)

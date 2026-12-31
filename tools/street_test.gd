@@ -37,6 +37,30 @@ func _follow(points: Array, patience := 3600) -> bool:
 	return true
 
 
+func _door(id: String) -> Door:
+	for d: Door in get_nodes_in_group("level_doors"):
+		if d.story_id == id:
+			return d
+	return null
+
+
+func _in_the_road() -> Array:
+	var out: Array = []
+	var things := current_scene.find_children("StreetLamp*", "Node3D", true, false)
+	things.append_array(current_scene.find_child("StreetFurniture", true, false).get_children())
+	for n: Node3D in things:
+		var at := Vector2(n.global_position.x, n.global_position.z)
+		for lane in Traffic.LANES:
+			for i in lane["way"].size() - 1:
+				if Geometry2D.get_closest_point_to_segment(at, lane["way"][i], lane["way"][i + 1]).distance_to(at) < Traffic.HALF_WIDTH + 0.9:
+					out.append(at)
+	return out
+
+
+func _way_in() -> Array:
+	return SchoolCourt.WAY_IN.map(SchoolCourt._world)
+
+
 func _back_rooms_visible() -> bool:
 	return (get_first_node_in_group("house_back_rooms") as Node3D).visible
 
@@ -61,6 +85,8 @@ func _run() -> void:
 	for i in 60:
 		await process_frame
 
+	var in_road := _in_the_road()
+	_check(in_road.is_empty(), "no lamp, sign or bin stands where the cars go %s" % str(in_road))
 	_player.global_position = Vector3(13.585, -1.6, 44.5)
 	_check(_back_rooms_visible(), "indoors the whole house is there")
 	_check(await _follow([Vector2(13.585, 50.6)]), "out of the front door")
@@ -69,22 +95,22 @@ func _run() -> void:
 	_check(MapZones.outside(_player) and _back_rooms_visible(), "the house stays on while the door is open and near")
 	_check(await _follow([Vector2(9.0, 49.8), Vector2(-34.0, 49.0), Vector2(-41.6, 45.6), Vector2(-48.0, 31.5)]), "along the row, round the corner")
 	_check(await _follow([Vector2(-72.9, -29.8)]), "down Preslova to the school door")
-	var hit := false
-	for n in current_scene.find_children("*", "NoteSpot", true, false):
-		hit = hit or (n as Node3D).global_position.distance_to(_player.global_position) < 3.5
-	_check(hit, "school door within reach")
+	_check(_door("school_front").get_anchor_position().distance_to(_player.global_position) < 3.5, "school door within reach")
 	_check(MapZones.outside(_player) and not front.is_open() and not _back_rooms_visible(), "door shut itself, house map off")
 	_check(not await _follow([Vector2(-78.2, -42.0)], 600), "V Botanice is closed off")
-	_check(await _follow([Vector2(-72.9, -29.8), Vector2(-49.8, 30.1), Vector2(-47.2, 29.0), Vector2(-44.3, 24.9), Vector2(-33.4, 9.3)]), "through the school gate")
+	_door("next_zone").force_open()
+	_check(await _follow([Vector2(-72.9, -29.8), Vector2(-49.8, 30.1), ] + _way_in()), "through the school gate")
 	var court: Array = []
 	for q: Vector2 in SchoolCourt.LOOP:
 		var w := ArbesStreets._school_frame(0.0) * Vector3(q.x, 0, q.y)
 		court.append(Vector2(w.x, w.z))
 	_check(await _follow(court), "round the school court")
+	var out := _way_in()
+	out.reverse()
 	_check(_player.global_position.y < -2.3 and _back_rooms_visible(), "the court lies below the Arbes yard, back of the house showing")
-	_check(await _follow([Vector2(-33.4, 9.3), Vector2(-44.3, 24.9), Vector2(-47.2, 29.0), Vector2(-49.8, 30.1)]), "and out again")
+	_check(await _follow(out), "and out again")
 	_check(await _follow([Vector2(-48.0, 31.5),
-		Vector2(-41.6, 45.6), Vector2(-34.0, 49.0), Vector2(9.0, 49.8), Vector2(13.585, 51.0)]), "back to the house on foot")
+		Vector2(-41.6, 45.6), Vector2(-34.0, 49.0), Vector2(9.0, 48.9), Vector2(13.585, 51.0)]), "back to the house on foot")
 	front.force_open()
 	for i in 5:
 		await physics_frame

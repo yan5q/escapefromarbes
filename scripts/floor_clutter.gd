@@ -142,7 +142,7 @@ static func _inside_any(p: Vector2, rects: Array) -> bool:
 	return false
 
 
-static func _footprints(room: Node3D, floor_y: float) -> Array:
+static func _footprints(room: Node3D, floor_y: float, taller := 0.02) -> Array:
 	## XZ rects of every collision box / cylinder resting on this floor.
 	var out: Array = []
 	for cs in room.find_children("*", "CollisionShape3D", true, false):
@@ -162,7 +162,7 @@ static func _footprints(room: Node3D, floor_y: float) -> Array:
 		var aabb := xf * AABB(-ext, ext * 2.0)
 		# Walls/floor slabs span the room: skip anything not standing on the floor
 		# or as large as the room itself.
-		if aabb.position.y > floor_y + 0.6 or aabb.end.y < floor_y + 0.02:
+		if aabb.position.y > floor_y + 0.6 or aabb.end.y < floor_y + taller:
 			continue
 		if aabb.size.y < 0.05:
 			continue

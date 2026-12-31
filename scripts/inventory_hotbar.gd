@@ -33,6 +33,20 @@ const ITEM_DEFS := {
 		"held_tex": "res://assets/ui/inventory/item_screwdriver_held.png",
 		"held_size": 240.0,
 	},
+	"clip": {
+		"name": "PAPER CLIP",
+		"icon": "res://assets/ui/inventory/item_clip.png",
+		"held": true,
+		"held_tex": "res://assets/ui/inventory/item_clip_held.png",
+		"held_size": 240.0,
+	},
+	"switch": {
+		"name": "NETWORK SWITCH",
+		"icon": "res://assets/ui/inventory/item_switch.png",
+		"held": true,
+		"held_tex": "res://assets/ui/inventory/item_switch_held.png",
+		"held_size": 240.0,
+	},
 	"energy": {
 		"name": "ENERGY DRINK",
 		"icon": "res://assets/ui/inventory/item_energy.png",

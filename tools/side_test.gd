@@ -66,25 +66,32 @@ func _run() -> void:
 	await create_timer(1.5).timeout
 	_check(get_nodes_in_group("story_reserve").is_empty(), "reserve colliders removed")
 	var net = story._level.get_node_or_null("NetBox")
-	_check(net != null, "net box in cellar " + str(story._net_room))
+	_check(net != null, "net box in the basement")
 	_check(story._vac_pickup != null, "vacuum spawned at " + str(story._vac_spot))
 	_check(story._startup_door != null and story._startup_door.locked, "startup door locked")
 	_check(story._can_box != null, "box of cans built")
 	print("advice: ", story._side_advice())
 
-	_check(net.get_node_or_null("QuestHighlight") != null and story._vac_pickup.get_node_or_null("QuestHighlight") != null, "net box and vacuum highlighted")
+	_check(net.get_node_or_null("QuestHighlight") == null and story._vac_pickup.get_node_or_null("QuestHighlight") != null, "vacuum highlighted, the net box only once you have a switch")
 	_check(story._can_box.get_node_or_null("QuestHighlight") == null, "the box of cans is not, yet")
 	var vb: Dictionary = story._room_bounds(int(story._vac_spot[0]), str(story._vac_spot[1]))
 	var vp: Vector3 = story._vac_pickup.global_position
 	var edge: float = minf(minf(vp.x - vb["min_x"], vb["max_x"] - vp.x), minf(vp.z - vb["min_z"], vb["max_z"] - vp.z))
 	_check(edge > 0.3 and edge < 0.8, "the vacuum stands by a wall (%.2f m)" % edge)
 
-	# Internet
+	# Internet (getting the switch out of the school: school_test)
+	story.on_prop_interact("net_box", net)
+	await _frames(3)
+	_check(not HandGame.running(story), "nothing to plug in without a switch")
+	_check(net.global_position.y < -1.0, "the box is in the basement (%.1f)" % net.global_position.y)
+	story._inv.give_item("switch", true)
+	await create_timer(0.6).timeout
+	_check(net.get_node_or_null("QuestHighlight") != null and str(story._school_step()).contains("basement"), "with the switch: " + story._school_step())
 	story.on_prop_interact("net_box", net)
 	_check(await HANDS.leave(self) and not bool(story._side.get("net_fixed", false)) and not story._player_locked, "Q walks away from the cable")
 	story.on_prop_interact("net_box", net)
 	await HANDS.solve(self)
-	_check(bool(story._side.get("net_fixed", false)), "cable plugged")
+	_check(bool(story._side.get("net_fixed", false)) and not story._inv.has_item("switch"), "the switch is in")
 	story.on_npc_interact("petr", story._petr, story._player)
 	await _advance_until(story, func(): return story._quests.state("internet") == "done")
 	_check(story._quests.state("internet") == "done", "internet done")

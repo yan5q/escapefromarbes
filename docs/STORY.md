@@ -73,7 +73,7 @@ okraj plošiny, E ho vytáhne. Dole v kanclu fotku postne.
 
 | # | Quest | Kdo | Co se dělá | Odsekne |
 |---|-------|-----|-----------|---------|
-| 1 | **Internet** | Petr | Ve sklepě je vytopený / vytržený router nebo switch. Najít ho ve tmě, přepojit, nahodit. | Petr dodělá web a jde domů |
+| 1 | **Internet** | Petr | Chybí switch, mají ho v IT na SSPŠ. Hlavní vchod je na závoru, takže dveřmi NEXT ZONE na dvůr, sponka z popelnic, odemknout zadní dveře. IT ve třetím patře (levá chodba, první dveře vpravo) tě pošle do háje. Od té chvíle po škole chodí Sablík. Zapálit serverovnu v přízemí (levá chodba, druhé dveře vpravo), vrátit se pro switch a zapojit ho ve sklepě Arbesu. | Petr dodělá web a jde domů |
 | 2 | **Vysavač** | Petr | Vysavač zmizel. Pokaždé leží na jiném náhodném místě (víc možných spotů po baráku i ve sklepě). Najít a donést. | Petr si ve 2:00 vysaje |
 | 3 | **Startup** | — | Zamčený kancl cizí startup firmy (1. patro). Dostat se dovnitř (kód z post-itu / klíč u někoho jiného) a vzít energy drinky z lednice. | dodává předmět pro #4 |
 | 4 | **Patrik** | Patrik | Spí v Durgo Aqua (2. p.) a nic ho nevzbudí. Energy drink ze startupu ho postaví na nohy. | Patrik se probudí poprvé za celou smyčku |
@@ -133,8 +133,8 @@ Hráč nemá být úplně ztracený, ale ani vedený za ruku.
 4. ~~Kapitola 1 → reset ve 4:47 → kapitola 2.~~ Hotovo:
    kopnutí do dveří → klíče na gauči → hlavní dveře → karta „4:47 / chapter 2“
    → probuzení u gauče. Kapitola 2: nábytek jinde (kromě příběhových místností),
-   blikající světla, hlavní dveře nejdou, Petr tě nezná a pošle tě do sklepa,
+   blikající světla, hlavní dveře nejdou, Petr tě nezná a pošle tě do školy,
    ústředna v room_5 (sklep) se nechytí → 5 side questů v deníku.
    Testy: `tools/chapter_test.gd`, `tools/walk_test.gd`.
-5. ~~Side questy.~~ Hotovo: internet (síťová krabice s červenou LED v náhodné sklepní kóji), vysavač (náhodná místnost, Petr řekne patro), startup GRINDSET na 1. patře (keypad 0447, lednice s energiťáky), Patrik (vyber plechovku, E). Petr radí podle stavu a kroužkuje mapu. Test: `tools/side_test.gd`.
+5. ~~Side questy.~~ Hotovo: internet (switch z IT na SSPŠ, síťová krabice s červenou LED ve sklepě Arbesu, test `tools/school_test.gd`; Sablík ve škole, test `tools/sablik_test.gd`), vysavač (náhodná místnost, Petr řekne patro), startup GRINDSET na 1. patře (keypad 0447, lednice s energiťáky), Patrik (vyber plechovku, E). Petr radí podle stavu a kroužkuje mapu. Test: `tools/side_test.gd`.
 6. ~~Finále.~~ Hotovo: s 4/4 páka udrží 4:48 (true ending s epilogem). S méně questy jde ústředna „vynutit“, ale hodiny se vrátí (good ending vyjmenuje, kdo zůstal zaseknutý). Ráno přijde Mr. T, u hlavních dveří konfrontace: omluva = bad, boss fight = death nebo útěk. Checkpoint „4:48“. Test: `tools/finale_test.gd`.

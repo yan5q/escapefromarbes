@@ -22,6 +22,9 @@ const KINDS := {
 	"plug": [Vector3(0, -0.06, 0.55), Vector2(0.24, 0.16), "the one that blinks"],
 	"keypad": [Vector3(0, -0.03, 0.34), Vector2(0.07, 0.1), "four digits. there's only one number in this building."],
 	"drawer": [Vector3(0, -0.2, 0.5), Vector2(0.17, 0.16), "hold, and move the junk aside"],
+	"trash": [Vector3(0, -0.2, 0.55), Vector2(0.19, 0.17), "hold, and move the trash aside"],
+	"pick": [Vector3(0.1, 0.1, 0.36), Vector2(0.12, 0.08), "hold to turn. if it sticks, let go and feel for another spot."],
+	"burn": [Vector3(0, 0.02, 0.55), Vector2(0.21, 0.14), "hold the lighter under the wires until they catch"],
 	"cord": [Vector3(0, -0.34, 0.5), Vector2(0.14, 0.14), "wind the cord in. round and round."],
 	"pry": [Vector3(0.16, 0.14, 0.46), Vector2(0.11, 0.08), "wedge it in. left, right."],
 }
@@ -52,6 +55,7 @@ var _grabbed: Node3D
 var _grab_off := Vector2.ZERO
 var _angle := 0.0
 var _side := 0
+var _sweet := 0.0
 
 
 ## Runs one and says whether it was finished (false = walked away from it).
@@ -197,7 +201,7 @@ func _press() -> void:
 			_push_plug()
 		"keypad":
 			_digit(_key_at(cursor))
-		"drawer":
+		"drawer", "trash":
 			_grab()
 
 
@@ -430,16 +434,20 @@ func _build_drawer() -> void:
 
 ## Receipts, gum, a stapler: piled on the screwdriver when the drawer first opens.
 static func fill_drawer(tray: Node3D) -> void:
-	var specs := [
+	_pile(tray, "junk", [
 		[Vector3(0.11, 0.004, 0.15), Color(0.5, 0.48, 0.43), Vector2(-0.09, 0.02), 0.3],
 		[Vector3(0.1, 0.004, 0.14), Color(0.42, 0.44, 0.37), Vector2(0.08, -0.02), -0.4],
 		[Vector3(0.13, 0.03, 0.035), Color(0.12, 0.13, 0.16), Vector2(-0.02, 0.01), 0.7],
 		[Vector3(0.07, 0.015, 0.025), Color(0.2, 0.5, 0.42), Vector2(0.1, 0.03), 1.1],
 		[Vector3(0.1, 0.012, 0.07), Color(0.5, 0.2, 0.16), Vector2(-0.11, -0.03), -0.2],
-	]
+	])
+
+
+## Size, colour, where on the board, turn; the last one lies on top.
+static func _pile(tray: Node3D, key: String, specs: Array) -> void:
 	for i in specs.size():
 		var j := ItemModels.box(tray, specs[i][0], Vector3(specs[i][2].x, -0.02 + i * 0.006, 0.03 - specs[i][2].y),
-			_m("junk%d" % i, specs[i][1]), Vector3(0, specs[i][3], 0))
+			_m("%s%d" % [key, i], specs[i][1]), Vector3(0, specs[i][3], 0))
 		j.name = "Junk%d" % i
 
 
@@ -478,6 +486,115 @@ func _tick_drawer(_delta: float) -> void:
 		var to := (cursor + _grab_off).clamp(-_half, _half)
 		var at := to_local(_grabbed.global_position)
 		_grabbed.global_position = to_global(Vector3(to.x, to.y, at.z))
+
+
+# --- SSPŠ's bins: the paper clip is at the bottom ----------------------------------
+
+func _build_trash() -> void:
+	_build_drawer()
+
+
+func _tick_trash(delta: float) -> void:
+	_tick_drawer(delta)
+
+
+## A pizza box, homework, a crushed can, a banana skin, a cup.
+static func fill_bin(tray: Node3D) -> void:
+	_pile(tray, "trash", [
+		[Vector3(0.15, 0.004, 0.19), Color(0.62, 0.62, 0.58), Vector2(0.05, 0.0), 0.5],
+		[Vector3(0.14, 0.004, 0.18), Color(0.55, 0.58, 0.64), Vector2(-0.09, 0.02), -0.3],
+		[Vector3(0.07, 0.04, 0.1), Color(0.5, 0.1, 0.09), Vector2(0.11, 0.03), 0.9],
+		[Vector3(0.05, 0.02, 0.14), Color(0.6, 0.5, 0.12), Vector2(-0.12, -0.04), 1.2],
+		[Vector3(0.2, 0.03, 0.2), Color(0.42, 0.31, 0.2), Vector2(0.0, 0.01), 0.15],
+	])
+
+
+# --- SSPŠ's back door: feel for the spot where the clip turns the lock ---------------
+
+const GIVE := 0.012      # this close to the spot it goes all the way round
+
+func _build_pick() -> void:
+	var brass := _m("lock", Color(0.55, 0.45, 0.24), 0.35, 0.7)
+	var flat := Vector3(PI * 0.5, 0, 0)
+	ItemModels.box(self, Vector3(0.09, 0.2, 0.006), Vector3(0, 0.02, -0.006), _m("lock_plate", Color(0.3, 0.29, 0.28), 0.5, 0.5))
+	ItemModels.cyl(self, 0.034, 0.034, 0.012, 18, Vector3.ZERO, brass, flat)
+	_cut = ItemModels.cyl(self, 0.024, 0.024, 0.008, 18, Vector3(0, 0, 0.007), _m("lock_core", Color(0.7, 0.6, 0.36), 0.3, 0.8), flat)
+	ItemModels.box(_cut, Vector3(0.006, 0.002, 0.026), Vector3(0, 0.005, 0), _m("hole", Color(0.01, 0.01, 0.012)))
+	var clip := ItemModels.build("clip", "world", false)
+	clip.rotation.y = -PI * 0.5      # its straight end into the keyhole
+	clip.position.z = 0.055
+	_hand_with(clip)
+	_sweet = [-0.085, -0.05, 0.045, 0.08][absi(int(story._seed)) % 4]
+
+
+func _tick_pick(delta: float) -> void:
+	# The further from the spot, the sooner it sticks.
+	var limit := clampf(1.0 - (absf(cursor.x - _sweet) - GIVE) / 0.1, 0.1, 1.0)
+	if held:
+		var before := progress
+		progress = minf(progress + delta * 1.1, limit) if progress <= limit else limit
+		if limit < 1.0 and progress >= limit:
+			_sound("metal", -20.0, 1.9, 0.22)
+			_hand.position = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * 0.0012
+		elif progress > before:
+			_sound("switch", -16.0, 1.0 + progress, 0.14)
+	else:
+		progress = move_toward(progress, 0.0, delta * 3.0)
+		_hand.position = Vector3.ZERO
+	_hand.rotation = Vector3(-cursor.y * 2.0, cursor.x * 5.0, 0)
+	_cut.rotation = Vector3(PI * 0.5, 0, 0)
+	_cut.rotate_z(-progress * PI * 0.5)
+	if progress > 0.99:
+		_sound("latch", -3.0, 0.9)
+		_end(true)
+
+
+# --- SSPŠ's servers: a lighter under three bundles of bare wire ---------------------
+
+const WIRES := [Vector2(-0.13, 0.03), Vector2(0.01, -0.02), Vector2(0.14, 0.05)]
+var _heat := [0.0, 0.0, 0.0]
+var _flames: Array[Node3D] = []
+
+func _build_burn() -> void:
+	for i in WIRES.size():
+		var w: Vector2 = WIRES[i]
+		for k in 5:
+			var tip := Vector3(w.x - 0.02 + k * 0.01, w.y + 0.004 * (k % 2), 0.01)
+			ItemModels.segment(self, tip, tip + Vector3((k - 2) * 0.012, 0.2, -0.02), 0.005, 0.005,
+				_m("wire%d" % (k % 3), [Color(0.6, 0.12, 0.1), Color(0.12, 0.35, 0.65), Color(0.6, 0.5, 0.12)][k % 3]))
+		_flames.append(_flame(self, Vector3(w.x, w.y, 0.02), 0.03))
+	var lighter := Node3D.new()      # the hand is where its flame is
+	ItemModels.box(lighter, Vector3(0.022, 0.06, 0.012), Vector3(0, -0.06, 0), _m("lighter", Color(0.6, 0.1, 0.08), 0.3))
+	ItemModels.box(lighter, Vector3(0.022, 0.012, 0.012), Vector3(0, -0.024, 0), _m("lighter_top", Color(0.7, 0.7, 0.72), 0.3, 0.8))
+	_blink = _flame(lighter, Vector3(0, -0.018, 0), 0.02)
+	_hand_with(lighter)
+	cursor = Vector2(0.0, -0.12)
+
+
+## A little cone of fire standing on `at`.
+func _flame(parent: Node3D, at: Vector3, h: float) -> MeshInstance3D:
+	var f := ItemModels.cyl(parent, 0.0, h * 0.28, h, 6, at + Vector3(0, h * 0.5, 0), _glow(Color(1.0, 0.55, 0.12)))
+	f.visible = false
+	return f
+
+
+func _tick_burn(delta: float) -> void:
+	_hand.position = Vector3(cursor.x, cursor.y, 0.035)
+	if held and not _blink.visible:
+		_sound("switch", -10.0, 1.8)
+	_blink.visible = held
+	_blink.scale.y = randf_range(0.8, 1.2)
+	progress = 0.0
+	for i in WIRES.size():
+		if held and _heat[i] < 1.0 and cursor.distance_to(WIRES[i]) < 0.032:
+			_heat[i] = minf(_heat[i] + delta * 1.2, 1.0)
+			_sound("cloth", -16.0, 2.4, 0.2)
+		_flames[i].visible = _heat[i] > 0.15
+		_flames[i].scale = Vector3.ONE * _heat[i] * randf_range(1.6, 2.2)
+		progress += _heat[i] / WIRES.size()
+	if progress > 0.99:
+		_sound("thud", -4.0, 0.6)
+		_end(true)
 
 
 # --- The vacuum: wind the cord in first -------------------------------------------

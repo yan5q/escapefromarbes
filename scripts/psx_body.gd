@@ -38,7 +38,8 @@ var _inv: Transform3D
 
 
 ## `outfit`: sleeve / leg (how far the cloth goes: metres along the arm, height
-## of the trouser hem), hem (bottom of the top), width, collar, watch.
+## of the trouser hem), hem (bottom of the top), width, belly (metres it
+## sticks out, may be left out), collar, watch.
 static func build(skin: Skin, to_model: Transform3D, outfit: Dictionary) -> ArrayMesh:
 	return new()._build(skin, to_model, outfit)
 
@@ -48,7 +49,7 @@ func _build(skin: Skin, to_model: Transform3D, o: Dictionary) -> ArrayMesh:
 		_bind[String(skin.get_bind_name(i)).replace("_", ".")] = i
 	_inv = to_model.affine_inverse()
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_torso(float(o["hem"]), float(o["width"]))
+	_torso(float(o["hem"]), float(o["width"]), float(o.get("belly", 0.0)))
 	for side in [1.0, -1.0]:
 		_arm(side, float(o["sleeve"]), float(o["width"]))
 		_leg(side, float(o["leg"]), float(o["baggy"]))
@@ -68,14 +69,24 @@ func _build(skin: Skin, to_model: Transform3D, o: Dictionary) -> ArrayMesh:
 
 # --- Parts --------------------------------------------------------------------
 
-func _torso(hem: float, width: float) -> void:
+func _torso(hem: float, width: float, belly := 0.0) -> void:
 	# [y, half width, front, back]
 	var rows := [
 		[hem, 0.168, 0.112, 0.112], [1.0, 0.156, 0.104, 0.098], [1.12, 0.156, 0.106, 0.094],
 		[1.26, 0.174, 0.116, 0.104], [1.36, 0.182, 0.112, 0.108], [1.42, 0.165, 0.092, 0.096],
 		[1.46, 0.118, 0.074, 0.08], [1.49, 0.072, 0.058, 0.064], [1.496, 0.03, 0.025, 0.025],
 	]
+	if belly > 0.0:      # a ball from under the belt to the chest, with rings enough to be one
+		for y in [0.9, 0.95, 1.05, 1.08, 1.18, 1.22, 1.3]:
+			rows.append([y, 0.16, 0.107, 0.097])
+		rows.sort_custom(func (p: Array, q: Array) -> bool: return p[0] < q[0])
+	for row in rows:
+		var out := belly * sqrt(maxf(1.0 - pow((float(row[0]) - 1.02) / 0.36, 2.0), 0.0))
+		row[1] += out * 0.4
+		row[2] += out
+		row[3] += out * 0.3
 	var span := 1.49 - hem
+	var cloth := width * maxf(1.0, (0.17 + 0.4 * belly) / 0.185)      # the atlas has to reach round it
 	for r in rows.size() - 1:
 		var a: Array = rows[r]
 		var b: Array = rows[r + 1]
@@ -88,8 +99,8 @@ func _torso(hem: float, width: float) -> void:
 			var va := (1.49 - float(a[0])) / span
 			var vb := (1.49 - float(b[0])) / span
 			_quad([ring_a[i], ring_a[j], ring_b[j], ring_b[i]],
-				[Vector2(_flat_u(ring_a, i, front, width), va), Vector2(_flat_u(ring_a, j, front, width), va),
-				Vector2(_flat_u(ring_b, j, front, width), vb), Vector2(_flat_u(ring_b, i, front, width), vb)], rect,
+				[Vector2(_flat_u(ring_a, i, front, cloth), va), Vector2(_flat_u(ring_a, j, front, cloth), va),
+				Vector2(_flat_u(ring_b, j, front, cloth), vb), Vector2(_flat_u(ring_b, i, front, cloth), vb)], rect,
 				Vector3(0, (float(a[0]) + float(b[0])) * 0.5, 0.045))
 
 

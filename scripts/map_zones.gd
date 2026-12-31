@@ -27,7 +27,7 @@ static func outside(p: Node3D) -> bool:
 	if p == null:
 		return false
 	var at := p.global_position
-	return at.y < 2.0 and (at.z > LINE or at.x < -1.0)
+	return at.y < 2.0 and (at.z > LINE or at.x < -1.0) or SchoolInside.contains(at)      # the school goes up three floors
 
 
 func _ready() -> void:

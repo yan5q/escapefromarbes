@@ -1248,10 +1248,10 @@ func _streetlamps() -> void:
 	var spots := [
 		# Sidewalk in front of the row on Arbesovo náměstí (neighbours now sit
 		# wall-to-wall on both sides, so no side lamps).
-		Vector3(-14.0, 0, 51.5), Vector3(4.0, 0, 51.5), Vector3(22.0, 0, 51.5), Vector3(40.0, 0, 51.5),
-		Vector3(58.0, 0, 51.5),
+		Vector3(-14.0, 0, 50.6), Vector3(4.0, 0, 50.6), Vector3(22.0, 0, 50.6), Vector3(40.0, 0, 50.6),
+		Vector3(58.0, 0, 50.6),
 		# Round the corner and down Preslova, along the school's pavement.
-		Vector3(-32.0, 0, 51.2), Vector3(-48.6, 0, 37.5), Vector3(-56.9, 0, 15.5), Vector3(-65.6, 0, -6.0),
+		Vector3(-32.0, 0, 50.6), Vector3(-46.7, 0, 37.0), Vector3(-55.3, 0, 16.7), Vector3(-64.6, 0, -6.4),
 		Vector3(-73.0, 0, -26.5), Vector3(-65.5, 0, -52.6), Vector3(-52.0, 0, -66.5),
 	]
 	var pole_mat := _mat_color("lamp_pole", Color(0.08, 0.09, 0.08), 0.45, 0.5)

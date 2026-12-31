@@ -19,6 +19,12 @@ static func build(item_id: String, variant: String, viewmodel: bool) -> Node3D:
 			_cutter(root, viewmodel)
 		"screwdriver":
 			_screwdriver(root, viewmodel)
+		"clip":
+			_clip(root, viewmodel)
+		"bozkov":
+			_bozkov(root, viewmodel)
+		"switch":
+			_switch(root, viewmodel)
 		"keys":
 			_keys(root, viewmodel, variant)
 		"energy":
@@ -140,6 +146,50 @@ static func _screwdriver(root: Node3D, vm: bool) -> void:
 	cyl(root, 0.012, 0.016, 0.02, 8, Vector3(-0.04, 0, 0), yellow, rz)
 	cyl(root, 0.0035, 0.0035, 0.11, 6, Vector3(-0.105, 0, 0), steel, rz)
 	box(root, Vector3(0.016, 0.0025, 0.007), Vector3(-0.165, 0, 0), steel)
+
+
+## A paper clip bent open: one long straight end at -X, the loop still in it.
+static func _clip(root: Node3D, vm: bool) -> void:
+	var steel := mat("steel", Color(0.78, 0.8, 0.84), vm, 0.22, 0.9, 0.6)
+	var pts := [Vector3(-0.055, 0, 0), Vector3(0.0, 0, 0), Vector3(0.03, 0.008, 0), Vector3(0.036, 0.002, 0), Vector3(0.03, -0.006, 0),
+		Vector3(0.006, -0.006, 0), Vector3(0.002, -0.001, 0), Vector3(0.006, 0.004, 0), Vector3(0.026, 0.004, 0)]
+	for i in pts.size() - 1:
+		segment(root, pts[i], pts[i + 1], 0.0022, 0.0022, steel)
+
+
+## A bottle of blue Božkov, standing, held by the neck (the origin).
+static func _bozkov(root: Node3D, vm: bool) -> void:
+	var glass := mat("bozkov_glass", Color(0.05, 0.2, 0.62), vm, 0.12, 0.1, 0.8)
+	var label := mat("bozkov_label", Color(0.88, 0.89, 0.9), vm, 0.7)
+	var cap := mat("bozkov_cap", Color(0.72, 0.74, 0.78), vm, 0.3, 0.7)
+	cyl(root, 0.04, 0.04, 0.17, 12, Vector3(0, -0.175, 0), glass)
+	cyl(root, 0.015, 0.04, 0.05, 12, Vector3(0, -0.065, 0), glass)
+	cyl(root, 0.014, 0.015, 0.07, 10, Vector3(0, -0.005, 0), glass)
+	cyl(root, 0.017, 0.017, 0.025, 10, Vector3(0, 0.04, 0), cap)
+	cyl(root, 0.0408, 0.0408, 0.085, 12, Vector3(0, -0.18, 0), label)
+	for side in [0.0, PI]:
+		var l := Label3D.new()
+		l.text = "BOŽKOV"
+		l.font = load("res://assets/fonts/GeistPixel-Square.ttf")
+		l.font_size = 32
+		l.pixel_size = 0.0005
+		l.outline_size = 0
+		l.modulate = Color(0.06, 0.16, 0.5)
+		l.position = Vector3(0, -0.175, 0.0425).rotated(Vector3.UP, side)
+		l.rotation.y = side
+		root.add_child(l)
+
+
+## An eight-port network switch, ports to the front (+Z).
+static func _switch(root: Node3D, vm: bool) -> void:
+	var shell := mat("switch_shell", Color(0.2, 0.25, 0.34), vm, 0.45, 0.4)
+	var dark := mat("rubber", Color(0.05, 0.05, 0.055), vm, 0.85)
+	var led := mat("switch_led", Color(0.2, 0.85, 0.35), vm, 0.4)
+	box(root, Vector3(0.24, 0.045, 0.13), Vector3.ZERO, shell)
+	for i in 8:
+		var x := -0.084 + i * 0.024
+		box(root, Vector3(0.017, 0.014, 0.004), Vector3(x, -0.006, 0.065), dark)
+		box(root, Vector3(0.006, 0.004, 0.004), Vector3(x, 0.012, 0.065), led)
 
 
 static func _keys(root: Node3D, vm: bool, variant: String) -> void:

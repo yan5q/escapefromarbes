@@ -32,6 +32,7 @@ static func data() -> Dictionary:
 		var f := FileAccess.open(DATA, FileAccess.READ)
 		if f:
 			_data = JSON.parse_string(f.get_as_text())
+			SchoolCourt.reshape(_data["buildings"])
 	return _data
 
 
@@ -198,13 +199,9 @@ static func _cap(st: SurfaceTool, poly: PackedVector2Array, y: float, tint: Colo
 	var idx := Geometry2D.triangulate_polygon(poly)
 	if idx.is_empty():
 		return
-	var cw := Geometry2D.is_polygon_clockwise(poly)
 	for t in range(0, idx.size(), 3):
-		var tri := [idx[t], idx[t + 1], idx[t + 2]]
-		# Godot front faces are clockwise when viewed from the front (above).
-		if not cw:
-			tri = [tri[0], tri[2], tri[1]]
-		for k in tri:
+		# Always wound to face up, whichever way round the outline goes.
+		for k in [idx[t], idx[t + 1], idx[t + 2]]:
 			var p := poly[k]
 			st.set_color(tint)
 			st.set_uv(p)
@@ -272,15 +269,48 @@ static func _box(st: SurfaceTool, c: Vector3, s: Vector3, tint: Color, seed: flo
 
 # --- Streets ------------------------------------------------------------------------
 
+## Preslova and its corner with the square, where the mapped roads leave holes
+## between the asphalt and the houses; then the far pavement up to the fronts.
+const CORNER_ROAD := [Vector2(-77.1, -35.9), Vector2(-49.5, 32.4), Vector2(-42.6, 47.2), Vector2(-35.0, 51.1), Vector2(-27.0, 51.2), Vector2(-27.0, 57.5),
+	Vector2(-38.9, 61.0), Vector2(-47.5, 58.7), Vector2(-53.7, 54.3), Vector2(-62.2, 41.6), Vector2(-85.9, -25.8), Vector2(-85.0, -29.2)]
+const CORNER_WALK := [Vector2(-51.66, 52.67), Vector2(-49.83, 55.46), Vector2(-47.52, 58.68), Vector2(-54.2, 56.8), Vector2(-53.7, 54.3), Vector2(-62.2, 41.6), Vector2(-85.9, -25.8), Vector2(-85.93, -28.49)]
+
+## The slanted parking bays on the park's side of the square.
+static var PARKING := PackedVector2Array([Vector2(-34.0, 51.2), Vector2(78.0, 51.2), Vector2(78.0, 61.8), Vector2(-34.0, 61.8)])
+
+
+## A mapped footway without the stretches where it only crosses a road.
+static func _off_the_road(walk: Array, roads: Array) -> Array:
+	var line := PackedVector2Array()
+	for q in walk:
+		line.append(Vector2(q[0], q[1]))
+	var parts: Array = [line]
+	for road: PackedVector2Array in roads:
+		var left: Array = []
+		for part in parts:
+			left.append_array(Geometry2D.clip_polyline_with_polygon(part, road))
+		parts = left
+	return parts
+
+
 static func _streets(root: Node3D, d: Dictionary, foot_y: float, layers: int) -> void:
 	var road := SurfaceTool.new()
 	road.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var walk := SurfaceTool.new()
 	walk.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var asphalt: Array = [PARKING]
 	for r in d.get("roads", []):
-		var w: float = float(r["w"])
-		var foot := w < 3.0
-		_ribbon(walk if foot else road, r["p"], w, foot_y + (0.025 if foot else 0.015))
+		if float(r["w"]) >= 3.0:
+			_ribbon(road, r["p"], float(r["w"]), foot_y + 0.015)
+			var line := PackedVector2Array()
+			for q in r["p"]:
+				line.append(Vector2(q[0], q[1]))
+			asphalt.append_array(Geometry2D.offset_polyline(line, float(r["w"]) * 0.5))
+	for r in d.get("roads", []):
+		if float(r["w"]) < 3.0:
+			for part in _off_the_road(r["p"], asphalt):
+				if part.size() > 1:
+					_ribbon(walk, Array(part), float(r["w"]), foot_y + 0.025)
 	var green := SurfaceTool.new()
 	green.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for g in d.get("green", []):
@@ -295,6 +325,11 @@ static func _streets(root: Node3D, d: Dictionary, foot_y: float, layers: int) ->
 		_rail_pair(rails, t, foot_y + 0.04)
 
 	_mesh(root, "Roads", road, _flat(Color(0.075, 0.075, 0.08), 0.35), layers)
+	for c in [["CornerRoad", CORNER_ROAD, 0.012, Color(0.075, 0.075, 0.08), 0.35], ["CornerWalk", CORNER_WALK, 0.02, Color(0.33, 0.32, 0.31), 0.8]]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_cap(st, PackedVector2Array(c[1]), foot_y + float(c[2]), Color.WHITE, 0.0)
+		_mesh(root, c[0], st, _flat(c[3], c[4]), layers)
 	_mesh(root, "Footways", walk, _flat(Color(0.33, 0.32, 0.31), 0.8), layers)
 	_mesh(root, "Green", green, _flat(Color(0.7, 0.73, 0.78), 0.9), layers)   # snow-covered lawn
 	_mesh(root, "Rails", rails, _flat(Color(0.5, 0.5, 0.52), 0.3), layers)

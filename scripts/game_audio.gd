@@ -200,6 +200,11 @@ const VOICES := {
 	"Mario": {"hz": 480.0, "slide": 0.96, "len": 0.045, "mix": [0.5, 0.9, 0.7, 0.5, 0.3], "db": -23.0, "vary": 0.06},
 	# a growl under the floor, never changing its tone
 	"Mr. T": {"hz": 98.0, "slide": 0.88, "len": 0.16, "mix": [1.0, 0.8, 0.6, 0.45, 0.3, 0.2], "air": 0.12, "growl": 31.0, "db": -13.0, "vary": 0.01},
+	"Martin": {"hz": 262.0, "slide": 1.12, "len": 0.06, "mix": [1.0, 0.5, 0.3, 0.12], "db": -20.0, "vary": 0.07},
+	# old, hoarse and in no hurry to breathe
+	"Sablík": {"hz": 132.0, "slide": 0.9, "len": 0.11, "mix": [1.0, 0.7, 0.5, 0.35, 0.2], "air": 0.25, "growl": 24.0, "db": -15.0, "vary": 0.12},
+	"Pickle": {"hz": 150.0, "slide": 0.8, "len": 0.09, "mix": [1.0, 0.6, 0.35, 0.2], "db": -17.0, "vary": 0.02},
+	"Junior admin": {"hz": 410.0, "slide": 1.05, "len": 0.06, "mix": [1.0, 0.2, 0.3], "db": -21.0, "vary": 0.08},
 	"": {"hz": 380.0, "slide": 0.92, "len": 0.08, "mix": [1.0, 0.22, 0.06], "db": -21.0, "vary": 0.03},
 }
 
@@ -253,6 +258,69 @@ static func _make_blip(v: Dictionary) -> AudioStreamWAV:
 	out.mix_rate = rate
 	out.data = data
 	return out
+
+
+## Smoker's cough, yours: three barks, breath torn into noise over a hoarse voice.
+static func cough() -> AudioStreamWAV:
+	var rate := 22050
+	var n := int(rate * 0.95)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var low := 0.0
+	var ph := 0.0
+	for i in n:
+		var t := float(i) / rate
+		var s := 0.0
+		for bark in [[0.0, 1.0, 0.24], [0.29, 0.8, 0.2], [0.55, 0.6, 0.32]]:
+			var u: float = (t - bark[0]) / bark[2]
+			if u > 0.0 and u < 1.0:
+				low += (rng.randf_range(-1.0, 1.0) - low) * lerpf(0.5, 0.16, u)      # closes up as the air runs out
+				ph += TAU * lerpf(210.0, 120.0, u) / rate
+				s += float(bark[1]) * smoothstep(0.0, 0.03, u) * exp(-u * 4.0) * (low * 1.5 + 0.35 * sin(ph) + 0.2 * sin(ph * 2.0 + low))
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	return w
+
+
+## Somebody screaming because the door opened.
+static func yell(hz: float) -> AudioStreamWAV:
+	return _make_blip({"hz": hz, "slide": 0.72, "len": 1.1, "mix": [1.0, 0.9, 0.8, 0.6, 0.5, 0.3], "air": 0.5, "growl": 37.0})
+
+
+## The school's alarm: a buzz on, a buzz off.
+static func alarm_loop() -> AudioStreamWAV:
+	var w := _make_blip({"hz": 720.0, "slide": 1.0, "len": 0.7, "mix": [1.0, 0.0, 0.5, 0.0, 0.3]})
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = w.data.size() / 2
+	return w
+
+
+## A fire: a low rush with splinters cracking in it, two seconds round.
+static func fire_loop() -> AudioStreamWAV:
+	var rate := 22050
+	var n := rate * 2
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 447
+	var data := PackedByteArray()
+	data.resize(n * 2)
+	var low := 0.0
+	var pop := 0.0
+	for i in n:
+		low += (rng.randf_range(-1.0, 1.0) - low) * 0.06
+		pop = rng.randf_range(0.3, 1.0) if rng.randf() < 0.0009 else pop * 0.992
+		data.encode_s16(i * 2, int(clampf(low * 1.3 + pop * rng.randf_range(-0.7, 0.7), -1.0, 1.0) * 30000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = rate
+	w.data = data
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_end = n
+	return w
 
 
 static var _scare_stream: AudioStreamWAV
