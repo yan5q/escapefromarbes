@@ -109,9 +109,15 @@ CHARACTERS = {
         "hair_back_y": -0.6,
         "neck_from": -1.14,
     },
-    "sablik": {   # painted: see paint_sablik
-        "photo": None,
-        "skin": (146, 106, 88),
+    "sablik": {   # from his photo (paint_sablik was the stand-in)
+        "photo": "sablik_front.png",
+        "eyes": [(82, 165), (172, 162)],
+        "chin_y": 318,
+        "head_oval": (0.68, 1.12, -0.15),   # black backdrop round him
+        "jaw": (0.0, 0.6, 0.8),
+        "brightness": 0.85,   # hard studio light
+        "color": 0.95,
+        "skin": (206, 160, 140),
         "hair": (138, 138, 136),
         "hair_side_y": 0.1,
         "hair_back_y": -0.6,
