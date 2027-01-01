@@ -132,8 +132,9 @@ func _setup_buses() -> void:
 # --- Public API -------------------------------------------------------------------
 
 ## Play a random sound from a set. `at` = world position (3D) or null (2D).
-## The intro / menu theme: C3 from the Arbes Music Pack (tools/soundtrack/).
-const THEME := "res://assets/audio/music/arbes_c3.ogg"
+## The menu theme, and the intro's own: Broken Tape from the Arbes Music Pack (tools/soundtrack/).
+const THEME := "res://assets/audio/music/arbes_theme.wav"
+const INTRO_THEME := "res://assets/audio/music/arbes_c3.ogg"
 const MUSIC_SCENES := ["res://scenes/Intro.tscn", "res://scenes/MainMenu.tscn"]
 ## The hidden Arbes Music Pack in the main menu: [title, path, line].
 const MUSIC_PACK := [
