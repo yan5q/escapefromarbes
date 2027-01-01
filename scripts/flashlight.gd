@@ -18,6 +18,11 @@ var _fear: float = 0.0
 var _base_rot: Vector3 = Vector3.ZERO
 var _sway_yaw: float = 0.0
 var _sway_pitch: float = 0.0
+## Where the beam points, in the world: it follows the camera a beat late.
+var _lag := Quaternion.IDENTITY
+var _lag_ready := false
+const LAG_FOLLOW := 11.0      # how fast it catches up (1/s)
+const LAG_MAX := 14.0         # degrees it may trail at most
 
 
 func _ready() -> void:
@@ -58,11 +63,29 @@ func set_sway(moving: bool, delta: float, bob_time: float) -> void:
 	_sway_yaw = lerpf(_sway_yaw, target_yaw, 1.0 - exp(-8.0 * delta))
 	_sway_pitch = lerpf(_sway_pitch, target_pitch, 1.0 - exp(-8.0 * delta))
 	rotation_degrees = _base_rot + Vector3(_sway_pitch, _sway_yaw, 0.0)
+	var cam := get_parent() as Node3D
+	var gs := get_node_or_null("/root/GraphicsSettings")
+	if cam == null or (gs != null and int(gs.call("get_value", "torch_lag")) == 0):
+		_lag_ready = false
+		return
+	var now := cam.global_basis.get_rotation_quaternion()
+	if not _lag_ready or delta > 0.25:
+		_lag = now
+		_lag_ready = true
+	_lag = _lag.slerp(now, 1.0 - exp(-LAG_FOLLOW * delta)).normalized()
+	# The trail, in the camera's own frame, capped so a fast flick can't lose the beam.
+	var off := now.inverse() * _lag
+	var ang := off.get_angle()
+	if ang > deg_to_rad(LAG_MAX):
+		off = Quaternion.IDENTITY.slerp(off, deg_to_rad(LAG_MAX) / ang)
+		_lag = (now * off).normalized()
+	basis = Basis(off) * basis
 
 
 func _process(delta: float) -> void:
 	if not visible:
 		light_energy = base_energy
+		_lag_ready = false
 		return
 	_hitch_left = maxf(_hitch_left - delta, 0.0)
 	_time += delta * flicker_speed * (1.0 + _fear * 1.8)
