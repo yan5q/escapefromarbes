@@ -86,18 +86,25 @@ CHARACTERS = {
         "hair_back_y": -0.7,
         "neck_from": -1.06,
     },
-    "martin": {   # painted: see paint_martin
-        "photo": None,
-        "skin": (184, 134, 110),
-        "hair": (84, 60, 44),
+    "martin": {   # from his photo (paint_martin was the stand-in)
+        "photo": "martin_front.png",
+        "eyes": [(130, 143), (226, 141)],
+        "chin_y": 305,
+        "jaw": (-0.08, 0.46, 0.8),   # his shirt collar sits close under the jaw
+        "color": 0.95,
+        "skin": (214, 162, 144),
+        "hair": (104, 68, 46),
         "hair_side_y": 0.12,
         "hair_back_y": -0.62,
         "neck_from": -1.12,
     },
-    "it_admin": {   # painted: see paint_pickle
-        "photo": None,
-        "skin": (182, 128, 108),
-        "hair": (78, 50, 32),
+    "it_admin": {   # Pickle, from his photo (paint_pickle was the stand-in)
+        "photo": "pickle_front.png",
+        "eyes": [(365, 487), (600, 482)],
+        "chin_y": 905,
+        "jaw": (0.0, 0.7, 0.8),   # long hair and a beard round the face
+        "color": 0.95,
+        "hair": (46, 38, 34),
         "hair_side_y": 0.1,
         "hair_back_y": -0.6,
         "neck_from": -1.14,
