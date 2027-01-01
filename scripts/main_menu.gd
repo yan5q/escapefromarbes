@@ -73,9 +73,23 @@ func _process(delta: float) -> void:
 	_update_slides(delta)
 
 
+## Typed on the title screen, this opens the hidden Arbes Music Pack.
+const SECRET := "arbes"
+var _typed := ""
+
+
 func _input(event: InputEvent) -> void:
 	if _busy or _in_options:
 		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var ch := char((event as InputEventKey).unicode).to_lower()
+		if ch != "" and ch >= "a" and ch <= "z":
+			_typed = (_typed + ch).right(SECRET.length())
+			if _typed == SECRET:
+				_typed = ""
+				_open_music_pack()
+				get_viewport().set_input_as_handled()
+				return
 	if event.is_action_pressed("ui_down") or event.is_action_pressed("ui_right"):
 		_set_focus(posmod(_focus + 1, _rows.size()))
 		get_viewport().set_input_as_handled()
@@ -308,6 +322,25 @@ func _quit() -> void:
 	var tw := create_tween()
 	tw.tween_property(_blackout, "color:a", 1.0, 0.4)
 	tw.tween_callback(func (): get_tree().quit())
+
+
+func _open_music_pack() -> void:
+	_in_options = true
+	_board.visible = false
+	_logo.visible = false
+	var ga := get_node_or_null("/root/GameAudio")
+	if ga:
+		ga.call("play", "switch", null, -12.0, 0.8)
+	if _save_info:
+		_save_info.visible = false
+	var pack := MusicPack.new()
+	pack.closed.connect(func ():
+		_in_options = false
+		_board.visible = true
+		_logo.visible = true
+		_set_focus(_focus, true)
+	)
+	add_child(pack)
 
 
 func _open_options() -> void:

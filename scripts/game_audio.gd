@@ -132,10 +132,27 @@ func _setup_buses() -> void:
 # --- Public API -------------------------------------------------------------------
 
 ## Play a random sound from a set. `at` = world position (3D) or null (2D).
-const THEME := "res://assets/audio/music/arbes_theme.wav"
+## The intro / menu theme: C3 from the Arbes Music Pack (tools/soundtrack/).
+const THEME := "res://assets/audio/music/arbes_c3.ogg"
 const MUSIC_SCENES := ["res://scenes/Intro.tscn", "res://scenes/MainMenu.tscn"]
+## The hidden Arbes Music Pack in the main menu: [title, path, line].
+const MUSIC_PACK := [
+	["Arbes", "res://assets/audio/music/arbes_theme.wav", "the original theme"],
+	["Arbes II", "res://assets/audio/music/arbes_a2.ogg", "the theme played for real: organ, strings, music box"],
+	["Dark Piano", "res://assets/audio/music/arbes_a3.ogg", "a low piano over the buzzing drone"],
+	["Broken Tape", "res://assets/audio/music/arbes_c3.ogg", "the same piano on a dying tape (the intro)"],
+]
+const MUSIC_DB := -9.0
 var _music: AudioStreamPlayer
 var _music_tw: Tween
+var _music_path := THEME
+
+
+func _music_stream(path: String) -> AudioStream:
+	var st := load(path) as AudioStream
+	if st is AudioStreamOggVorbis:
+		(st as AudioStreamOggVorbis).loop = true
+	return st
 
 
 ## The menu theme: starts on the intro ident, carries through the main menu
@@ -143,7 +160,7 @@ var _music_tw: Tween
 func music_start(fade: float = 3.0) -> void:
 	if _music == null:
 		_music = AudioStreamPlayer.new()
-		_music.stream = load(THEME)
+		_music.stream = _music_stream(_music_path)
 		_music.bus = "Master"
 		_music.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(_music)
@@ -155,7 +172,38 @@ func music_start(fade: float = 3.0) -> void:
 	if not _music.playing:
 		_music.play()
 	_music_tw = create_tween()
-	_music_tw.tween_property(_music, "volume_db", -9.0, fade).set_trans(Tween.TRANS_SINE)
+	_music_tw.tween_property(_music, "volume_db", MUSIC_DB, fade).set_trans(Tween.TRANS_SINE)
+
+
+## Switch the music to another track: a quick fade out, then the new one fades in.
+func music_play(path: String, fade: float = 1.2) -> void:
+	if _music == null:
+		_music_path = path
+		music_start(fade)
+		return
+	if path == _music_path and _music.playing:
+		return
+	_music_path = path
+	if _music_tw:
+		_music_tw.kill()
+	_music_tw = create_tween()
+	_music_tw.tween_property(_music, "volume_db", -50.0, 0.5 if _music.playing else 0.01)
+	_music_tw.tween_callback(func ():
+		_music.stream = _music_stream(path)
+		_music.play()
+	)
+	_music_tw.tween_property(_music, "volume_db", MUSIC_DB, fade).set_trans(Tween.TRANS_SINE)
+
+
+func music_track() -> String:
+	return _music_path
+
+
+## [seconds played, length] of what is on now.
+func music_progress() -> Vector2:
+	if _music == null or _music.stream == null or not _music.playing:
+		return Vector2.ZERO
+	return Vector2(_music.get_playback_position(), _music.stream.get_length())
 
 
 func music_stop(fade: float = 2.5) -> void:
