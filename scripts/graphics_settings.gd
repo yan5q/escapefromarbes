@@ -87,6 +87,8 @@ var DEFS: Array = [
 		"min": 0.0, "max": 1.5, "step": 0.05, "fmt": "%d%%", "fmt_mul": 100.0},
 	{"key": "grading", "tab": "EFFECTS", "label": "Color grading", "kind": "choice", "default": 1,
 		"options": ["Off", "On"]},
+	{"key": "torch_lag", "tab": "EFFECTS", "label": "Flashlight lag", "kind": "choice", "default": 1,
+		"options": ["Off", "On"], "hint": "The beam trails a little behind where you look."},
 
 	# --- AUDIO ----------------------------------------------------------------------
 	{"key": "volume", "tab": "AUDIO", "label": "Master volume", "kind": "slider", "default": 1.0,

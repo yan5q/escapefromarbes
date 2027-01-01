@@ -433,6 +433,67 @@ func _physics_process(delta: float) -> void:
 	_tick_to = global_position
 
 
+const KICK_LEG := preload("res://assets/ui/inventory/kick_leg.png")
+var _kick_layer: CanvasLayer
+var _kick_leg: TextureRect
+
+
+## Your own leg flies up from the bottom of the view, stamps, and drops back.
+func kick() -> void:
+	if _kick_layer == null:
+		_kick_layer = CanvasLayer.new()
+		_kick_layer.layer = 4
+		add_child(_kick_layer)
+		_kick_leg = TextureRect.new()
+		_kick_leg.texture = KICK_LEG
+		_kick_leg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_kick_leg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_kick_leg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_kick_leg.modulate = Color(0.55, 0.53, 0.52)   # lit by the torch, not the sun
+		_kick_layer.add_child(_kick_leg)
+	var view := get_viewport().get_visible_rect().size
+	var side := view.y * 0.85
+	_kick_leg.size = Vector2(side, side)
+	_kick_leg.pivot_offset = Vector2(side * 0.7, side)
+	var rest := Vector2(view.x * 0.5 - side * 0.42, view.y + side * 0.05)
+	var hit := Vector2(view.x * 0.5 - side * 0.5, view.y - side * 0.92)
+	_kick_leg.position = rest
+	_kick_leg.rotation = 0.35
+	_kick_leg.scale = Vector2.ONE * 0.8
+	_kick_leg.visible = true
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_kick_leg, "position", hit, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_kick_leg, "rotation", 0.0, 0.09)
+	tw.tween_property(_kick_leg, "scale", Vector2.ONE, 0.09)
+	tw.chain().tween_interval(0.12)
+	tw.chain().tween_property(_kick_leg, "position", rest, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(_kick_leg, "rotation", 0.3, 0.24)
+	tw.chain().tween_callback(func (): _kick_leg.visible = false)
+
+
+## Something (a door swinging at you) moves you `by` metres over `time` seconds.
+func shove(by: Vector3, time: float = 0.3) -> void:
+	_shove_v = Vector3(by.x, 0.0, by.z) / maxf(time, 0.05)
+	_shove_left = time
+
+
+var _shove_v := Vector3.ZERO
+var _shove_left := 0.0
+
+
+## move_and_slide with any shove on top; the shove never sticks to the velocity.
+func _slide(delta: float) -> void:
+	if _shove_left <= 0.0:
+		move_and_slide()
+		return
+	_shove_left -= delta
+	velocity += _shove_v
+	move_and_slide()
+	velocity.x -= _shove_v.x
+	velocity.z -= _shove_v.z
+
+
 func _move(delta: float) -> void:
 	if _respawn_lock > 0.0:
 		_respawn_lock -= delta
@@ -446,7 +507,7 @@ func _move(delta: float) -> void:
 			velocity.y -= gravity * delta
 		else:
 			velocity.y = 0.0
-		move_and_slide()
+		_slide(delta)
 		return
 
 	_handle_crouch(delta)
@@ -498,7 +559,7 @@ func _move(delta: float) -> void:
 	if wish.length() > 0.1:
 		_try_step_up(wish)
 
-	move_and_slide()
+	_slide(delta)
 
 
 func _process(delta: float) -> void:

@@ -4285,7 +4285,7 @@ func _wake_patrik() -> void:
 	await get_tree().create_timer(1.3).timeout
 	_side["patrik_awake"] = true
 	await _patrik_jumpscare()
-	_set_patrik_awake()
+	_set_patrik_awake(true)
 	await _say([
 		{"s": "Patrik", "t": "AAAH— jesus. JESUS. dude. what—"},
 		{"s": "you", "t": "morning."},
@@ -4325,11 +4325,42 @@ func _patrik_jumpscare() -> void:
 	await tw.finished
 
 
-func _set_patrik_awake() -> void:
+## Awake, Patrik sits on the desk chair in room_5, swivelled round to face the room
+## (on the bare floor the sit clip left him sitting on air). `walk`: he gets there
+## on his own feet, straight after the scare.
+func _set_patrik_awake(walk := false) -> void:
 	if _patrik == null:
 		return
+	var room := _get_room_node(2, "room_5")
+	var chair: Node3D = room.find_child("*chairDesk*", true, false) as Node3D if room else null
+	if chair == null:
+		if _patrik.has_method("set_idle_mode"):
+			_patrik.set_idle_mode("stand")
+		return
+	if not chair.has_meta("swivelled"):
+		chair.rotation.y += PI
+		chair.set_meta("swivelled", true)
+	var seat := chair.global_position
+	seat.y = 2.0 * FLOOR_H
+	var face := chair.global_basis.z
+	face.y = 0.0
+	if walk and _patrik.has_method("play_locomotion"):
+		var far := Vector2(seat.x - _patrik.global_position.x, seat.z - _patrik.global_position.z).length()
+		if far > 0.2:
+			_patrik.call("set_idle_mode", "stand")
+			_patrik.call("face_toward", seat)
+			_patrik.call("play_locomotion", 1.1)
+			var tw := create_tween()
+			tw.tween_property(_patrik, "global_position", seat, far / 1.1)
+			await tw.finished
+			if _patrik == null:
+				return
+			_patrik.call("play_locomotion", 0.0)
+	_patrik.global_position = seat
+	if _patrik.has_method("face_direction"):
+		_patrik.call("face_direction", face)
 	if _patrik.has_method("set_idle_mode"):
-		_patrik.set_idle_mode("sit")
+		_patrik.call("set_idle_mode", "sit")
 
 
 ## Roof hatch / půda ladder ask before moving the player (Mario's quest).
